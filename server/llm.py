@@ -1,12 +1,13 @@
-"""可选的模型通道：OpenAI 兼容的 `/chat/completions`，流式取回全文。
+"""模型通道：OpenAI 兼容的 `/chat/completions`，流式取回全文。
 
-为什么在服务端
-    方案原本把模型调用放在浏览器（WorkBuddy 云服务免密钥通道）。那条路要先开通
-    云服务环境；开通被拒时浏览器侧没有任何可用的模型入口。这里改用部署环境变量
-    提供的 Key：Key 不进仓库、不进前端、不落盘，只有进程能读。
+谁付钱
+    默认用**请求里带来的 Key**（BYOK）：用户在页面上填自己的 Key，随这一次生成请求
+    传到服务端，转手发给模型服务后不保留、不记录、不落盘。这样额度算在使用者头上，
+    谁用谁掏。服务端不存 Key 是硬约束：`LlmSettings.api_key` 在 `repr` 里被隐藏，
+    也没有任何写文件的路径。
 
-    等云服务开通，把 `chat()` 换成浏览器直连即可 —— `/api/generate` 的契约不变，
-    前端不用改。
+    环境变量 `ANCHOR_LLM_*` 仍然可用，作为站方通道（部署者买单）；它与 BYOK 并存，
+    前端会明确显示当前用的是哪一种，不会把「站方的额度」说成「你的」。
 
 为什么自己解析 SSE
     只用一个 POST，不需要额外 SDK 依赖；云端沙箱装得越少越稳。请求体固定带
@@ -20,7 +21,7 @@ import os
 import re
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 __all__ = [
@@ -66,9 +67,10 @@ class LlmError(Exception):
 @dataclass(frozen=True)
 class LlmSettings:
     base_url: str
-    api_key: str
+    # repr 必须藏起来：一次 `print(settings)` 或异常回溯就会把 Key 写进日志。
+    api_key: str = field(repr=False)
     model: str
-    timeout: float
+    timeout: float = DEFAULT_TIMEOUT
 
     @property
     def endpoint(self) -> str:
@@ -99,12 +101,17 @@ def chat(
     *,
     temperature: float = 0.8,
     history: list[dict[str, str]] | None = None,
+    settings_override: LlmSettings | None = None,
 ) -> str:
-    """一轮对话，返回全文。`history` 是 system 之后、本条 user 之前的补充轮次。"""
-    cfg = settings()
+    """一轮对话，返回全文。`history` 是 system 之后、本条 user 之前的补充轮次。
+
+    `settings_override` 就是使用者随请求带来的 BYOK 配置；不给才回落到环境变量。
+    """
+    cfg = settings_override or settings()
     if cfg is None:
         raise LlmError(
-            "未配置模型通道（缺 ANCHOR_LLM_BASE_URL / API_KEY / MODEL）",
+            "未配置模型通道：在页面里填自己的 Key，或由部署者设置 "
+            "ANCHOR_LLM_BASE_URL / API_KEY / MODEL",
             code="llm_unavailable",
             status=503,
         )
@@ -132,9 +139,12 @@ def chat(
             return _collect(resp)
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", "replace")[:400]
+        # 401/403 在使用者自带 Key 的场景里是高频错误（贴错、没余额、没权限），
+        # 单独给一个 code，前端才能说「检查你的 Key」而不是「模型服务坏了」。
+        auth = exc.code in (401, 403)
         raise LlmError(
             f"模型服务返回 {exc.code}：{_error_line(body)}",
-            code="llm_http_error",
+            code="llm_auth" if auth else "llm_http_error",
             status=502,
             detail={"upstream_status": exc.code},
         ) from exc

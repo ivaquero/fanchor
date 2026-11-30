@@ -1,14 +1,12 @@
 """anchor Web 服务：intake 题单 + 简报 + 生成 + 渲染 + 历史。
 
 服务端**无状态**：不存会话、不写记忆；记忆由前端带来，重启也不丢数据。唯一落盘的是
-历史记录（`server/store.py`）与登录用的签名密钥（`server/auth.py`）。
+历史记录（`server/store.py`）。没有登录：身份是浏览器本地生成的随机 uid
+（`server/identity.py`），请求带 `X-Anchor-Uid` 头，服务端只做字符串比对。
 
-访问控制是团队邀请码：一个码换一枚签名 cookie，`/api/**` 默认都要带。没有第三方登录、
-没有用户表 —— 十来个人的内部工具，这层够用，也不引入云端依赖。
-
-模型调用是可选的：配置了 `ANCHOR_LLM_*` 环境变量就走 `/api/generate` 真生成，
-没配置就返回 503，前端明确提示并允许退回 `/api/mock` 的样例稿。Key 不落盘、
-不进前端，只从进程环境读。
+模型调用是 **BYOK**：使用者把自己的 Key 随生成请求带上来，转手发给模型服务，
+不存、不记、不落盘（`server/llm.py`）。部署者也可以用 `ANCHOR_LLM_*` 提供一条
+站方通道，两者并存，前端会标明当前用的是哪一种。
 
 发布约束（WorkBuddy Sites）：单端口、监听 `$PORT`、静态文件同进程托管。
 """
@@ -17,8 +15,6 @@ from __future__ import annotations
 
 import re
 import tempfile
-import threading
-import time
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Literal
@@ -26,7 +22,6 @@ from typing import Any, Literal
 from fastapi import FastAPI, HTTPException, Request  # ty: ignore[import-not-found]
 from fastapi.responses import (  # ty: ignore[import-not-found]
     FileResponse,
-    JSONResponse,
     Response,
 )
 from fastapi.staticfiles import StaticFiles  # ty: ignore[import-not-found]
@@ -45,8 +40,8 @@ from engine.draft import DraftError
 from engine.profile import Profile, load_profile, use
 
 from . import (
-    auth,
     generate as generate_mod,
+    identity,
     llm,
     store,
 )
@@ -56,15 +51,6 @@ ROOT = Path(__file__).resolve().parent.parent
 # 产物入库，所以部署沙箱不需要 Node；改前端必须 `pnpm build`，闸门会拦「没重新构建」。
 DIST = ROOT / "web" / "dist"
 DATA = ROOT / "data"
-
-# 不需要登录就能访问的路径：探活、会话查询、登录本身。
-PUBLIC_PATHS = frozenset({"/healthz", "/api/session", "/api/login", "/api/logout"})
-
-# 邀请码尝试限流：同一来源 10 分钟内错 10 次就先关一会儿门。
-FAIL_LIMIT = 10
-FAIL_WINDOW = 600.0
-_fails: dict[str, list[float]] = {}
-_fail_lock = threading.Lock()
 
 
 def _profiles() -> dict[str, Profile]:
@@ -135,23 +121,30 @@ class MockIn(BaseModel):
     answers: dict[str, list[str]] = Field(default_factory=dict)
 
 
+class LlmIn(BaseModel):
+    """使用者自带的模型通道（BYOK）。只活在这一个请求里，不写盘、不进日志。"""
+
+    base_url: str
+    api_key: str = Field(repr=False)
+    model: str
+
+
 class GenerateIn(BaseModel):
-    """真生成：服务端拿简报跑三段提示词，模型只出草稿，渲染仍在服务端。"""
+    """真生成：服务端跑三段提示词，模型只出草稿，渲染仍在服务端。
+
+    `llm` 缺省时回落到部署环境里的站方通道；两者都没有就 503。
+    """
 
     lang: str
     answers: dict[str, list[str]] = Field(default_factory=dict)
     temperature: float = Field(default=0.8, ge=0.0, le=1.5)
+    llm: LlmIn | None = None
 
 
 class PdfIn(BaseModel):
     lang: str
     md: str
     filename: str | None = None
-
-
-class LoginIn(BaseModel):
-    code: str
-    name: str = ""
 
 
 class HistoryIn(BaseModel):
@@ -210,132 +203,46 @@ def _payload(session: SkillSession) -> list[dict[str, Any]]:
     return session.ask_next()
 
 
-def _client_ip(request: Request) -> str:
-    """反代后真实来源在 `X-Forwarded-For` 的第一段。"""
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip() or "?"
-    return request.client.host if request.client else "?"
-
-
-def _too_many(ip: str) -> bool:
-    now = time.monotonic()
-    with _fail_lock:
-        hits = [t for t in _fails.get(ip, []) if now - t < FAIL_WINDOW]
-        _fails[ip] = hits
-        return len(hits) >= FAIL_LIMIT
-
-
-def _note_fail(ip: str) -> None:
-    with _fail_lock:
-        _fails.setdefault(ip, []).append(time.monotonic())
-
-
-def _clear_fails(ip: str) -> None:
-    with _fail_lock:
-        _fails.pop(ip, None)
-
-
-def _clean_name(raw: str) -> str:
-    """昵称只做展示与署名：去掉控制字符，压成一行，最长 24 字。"""
-    text = re.sub(r"\s+", " ", str(raw or "")).strip()
-    text = "".join(ch for ch in text if ch.isprintable())
-    return text[:24] or "团队成员"
-
-
-def _is_https(request: Request) -> bool:
-    proto = request.headers.get("x-forwarded-proto", "")
-    if proto:
-        return proto.split(",")[0].strip().lower() == "https"
-    return request.url.scheme == "https"
-
-
-def _member(request: Request) -> str:
-    return str(getattr(request.state, "member", "") or "")
+def _uid(request: Request) -> str:
+    return str(getattr(request.state, "uid", "") or "")
 
 
 app = FastAPI(title="anchor", version=__version__, docs_url="/api/docs")
 
 
 @app.middleware("http")
-async def require_session(request: Request, call_next):
-    """`/api/**` 默认要登录；没配邀请码时直接 503，绝不默认放行。"""
-    path = request.url.path
-    if path.startswith("/api/") and path not in PUBLIC_PATHS:
-        team = auth.load_team()
-        if team is None:
-            return JSONResponse(
-                {
-                    "detail": "服务端还没有配置团队邀请码："
-                    "设置 ANCHOR_TEAM_CODES，或放一份 data/team-codes.json"
-                },
-                status_code=503,
-            )
-        name = team.verify(request.cookies.get(auth.COOKIE, ""))
-        if not name:
-            return JSONResponse(
-                {"detail": "未登录，或会话已过期", "code": "unauthenticated"},
-                status_code=401,
-            )
-        request.state.member = name
+async def attach_uid(request: Request, call_next):
+    """把 `X-Anchor-Uid` 解析进 state。
+
+    不设门槛：答题与渲染本来就不需要身份，只有历史记录才用得到。没有 uid 的请求
+    照常服务，只是存不了、也读不到记录 —— 这比 401 更符合「链接即入口」的定位。
+    """
+    request.state.uid = identity.uid_of(request)
     return await call_next(request)
 
 
 @app.get("/api/session")
 def session(request: Request) -> dict[str, Any]:
-    team = auth.load_team()
-    name = team.verify(request.cookies.get(auth.COOKIE, "")) if team else None
-    return {
-        "team": team is not None,
-        "authenticated": bool(name),
-        "member": name or "",
-        "ttl": auth.SESSION_TTL,
-    }
-
-
-@app.post("/api/login")
-def login(body: LoginIn, request: Request, response: Response) -> dict[str, Any]:
-    team = auth.load_team()
-    if team is None:
-        raise HTTPException(
-            503,
-            "服务端还没有配置团队邀请码（ANCHOR_TEAM_CODES 或 data/team-codes.json）",
-        )
-    ip = _client_ip(request)
-    if _too_many(ip):
-        raise HTTPException(429, "尝试次数过多，请过几分钟再试")
-    if not team.matches(body.code):
-        _note_fail(ip)
-        raise HTTPException(401, "邀请码不对")
-    _clear_fails(ip)
-    name = _clean_name(body.name)
-    response.set_cookie(
-        auth.COOKIE,
-        team.issue(name),
-        max_age=auth.SESSION_TTL,
-        httponly=True,
-        samesite="lax",
-        secure=_is_https(request),
-        path="/",
-    )
-    return {"member": name, "ttl": auth.SESSION_TTL}
-
-
-@app.post("/api/logout")
-def logout(response: Response) -> dict[str, Any]:
-    response.delete_cookie(auth.COOKIE, path="/")
-    return {"ok": True}
+    """给前端自查用：当前身份是谁、走的是不是自带 Key。"""
+    uid = _uid(request)
+    return {"uid": uid, "member": identity.short(uid), "byok": True}
 
 
 @app.get("/api/history")
-def history_list(limit: int = 60) -> dict[str, Any]:
-    """团队共享的生成记录，按时间倒序；正文不含在列表里。"""
-    runs = store.list_runs(limit=limit)
+def history_list(request: Request, limit: int = 60) -> dict[str, Any]:
+    """只列**本机**生成的记录，按时间倒序；正文不含在列表里。"""
+    uid = _uid(request)
+    if not uid:
+        return {"runs": [], "total": 0}
+    runs = store.list_runs(member=uid, limit=limit)
     return {"runs": runs, "total": len(runs)}
 
 
 @app.post("/api/history")
 def history_save(body: HistoryIn, request: Request) -> dict[str, Any]:
+    uid = _uid(request)
+    if not uid:
+        raise HTTPException(400, "缺少本机身份：前端要带 X-Anchor-Uid 头")
     _profile(body.lang)
     if not body.md.strip():
         raise HTTPException(400, "空脚本不入库")
@@ -345,7 +252,7 @@ def history_save(body: HistoryIn, request: Request) -> dict[str, Any]:
         (line[2:].strip() for line in body.md.splitlines() if line.startswith("# ")), ""
     )
     return store.save(
-        member=_member(request),
+        member=uid,
         lang=body.lang,
         md=body.md,
         stats=body.stats,
@@ -357,9 +264,10 @@ def history_save(body: HistoryIn, request: Request) -> dict[str, Any]:
 
 
 @app.get("/api/history/{run_id}")
-def history_get(run_id: str) -> dict[str, Any]:
+def history_get(run_id: str, request: Request) -> dict[str, Any]:
     found = store.get(run_id)
-    if found is None:
+    # 别人的记录一律当作不存在，不透露「有这条但你不能看」
+    if found is None or found["member"] != _uid(request):
         raise HTTPException(404, "记录不存在")
     return found
 
@@ -367,10 +275,8 @@ def history_get(run_id: str) -> dict[str, Any]:
 @app.delete("/api/history/{run_id}")
 def history_delete(run_id: str, request: Request) -> dict[str, Any]:
     found = store.get(run_id)
-    if found is None:
+    if found is None or found["member"] != _uid(request):
         raise HTTPException(404, "记录不存在")
-    if found["member"] != _member(request):
-        raise HTTPException(403, "只能删除自己保存的记录")
     store.delete(run_id)
     return {"ok": True}
 
@@ -513,26 +419,52 @@ def mock(body: MockIn) -> dict[str, Any]:
 
 @app.get("/api/capabilities")
 def capabilities() -> dict[str, Any]:
-    """前端据此决定按钮文案：没配模型通道时不假装能生成。"""
+    """前端据此决定按钮文案：有没有站方通道、能不能自带 Key。"""
     cfg = llm.settings()
     return {
         "llm": cfg is not None,
         "model": cfg.model if cfg else "",
+        "byok": True,
         "mock": True,
     }
 
 
+def _llm_settings(body: GenerateIn) -> llm.LlmSettings | None:
+    """请求里带了 Key 就用它（BYOK），否则返回 None 让 `generate` 回落到站方通道。"""
+    given = body.llm
+    if given is None:
+        return None
+    base = given.base_url.strip()
+    key = given.api_key.strip()
+    model = given.model.strip()
+    if not (base and key and model):
+        raise HTTPException(
+            400, "自带 Key 模式下 base_url / api_key / model 三项都要填"
+        )
+    if not base.startswith(("https://", "http://")):
+        raise HTTPException(400, "base_url 要以 http:// 或 https:// 开头")
+    return llm.LlmSettings(base_url=base, api_key=key, model=model)
+
+
 @app.post("/api/generate")
 def generate_script(body: GenerateIn) -> dict[str, Any]:
-    """简报 → 模型草稿 → 题库 + Markdown。模型只出内容，排版全部由渲染器推导。"""
+    """简报 → 模型草稿 → 题库 + Markdown。模型只出内容，排版全部由渲染器推导。
+
+    模型调用用请求里带来的 Key；没带才用部署环境那份。Key 只在这次请求的内存里。
+    """
     profile = _profile(body.lang)
+    settings = _llm_settings(body)
     try:
         with use(profile):
             cfg = load_config()
             if not body.answers:
                 raise HTTPException(409, "intake 尚未完成：没有可用的答题参数")
             draft, info = generate_mod.generate_draft(
-                cfg, body.answers, profile=profile, temperature=body.temperature
+                cfg,
+                body.answers,
+                profile=profile,
+                temperature=body.temperature,
+                settings=settings,
             )
             out = render_mod.render_draft(
                 draft, cfg, answers=body.answers, profile=profile

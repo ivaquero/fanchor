@@ -602,7 +602,7 @@ h1 {
   color: var(--muted);
 }
 
-.login-card {
+.form-card {
   max-width: 420px;
   margin: clamp(24px, 8vh, 90px) auto 0;
   padding: 32px;
@@ -612,11 +612,11 @@ h1 {
   box-shadow: var(--shadow);
 }
 
-.login-card h1 {
+.form-card h1 {
   font-size: clamp(26px, 5vw, 34px);
 }
 
-.login-card .lede {
+.form-card .lede {
   margin-bottom: 24px;
 }
 
@@ -633,7 +633,8 @@ h1 {
   letter-spacing: 0.04em;
 }
 
-.field input {
+.field input,
+.field select {
   width: 100%;
   padding: 11px 13px;
   border: 1px solid var(--line-strong);
@@ -644,18 +645,26 @@ h1 {
   font-size: 15px;
 }
 
-.field input:focus {
+.field input:focus,
+.field select:focus {
   outline: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
   border-color: var(--accent);
 }
 
-.login-card .error {
+.form-card .error {
   min-height: 1.4em;
   margin: 0 0 12px;
 }
 
-.login-card .btn {
-  width: 100%;
+.form-card .actions {
+  flex-wrap: wrap;
+}
+
+.hint {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 /* ---------------- 历史记录 ---------------- */
@@ -724,7 +733,7 @@ h1 {
     display: none;
   }
 
-  .login-card {
+  .form-card {
     padding: 24px;
   }
 }

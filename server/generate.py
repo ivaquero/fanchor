@@ -39,7 +39,12 @@ def part_sizes(total: int, parts: int) -> list[int]:
     return [base + (1 if i < rem else 0) for i in range(parts)]
 
 
-def _ask(prompt: prompt_mod.Prompt, *, temperature: float = 0.8) -> dict[str, Any]:
+def _ask(
+    prompt: prompt_mod.Prompt,
+    *,
+    temperature: float = 0.8,
+    settings: llm.LlmSettings | None = None,
+) -> dict[str, Any]:
     """发一段提示词并解析 JSON；坏输出回传一次，仍坏就抛。"""
     history: list[dict[str, str]] = []
     last: llm.LlmError | None = None
@@ -51,6 +56,7 @@ def _ask(prompt: prompt_mod.Prompt, *, temperature: float = 0.8) -> dict[str, An
                 prompt.user,
                 temperature=temperature,
                 history=history or None,
+                settings_override=settings,
             )
             return llm.extract_json(text)
         except llm.LlmError as exc:
@@ -119,12 +125,17 @@ def generate_draft(
     *,
     profile=None,
     temperature: float = 0.8,
+    settings: llm.LlmSettings | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """生成一份草稿。返回 `(draft, info)`；`info` 带模型名与各段题数。"""
-    settings = llm.settings()
-    if settings is None:
+    """生成一份草稿。返回 `(draft, info)`；`info` 带模型名与各段题数。
+
+    `settings` 是使用者随请求带来的 BYOK 配置；不给就用部署环境里那份。
+    """
+    active = settings or llm.settings()
+    if active is None:
         raise llm.LlmError(
-            "未配置模型通道（缺 ANCHOR_LLM_BASE_URL / API_KEY / MODEL）",
+            "未配置模型通道：在页面里填自己的 Key，或由部署者设置 "
+            "ANCHOR_LLM_BASE_URL / API_KEY / MODEL",
             code="llm_unavailable",
             status=503,
         )
@@ -134,7 +145,9 @@ def generate_draft(
     parts_n = int(structure.get("corner_parts") or 3)
 
     outline_data = _ask(
-        _outline_prompt(cfg, answers, structure, profile), temperature=temperature
+        _outline_prompt(cfg, answers, structure, profile),
+        temperature=temperature,
+        settings=active,
     )
 
     declared = outline_data.get("parts")
@@ -156,7 +169,7 @@ def generate_draft(
         part_prompt = prompt_mod.part(
             cfg, answers, outline_data, index, count, previous=previous
         )
-        data = _ask(part_prompt, temperature=temperature)
+        data = _ask(part_prompt, temperature=temperature, settings=active)
         questions = [q for q in (data.get("questions") or []) if isinstance(q, dict)]
         parts.append(
             {
@@ -169,13 +182,15 @@ def generate_draft(
         )
         previous.extend(str(q.get("text") or "") for q in questions)
 
-    vocab_data = _ask(prompt_mod.vocab(cfg, answers, outline_data), temperature=0.7)
+    vocab_data = _ask(
+        prompt_mod.vocab(cfg, answers, outline_data), temperature=0.7, settings=active
+    )
     draft = prompt_mod.assemble(
         outline_data, parts, list(vocab_data.get("vocab") or [])
     )
     draft["meta"] = _meta(outline_data, answers)
     return draft, {
-        "model": settings.model,
+        "model": active.model,
         "parts": [len(p["questions"]) for p in parts],
         "vocab": len(draft.get("vocab") or []),
     }

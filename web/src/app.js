@@ -1,5 +1,62 @@
 const $ = (sel, root = document) => root.querySelector(sel);
 
+/* ---------------- 本机身份 ---------------- */
+
+// 没有登录：首次打开生成一个随机 id 存在本机，之后每次请求带着它。
+// 服务端只拿它给历史记录归属，不验证、不签发。换浏览器就是另一个人。
+function makeUid() {
+  let value = localStorage.getItem("anchor.uid");
+  if (/^[0-9a-f]{16,64}$/.test(value || "")) return value;
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  value = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+  localStorage.setItem("anchor.uid", value);
+  return value;
+}
+
+const UID = makeUid();
+const shortUid = () => `访客 ${UID.slice(0, 6)}`;
+
+/* ---------------- 自带 Key（BYOK） ---------------- */
+
+// 只存本机浏览器；生成时随请求发给服务端转发，不落盘。
+const PRESETS = {
+  deepseek: {
+    label: "DeepSeek",
+    base: "https://api.deepseek.com/v1",
+    model: "deepseek-chat",
+  },
+  moonshot: {
+    label: "Moonshot / Kimi",
+    base: "https://api.moonshot.cn/v1",
+    model: "moonshot-v1-8k",
+  },
+  openrouter: {
+    label: "OpenRouter",
+    base: "https://openrouter.ai/api/v1",
+    model: "",
+  },
+  custom: { label: "自定义 / 自建", base: "", model: "" },
+};
+
+function llmCfg() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("anchor.llm") || "{}");
+    return {
+      preset: saved.preset || "deepseek",
+      base: saved.base || "",
+      model: saved.model || "",
+      key: saved.key || "",
+    };
+  } catch {
+    return { preset: "deepseek", base: "", model: "", key: "" };
+  }
+}
+
+function hasKey() {
+  const cfg = llmCfg();
+  return Boolean(cfg.base && cfg.model && cfg.key);
+}
+
 const state = {
   profiles: [],
   lang: localStorage.getItem("anchor.lang") || "",
@@ -11,31 +68,23 @@ const state = {
   error: "",
   draft: null,
   md: "",
+  bank: null,
   stats: null,
   warnings: [],
   mock: false,
   source: "",
   llmReady: false,
   busy: false,
-  authed: false,
-  member: "",
-  team: true,
   savedMd: "",
 };
 
 async function api(path, body) {
   const res = await fetch(path, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-anchor-uid": UID },
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  // 登录本身的 401 由表单自己显示，别在这里把页面重画掉
-  if (res.status === 401 && path !== "/api/login") {
-    state.authed = false;
-    renderWho();
-    renderLogin({ team: state.team });
-  }
   if (!res.ok) {
     const detail = data.detail;
     let message = `请求失败（${res.status}）`;
@@ -81,7 +130,7 @@ function toast(message) {
 /* ---------------- 顶栏 ---------------- */
 
 async function getJson(path) {
-  const res = await fetch(path);
+  const res = await fetch(path, { headers: { "x-anchor-uid": UID } });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const detail = data.detail;
@@ -97,10 +146,6 @@ async function getJson(path) {
 function renderLangs() {
   const box = $("#langs");
   box.replaceChildren();
-  if (!state.authed) {
-    $("#footLang").textContent = "";
-    return;
-  }
   for (const profile of state.profiles) {
     box.append(
       el(
@@ -120,109 +165,137 @@ function renderLangs() {
   document.body.dataset.lang = state.lang;
 }
 
-/* ---------------- 邀请码与会话 ---------------- */
+/* ---------------- 顶栏与模型设置 ---------------- */
 
 function renderWho() {
   const box = $("#who");
   if (!box) return;
-  box.replaceChildren();
-  if (!state.authed) return;
-  box.append(
+  box.replaceChildren(
     el(
       "button",
       { class: "who-btn", type: "button", onclick: () => showHistory() },
       "历史",
     ),
-    el("span", { class: "who-name", title: "当前登录" }, state.member || "成员"),
     el(
       "button",
-      { class: "who-btn ghost", type: "button", onclick: () => logout() },
-      "退出",
+      {
+        class: `who-btn${hasKey() ? "" : " ghost"}`,
+        type: "button",
+        title: "模型通道：填自己的 Key，额度算自己的",
+        onclick: () => renderSettings(),
+      },
+      hasKey() ? "模型 · 已配" : "模型",
+    ),
+    el(
+      "span",
+      { class: "who-name", title: "本机身份，只用于归属历史记录" },
+      shortUid(),
     ),
   );
 }
 
-function renderLogin(session = {}) {
-  const configured = session.team !== false;
-  const code = el("input", {
-    type: "password",
-    name: "code",
-    autocomplete: "current-password",
-    placeholder: configured ? "团队邀请码" : "服务端未配置邀请码",
-    disabled: configured ? undefined : "disabled",
-  });
-  const name = el("input", {
-    type: "text",
-    name: "name",
-    autocomplete: "nickname",
-    maxlength: "24",
-    placeholder: "你的称呼（用于历史署名，可留空）",
-    disabled: configured ? undefined : "disabled",
-  });
-  const error = el("p", { class: "error" }, "");
-  const button = el(
-    "button",
-    { class: "btn", type: "submit", disabled: configured ? undefined : "disabled" },
-    "进入",
+function renderSettings(notice = "") {
+  const saved = llmCfg();
+  const preset = el(
+    "select",
+    {},
+    Object.entries(PRESETS).map(([value, meta]) =>
+      el("option", { value, selected: value === saved.preset ? "selected" : null }, meta.label),
+    ),
   );
+  const base = el("input", {
+    type: "url",
+    value: saved.base || PRESETS[saved.preset]?.base || "",
+    placeholder: "https://api.deepseek.com/v1",
+    autocomplete: "off",
+    spellcheck: "false",
+  });
+  const model = el("input", {
+    type: "text",
+    value: saved.model || PRESETS[saved.preset]?.model || "",
+    placeholder: "deepseek-chat",
+    autocomplete: "off",
+    spellcheck: "false",
+  });
+  const key = el("input", {
+    type: "password",
+    value: saved.key || "",
+    placeholder: "sk-…",
+    autocomplete: "off",
+    spellcheck: "false",
+  });
+  preset.addEventListener("change", () => {
+    const meta = PRESETS[preset.value];
+    base.value = meta.base;
+    model.value = meta.model;
+  });
+
+  const error = el("p", { class: "error" }, "");
+  const save = el("button", { class: "btn", type: "submit" }, "保存到本机");
+  const clear = el(
+    "button",
+    {
+      class: "btn ghost",
+      type: "button",
+      onclick: () => {
+        localStorage.removeItem("anchor.llm");
+        renderWho();
+        toast("已清除本机的 Key");
+        renderSettings();
+      },
+    },
+    "清除 Key",
+  );
+  const back = el(
+    "button",
+    {
+      class: "btn ghost",
+      type: "button",
+      onclick: () => (state.brief ? renderBrief() : startFlow()),
+    },
+    "返回",
+  );
+
   const form = el(
     "form",
-    { class: "login-card" },
-    el("p", { class: "eyebrow" }, "TEAM ACCESS"),
-    el("h1", {}, "语言角主持台"),
+    { class: "form-card" },
+    el("p", { class: "eyebrow" }, "MODEL"),
+    el("h1", {}, "用你自己的模型 Key"),
     el(
       "p",
       { class: "lede" },
-      configured
-        ? "第一次来需要团队邀请码，之后这台设备会记住你 30 天。"
-        : "服务端没有读到邀请码：请设置 ANCHOR_TEAM_CODES，或在 data/team-codes.json 里写一个。",
+      "调用从这台浏览器发起的额度算在你自己的账号上：谁用谁掏。Key 只存在本机浏览器，生成时随请求转发给服务商，服务端不落盘、不记录。",
     ),
-    el("label", { class: "field" }, el("span", {}, "邀请码"), code),
-    el("label", { class: "field" }, el("span", {}, "称呼"), name),
+    el("label", { class: "field" }, el("span", {}, "服务商"), preset),
+    el("label", { class: "field" }, el("span", {}, "接口地址"), base),
+    el("label", { class: "field" }, el("span", {}, "模型"), model),
+    el("label", { class: "field" }, el("span", {}, "API Key"), key),
+    notice ? el("p", { class: "hint" }, notice) : null,
     error,
-    button,
+    el("div", { class: "actions" }, save, clear, back),
   );
-  form.addEventListener("submit", async (event) => {
+  form.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (!configured) return;
-    button.disabled = true;
-    button.textContent = "正在验证…";
-    error.textContent = "";
-    try {
-      const data = await api("/api/login", { code: code.value, name: name.value });
-      state.authed = true;
-      state.member = data.member || "";
-      renderWho();
-      await startFlow();
-    } catch (err) {
-      error.textContent = err.message;
-      code.select();
-    } finally {
-      button.disabled = false;
-      button.textContent = "进入";
+    if (!base.value.trim() || !model.value.trim() || !key.value.trim()) {
+      error.textContent = "三项都要填：接口地址、模型、Key";
+      return;
     }
+    localStorage.setItem(
+      "anchor.llm",
+      JSON.stringify({
+        preset: preset.value,
+        base: base.value.trim(),
+        model: model.value.trim(),
+        key: key.value.trim(),
+      }),
+    );
+    renderWho();
+    toast("已保存到这台设备");
+    if (state.brief) renderBrief();
+    else startFlow();
   });
   $("#app").replaceChildren(form);
-  if (configured) setTimeout(() => code.focus(), 30);
-}
-
-async function logout() {
-  try {
-    await api("/api/logout", {});
-  } catch {
-    /* 退出失败也按退出处理：本地状态清掉就好 */
-  }
-  state.authed = false;
-  state.member = "";
-  state.profiles = [];
-  state.payload = [];
-  state.answers = {};
-  state.md = "";
-  state.savedMd = "";
-  renderWho();
-  renderLangs();
-  history.replaceState(null, "", location.pathname);
-  renderLogin({ team: state.team });
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 /* ---------------- 入口 ---------------- */
@@ -534,13 +607,23 @@ function renderBrief(notice = "") {
     },
     "复制简报",
   );
-  const build = state.llmReady
-    ? el("button", { class: "btn", type: "button", onclick: () => generate(build) }, "生成脚本")
+  const ready = hasKey() || state.llmReady;
+  const build = ready
+    ? el(
+        "button",
+        { class: "btn", type: "button", onclick: () => generate(build) },
+        hasKey() ? "生成脚本" : "生成脚本（站方额度）",
+      )
     : el(
         "button",
         { class: "btn", type: "button", onclick: () => generate(null, { sample: true }) },
         "用样例走通",
       );
+  const setup = el(
+    "button",
+    { class: "btn ghost", type: "button", onclick: () => renderSettings() },
+    hasKey() ? "更换 Key" : "填自己的 Key",
+  );
   const restart = el(
     "button",
     { class: "btn ghost", type: "button", onclick: () => chooseLang(state.lang, true) },
@@ -554,9 +637,11 @@ function renderBrief(notice = "") {
     el(
       "p",
       { class: "lede" },
-      state.llmReady
-        ? "这份简报就是生成主持脚本的输入：模型只出题目与提示词，编号、等级前缀、时间表与校验都在服务端完成。"
-        : "服务端没有配置模型通道，现在还只能用题库里的样例走通渲染与 PDF。配上 ANCHOR_LLM_BASE_URL / API_KEY / MODEL 后，这里会按你选的话题现场生成。",
+      hasKey()
+        ? "这份简报就是生成主持脚本的输入：模型只出题目与提示词，编号、等级前缀、时间表与校验都在服务端完成。调用用的是你自己的 Key，额度算你的。"
+        : state.llmReady
+          ? "服务端配了一条站方通道，生成会走它（额度算部署者的）。想用你自己的额度，就在「模型」里填自己的 Key。"
+          : "还没有可用的模型通道：填一个自己的 Key（DeepSeek / Kimi / OpenRouter 都行），或者先用题库里的样例走通渲染与 PDF。",
     ),
   );
   $("#app").replaceChildren(
@@ -564,7 +649,7 @@ function renderBrief(notice = "") {
     progressChips(),
     notice ? el("ul", { class: "warns" }, el("li", {}, notice)) : null,
     el("pre", { class: "brief" }, state.brief),
-    el("div", { class: "actions" }, build, copy, restart),
+    el("div", { class: "actions" }, build, setup, copy, restart),
   );
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -618,10 +703,12 @@ async function generate(button, { sample = false } = {}) {
       await applyResult(data.draft, { mock: true, source: data.source });
       return;
     }
-    const data = await api("/api/generate", {
-      lang: state.lang,
-      answers: state.answers,
-    });
+    const cfg = llmCfg();
+    const payload = { lang: state.lang, answers: state.answers };
+    if (hasKey()) {
+      payload.llm = { base_url: cfg.base, api_key: cfg.key, model: cfg.model };
+    }
+    const data = await api("/api/generate", payload);
     state.draft = data.draft;
     state.md = data.md;
     state.bank = data.bank;
@@ -635,6 +722,11 @@ async function generate(button, { sample = false } = {}) {
     if (err.code === "llm_unavailable") {
       state.llmReady = false;
       renderBrief(err.message);
+      return;
+    }
+    if (err.code === "llm_auth") {
+      toast("模型服务拒绝了这把 Key：检查 Key、余额与模型名");
+      renderSettings("上一次生成被模型服务拒绝（401/403）。Key、余额、模型名都有可能不对。");
       return;
     }
     if (err.code === "draft_invalid") {
@@ -678,7 +770,7 @@ async function savePdf(button) {
   try {
     const res = await fetch("/api/pdf", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-anchor-uid": UID },
       body: JSON.stringify({ lang: state.lang, md: state.md, filename: mdName() }),
     });
     if (!res.ok) {
@@ -758,6 +850,11 @@ function renderResult() {
 
 /* ---------------- 历史记录 ---------------- */
 
+function memberLabel(value) {
+  const uid = String(value || "");
+  return /^[0-9a-f]{16,64}$/.test(uid) ? `访客 ${uid.slice(0, 6)}` : uid || "访客";
+}
+
 function fmtTime(iso) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso || "";
@@ -814,7 +911,7 @@ function renderHistory(runs) {
       el(
         "span",
         { class: "run-meta" },
-        `${fmtTime(run.created_at)} · ${run.member} · ${
+        `${fmtTime(run.created_at)} · ${memberLabel(run.member)} · ${
           run.lang === "fr" ? "Français" : "Español"
         } · ${run.questions} 题 / ${run.minutes} 分钟`,
         run.mock ? el("em", { class: "run-tag" }, "样例") : null,
@@ -826,13 +923,13 @@ function renderHistory(runs) {
       "div",
       {},
       el("p", { class: "eyebrow" }, "HISTORY"),
-      el("h1", {}, "团队生成记录"),
+      el("h1", {}, "本机生成记录"),
       el(
         "p",
         { class: "lede" },
         runs.length
-          ? `共 ${runs.length} 条，最近的在最前面。打开哪一条都能重新下载 Markdown 与 PDF。`
-          : "还没有记录：生成一份脚本后会自动存进来。",
+          ? `共 ${runs.length} 条，只属于这台设备（${shortUid()}）。打开哪一条都能重新下载 Markdown 与 PDF。`
+          : "这台设备还没有记录：生成一份脚本后会自动存进来。换浏览器或清缓存等于换了个身份。",
       ),
     ),
     el("div", { class: "runs" }, rows.length ? rows : el("p", { class: "empty" }, "暂无记录")),
@@ -871,10 +968,10 @@ async function openRun(id) {
     { class: "progress" },
     el("span", { class: "chip", "data-tone": "accent" }, "题数 ", el("b", {}, String(stats.questions ?? run.questions ?? "—"))),
     el("span", { class: "chip" }, "时长 ", el("b", {}, `${stats.minutes ?? run.minutes ?? "—"} 分钟`)),
-    el("span", { class: "chip" }, `${run.member} · ${fmtTime(run.created_at)}`),
+    el("span", { class: "chip" }, `${memberLabel(run.member)} · ${fmtTime(run.created_at)}`),
     run.mock ? el("span", { class: "chip" }, "样例") : null,
   );
-  const own = run.member === state.member;
+  const own = run.member === UID;
   const actions = el(
     "div",
     { class: "actions" },
@@ -916,7 +1013,10 @@ async function openRun(id) {
 async function removeRun(run) {
   if (!confirm(`删除「${run.title}」这条记录？删除后不可恢复。`)) return;
   try {
-    await fetch(`/api/history/${run.id}`, { method: "DELETE" }).then((res) => {
+    await fetch(`/api/history/${run.id}`, {
+      method: "DELETE",
+      headers: { "x-anchor-uid": UID },
+    }).then((res) => {
       if (!res.ok) throw new Error(`删除失败（${res.status}）`);
     });
     toast("已删除");
@@ -955,20 +1055,7 @@ async function startFlow() {
 }
 
 async function boot() {
-  let session = { authenticated: false, team: true };
-  try {
-    session = await getJson("/api/session");
-  } catch {
-    /* 拿不到会话就按未登录处理，登录页会把原因写出来 */
-  }
-  state.authed = Boolean(session.authenticated);
-  state.member = session.member || "";
-  state.team = session.team !== false;
   renderWho();
-  if (!state.authed) {
-    renderLogin(session);
-    return;
-  }
   await startFlow();
 }
 

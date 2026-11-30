@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from .auth import data_dir
+from .identity import data_dir
 
 __all__ = ["DB_NAME", "delete", "get", "list_runs", "save"]
 
@@ -134,12 +134,17 @@ def save(
     return {"id": run_id, "created_at": created}
 
 
-def list_runs(limit: int = 60) -> list[dict[str, Any]]:
+def list_runs(limit: int = 60, *, member: str | None = None) -> list[dict[str, Any]]:
+    """按时间倒序列出记录。给了 `member` 就只列他的 —— 现在身份是本机 uid。"""
+    sql = "SELECT * FROM runs"
+    args: tuple[Any, ...] = ()
+    if member is not None:
+        sql += " WHERE member = ?"
+        args = (member,)
+    sql += " ORDER BY created_at DESC, rowid DESC LIMIT ?"
+    args += (max(1, min(int(limit), 200)),)
     with _session() as conn:
-        rows = conn.execute(
-            "SELECT * FROM runs ORDER BY created_at DESC, rowid DESC LIMIT ?",
-            (max(1, min(int(limit), 200)),),
-        ).fetchall()
+        rows = conn.execute(sql, args).fetchall()
     return [_row(r, full=False) for r in rows]
 
 
