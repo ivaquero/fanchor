@@ -1,3 +1,6 @@
 fastapi>=0.115
 uvicorn[standard]>=0.30
 pydantic>=2.7
+# PDF 排版：自带二进制，云端沙箱没有系统 typst 时靠它
+# （本机装了 typst CLI 也可以，两条通道二选一）
+typst>=0.13

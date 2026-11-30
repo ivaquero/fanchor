@@ -8,17 +8,27 @@
 
 from __future__ import annotations
 
+import re
+import tempfile
+from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException  # ty: ignore[import-not-found]
-from fastapi.responses import FileResponse  # ty: ignore[import-not-found]
+from fastapi.responses import FileResponse, Response  # ty: ignore[import-not-found]
 from fastapi.staticfiles import StaticFiles  # ty: ignore[import-not-found]
 from pydantic import BaseModel, Field  # ty: ignore[import-not-found]
 
-from anchor_engine import __version__
+from anchor_engine import (
+    __version__,
+    prompt as prompt_mod,
+    render as render_mod,
+    sample as sample_mod,
+)
 from anchor_engine.corner_config import ConfigError, SkillMemory, load_config
+from anchor_engine.corner_pdf import PdfError, render_pdf_text
 from anchor_engine.corner_skill import SkillSession
+from anchor_engine.draft import DraftError
 from anchor_engine.profile import Profile, load_profile, use
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -67,6 +77,37 @@ class BriefIn(BaseModel):
     lang: str
     answers: dict[str, list[str]] = Field(default_factory=dict)
     memory: dict[str, Any] | None = None
+
+
+class PromptIn(BaseModel):
+    """取一段生成提示词。`stage` 决定要哪一段，其余字段按 stage 取用。"""
+
+    lang: str
+    answers: dict[str, list[str]] = Field(default_factory=dict)
+    stage: Literal["outline", "part", "vocab"] = "outline"
+    outline: dict[str, Any] | None = None
+    index: int = 1
+    count: int = 10
+    previous: list[str] = Field(default_factory=list)
+
+
+class DraftIn(BaseModel):
+    """渲染：草稿进，题库与 Markdown 出。"""
+
+    lang: str
+    draft: dict[str, Any]
+    answers: dict[str, list[str]] = Field(default_factory=dict)
+
+
+class MockIn(BaseModel):
+    lang: str
+    answers: dict[str, list[str]] = Field(default_factory=dict)
+
+
+class PdfIn(BaseModel):
+    lang: str
+    md: str
+    filename: str | None = None
 
 
 class SessionOut(BaseModel):
@@ -175,6 +216,114 @@ def brief(body: BriefIn) -> dict[str, Any]:
             }
     except ConfigError as exc:
         raise HTTPException(400, str(exc)) from None
+
+
+@app.get("/api/draft/schema")
+def draft_schema() -> dict[str, Any]:
+    """草稿契约：前端拿它做结构化输出，也用它校验模型返回。"""
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        **prompt_mod.draft_schema(),
+    }
+
+
+@app.post("/api/prompt")
+def make_prompt(body: PromptIn) -> dict[str, Any]:
+    profile = _profile(body.lang)
+    try:
+        with use(profile):
+            cfg = load_config()
+            if body.stage == "part":
+                prompt = prompt_mod.part(
+                    cfg,
+                    body.answers,
+                    body.outline or {},
+                    body.index,
+                    body.count,
+                    previous=body.previous,
+                )
+            elif body.stage == "vocab":
+                prompt = prompt_mod.vocab(cfg, body.answers, body.outline or {})
+            else:
+                prompt = prompt_mod.outline(cfg, body.answers)
+            return asdict(prompt)
+    except ConfigError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+@app.post("/api/render")
+def render(body: DraftIn) -> dict[str, Any]:
+    profile = _profile(body.lang)
+    try:
+        with use(profile):
+            cfg = load_config()
+            out = render_mod.render_draft(
+                body.draft, cfg, answers=body.answers, profile=profile
+            )
+            return {
+                "md": out.markdown,
+                "bank": out.bank,
+                "stats": out.stats,
+                "warnings": out.warnings,
+            }
+    except DraftError as exc:
+        raise HTTPException(
+            422, {"code": "draft_invalid", "errors": exc.errors}
+        ) from None
+    except render_mod.RenderError as exc:
+        raise HTTPException(
+            422,
+            {"code": "render_failed", "errors": exc.errors, "warnings": exc.warnings},
+        ) from None
+    except ConfigError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+@app.post("/api/mock")
+def mock(body: MockIn) -> dict[str, Any]:
+    """联调用：从已有题库反推草稿。响应里 `mock=true`，前端必须标出来。"""
+    profile = _profile(body.lang)
+    with use(profile):
+        cfg = load_config()
+        draft = sample_mod.mock_draft(cfg, body.answers, profile)
+    if draft is None:
+        raise HTTPException(404, "该语言下没有可用题库，无法生成示例草稿")
+    source = (draft.get("_mock") or {}).get("source")
+    draft.pop("_mock", None)
+    return {"mock": True, "source": source, "draft": draft}
+
+
+@app.post("/api/pdf")
+def pdf(body: PdfIn) -> Response:
+    profile = _profile(body.lang)
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", body.filename or "script")
+    if not name.lower().endswith(".pdf"):
+        name += ".pdf"
+    with use(profile), tempfile.TemporaryDirectory(prefix="anchor-pdf-") as tmp:
+        try:
+            out = render_pdf_text(
+                body.md,
+                Path(tmp) / name,
+                lang=profile.lang,
+                cwd=tmp,
+                stem=Path(name).stem,
+            )
+        except PdfError as exc:
+            raise HTTPException(
+                503,
+                {
+                    "code": "pdf_unavailable",
+                    "message": str(exc),
+                    "fallback": "print",
+                    "hint": "可以先用浏览器打印为 PDF；Markdown 不受影响",
+                },
+            ) from None
+        payload = out.read_bytes()
+    return Response(
+        content=payload,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{name}"'},
+    )
 
 
 @app.get("/")

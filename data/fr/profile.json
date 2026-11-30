@@ -4,8 +4,39 @@
   "config_name": "fr-corner-config.json",
   "exam_tags": "DELF|DALF",
   "index_heading": "^##+\\s+.*(?:Aperçu|Résumé).*questions?\\s*$",
-  "pdf_kicker": {"fr": "CERCLE DE CONVERSATION FRANÇAISE"},
+  "pdf_kicker": {
+    "fr": "CERCLE DE CONVERSATION FRANÇAISE"
+  },
   "pdf_default_lang": "fr",
   "pdf_kicker_fallback": "CERCLE DE CONVERSATION FRANÇAISE",
-  "memory_enabled": false
+  "memory_enabled": false,
+  "structure": {
+    "corner_parts": 3,
+    "corner_total": 30,
+    "per_part": [
+      8,
+      12
+    ],
+    "stations": 5,
+    "per_station": [
+      2,
+      3
+    ],
+    "corner_tolerance": 2
+  },
+  "labels": {
+    "part": "Partie",
+    "station": "Station",
+    "level": "Niveau",
+    "duration": "Durée",
+    "grammar": "Grammaire",
+    "topics": "Sujets",
+    "format": "Format",
+    "hint": "Mots-clés",
+    "time": "Déroulé de la séance",
+    "stage": "Étape",
+    "minutes": "Durée",
+    "vocab": "Vocabulaire",
+    "language": "français"
+  }
 }

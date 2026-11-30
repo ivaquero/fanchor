@@ -1,0 +1,59 @@
+"""联调样例：从已有题库反推一份草稿，让「没有大模型」也能走完整条链路。
+
+这不是生成器，也不参与线上质量基线 —— 它的唯一用途是让前端、渲染器与 PDF
+在云端模型接通之前就能端到端跑一遍。返回的 `source` 字段写明取自哪份题库，
+前端据此打上「示例」标记，避免把别人的题目当成刚生成的内容。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from . import draft as draft_mod
+from .corner_bank import load_bank
+from .profile import current
+
+__all__ = ["mock_draft"]
+
+
+def _venue_slug(cfg, answers: dict) -> str | None:
+    scenario = (answers.get("scenario") or [""])[0]
+    city = (answers.get("city") or [""])[0]
+    venue = (answers.get("venue") or [""])[0]
+    if scenario and city and venue:
+        return f"{scenario}-{city}-{venue}"
+    return None
+
+
+def _pick(cfg, answers: dict, profile) -> Path | None:
+    files = sorted(profile.questions.glob("*.json"))
+    if not files:
+        return None
+    slug = _venue_slug(cfg, answers)
+    if slug:
+        hit = next((p for p in files if p.stem == slug), None)
+        if hit:
+            return hit
+    scenario = (answers.get("scenario") or [""])[0]
+    field_ids = set(cfg.field_scenario_ids())
+    want = "field_script" if scenario in field_ids else "corner_script"
+    for path in files:
+        try:
+            bank = load_bank(path)
+        except Exception:  # noqa: BLE001, S112 —— 坏文件跳过，联调不该被它卡住
+            continue
+        if (bank.get("meta") or {}).get("kind") == want:
+            return path
+    return files[0]
+
+
+def mock_draft(cfg, answers: dict, profile=None) -> dict | None:
+    """返回 (draft, 说明) 里的 draft；没有可用题库时返回 None。"""
+    profile = profile or current()
+    path = _pick(cfg, answers, profile)
+    if path is None:
+        return None
+    bank = load_bank(path)
+    draft = draft_mod.from_bank(bank)
+    draft["_mock"] = {"source": path.stem, "lang": profile.lang}
+    return draft

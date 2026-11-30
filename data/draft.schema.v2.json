@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Anchor draft v2 (script draft)",
+  "description": "模型只产出这份结构化草稿；题号、计数与等级前缀由渲染器补。",
+  "type": "object",
+  "required": [
+    "meta",
+    "host",
+    "parts"
+  ],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": [
+        "slug",
+        "kind",
+        "topic_label"
+      ],
+      "properties": {
+        "slug": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "corner_script",
+            "field_script",
+            "drill"
+          ]
+        },
+        "topic_label": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "grammar": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "host": {
+      "type": "object",
+      "properties": {
+        "ouverture": {
+          "type": "string"
+        },
+        "theme": {
+          "type": "string"
+        },
+        "cloture": {
+          "type": "string"
+        },
+        "brise_glace": {
+          "type": "object",
+          "required": [
+            "text",
+            "cefr"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "cefr": {
+              "type": "string",
+              "enum": [
+                "B1",
+                "B2",
+                "C1",
+                "C2"
+              ]
+            },
+            "hints": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 5,
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "parts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "label",
+          "questions"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "intro": {
+            "type": "string"
+          },
+          "questions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "text",
+                "cefr"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "cefr": {
+                  "type": "string",
+                  "enum": [
+                    "B1",
+                    "B2",
+                    "C1",
+                    "C2"
+                  ]
+                },
+                "hints": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 5,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "vocab": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "pos",
+          "word"
+        ],
+        "properties": {
+          "pos": {
+            "type": "string"
+          },
+          "word": {
+            "type": "string"
+          },
+          "example": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

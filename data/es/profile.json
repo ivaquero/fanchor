@@ -4,8 +4,39 @@
   "config_name": "es-corner-config.json",
   "exam_tags": "DELE|SIELE",
   "index_heading": "^##+\\s+.*(?:Resumen|Índice).*preguntas?\\s*$",
-  "pdf_kicker": {"es": "TERCÍO DE CONVERSACIÓN ESPAÑOLA"},
+  "pdf_kicker": {
+    "es": "TERCÍO DE CONVERSACIÓN ESPAÑOLA"
+  },
   "pdf_default_lang": "es",
   "pdf_kicker_fallback": "TERCÍO DE CONVERSACIÓN ESPAÑOLA",
-  "memory_enabled": false
+  "memory_enabled": false,
+  "structure": {
+    "corner_parts": 3,
+    "corner_total": 30,
+    "per_part": [
+      8,
+      12
+    ],
+    "stations": 5,
+    "per_station": [
+      2,
+      3
+    ],
+    "corner_tolerance": 2
+  },
+  "labels": {
+    "part": "Parte",
+    "station": "Estación",
+    "level": "Nivel",
+    "duration": "Duración",
+    "grammar": "Gramática",
+    "topics": "Temas",
+    "format": "Formato",
+    "hint": "Palabras clave",
+    "time": "Desarrollo de la sesión",
+    "stage": "Etapa",
+    "minutes": "Duración",
+    "vocab": "Vocabulario",
+    "language": "español"
+  }
 }

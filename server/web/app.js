@@ -9,6 +9,11 @@ const state = {
   progress: {},
   brief: "",
   error: "",
+  draft: null,
+  md: "",
+  stats: null,
+  warnings: [],
+  mock: false,
 };
 
 async function api(path, body) {
@@ -19,7 +24,12 @@ async function api(path, body) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.detail || `请求失败（${res.status}）`);
+    const detail = data.detail;
+    let message = `请求失败（${res.status}）`;
+    if (typeof detail === "string") message = detail;
+    else if (detail?.errors?.length) message = detail.errors.slice(0, 3).join("；");
+    else if (detail?.message) message = detail.message;
+    throw new Error(message);
   }
   return data;
 }
@@ -384,6 +394,11 @@ function renderBrief() {
     },
     "复制简报",
   );
+  const build = el(
+    "button",
+    { class: "btn", type: "button", onclick: () => generate(build) },
+    "生成脚本",
+  );
   const restart = el(
     "button",
     { class: "btn ghost", type: "button", onclick: () => chooseLang(state.lang, true) },
@@ -397,14 +412,152 @@ function renderBrief() {
     el(
       "p",
       { class: "lede" },
-      "这份简报就是生成主持脚本的输入。下一步将接入云端模型，按题库规则产出法语 / 西语脚本。",
+      "这份简报就是生成主持脚本的输入。当前先用题库里的样例走通渲染与 PDF，接入云端模型后即可按话题现场生成。",
     ),
   );
   $("#app").replaceChildren(
     head,
     progressChips(),
     el("pre", { class: "brief" }, state.brief),
-    el("div", { class: "actions" }, copy, restart),
+    el("div", { class: "actions" }, build, copy, restart),
+  );
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+/* ---------------- 生成与结果 ---------------- */
+
+async function generate(button) {
+  if (button) {
+    button.disabled = true;
+    button.textContent = "正在生成…";
+  }
+  try {
+    const mock = await api("/api/mock", { lang: state.lang, answers: state.answers });
+    state.draft = mock.draft;
+    state.mock = Boolean(mock.mock);
+    const data = await api("/api/render", {
+      lang: state.lang,
+      answers: state.answers,
+      draft: mock.draft,
+    });
+    state.md = data.md;
+    state.stats = data.stats;
+    state.warnings = data.warnings || [];
+    state.bank = data.bank;
+    renderResult(mock.source);
+  } catch (err) {
+    state.error = err.message;
+    if (button) {
+      button.disabled = false;
+      button.textContent = "生成脚本";
+    }
+    toast(err.message);
+  }
+}
+
+function download(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = el("a", { href: url, download: filename });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function mdName() {
+  const slug = state.bank?.meta?.slug || state.lang;
+  return `${slug}.md`;
+}
+
+function saveMarkdown() {
+  download(new Blob([state.md], { type: "text/markdown;charset=utf-8" }), mdName());
+}
+
+async function savePdf(button) {
+  if (button) {
+    button.disabled = true;
+    button.textContent = "正在排版…";
+  }
+  try {
+    const res = await fetch("/api/pdf", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ lang: state.lang, md: state.md, filename: mdName() }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.detail?.message || `PDF 生成失败（${res.status}）`);
+    }
+    download(await res.blob(), mdName().replace(/\.md$/, ".pdf"));
+  } catch (err) {
+    toast(`${err.message}；可先用浏览器打印`);
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = "下载 PDF";
+    }
+  }
+}
+
+function renderResult(source) {
+  const stats = state.stats || {};
+  const meta = state.bank?.meta || {};
+  const chips = el(
+    "div",
+    { class: "progress" },
+    el("span", { class: "chip", "data-tone": "accent" }, "题数 ", el("b", {}, String(stats.questions ?? "—"))),
+    el("span", { class: "chip" }, "部分 ", el("b", {}, String(stats.parts ?? "—"))),
+    el("span", { class: "chip" }, "时长 ", el("b", {}, `${stats.minutes ?? "—"} 分钟`)),
+    Object.entries(stats.levels || {}).map(([lv, n]) =>
+      el("span", { class: "chip" }, `${lv} `, el("b", {}, String(n))),
+    ),
+  );
+  const head = el(
+    "div",
+    {},
+    el("p", { class: "eyebrow" }, "SCRIPT"),
+    el("h1", {}, meta.title || "主持脚本"),
+    el(
+      "p",
+      { class: "lede" },
+      state.mock
+        ? `这是联调样例（取自题库 ${source}），用来验证渲染与排版；接入云端模型后同一套规则会按你选的话题出题。`
+        : "已按题库规则生成，可下载 Markdown 或 PDF。",
+    ),
+    state.mock ? el("span", { class: "badge" }, "样例内容 · 未接模型") : null,
+  );
+  const actions = el(
+    "div",
+    { class: "actions" },
+    el("button", { class: "btn", type: "button", onclick: () => savePdf() }, "下载 PDF"),
+    el("button", { class: "btn ghost", type: "button", onclick: () => saveMarkdown() }, "下载 Markdown"),
+    el(
+      "button",
+      {
+        class: "btn ghost",
+        type: "button",
+        onclick: async () => {
+          await navigator.clipboard.writeText(state.md);
+          toast("脚本已复制");
+        },
+      },
+      "复制全文",
+    ),
+    el(
+      "button",
+      { class: "btn ghost", type: "button", onclick: () => chooseLang(state.lang, true) },
+      "重新开始",
+    ),
+  );
+  const warn = state.warnings.length
+    ? el("ul", { class: "warns" }, state.warnings.map((w) => el("li", {}, w)))
+    : null;
+  $("#app").replaceChildren(
+    head,
+    chips,
+    warn,
+    el("pre", { class: "brief script" }, state.md),
+    actions,
   );
   window.scrollTo({ top: 0, behavior: "smooth" });
 }

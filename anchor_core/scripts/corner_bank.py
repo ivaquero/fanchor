@@ -42,8 +42,11 @@ __all__ = [
     "build_skeleton",
     "dump_questions",
     "load_bank",
+    "question_lines",
     "validate_bank",
+    "validate_bank_dict",
     "verify_md",
+    "verify_md_text",
 ]
 
 QUESTIONS_DIRNAME = "questions"
@@ -476,12 +479,28 @@ def _validate_field_stations(bank: dict, path: Path, fails: list[str], cfg) -> N
 
 
 def validate_bank(path: str | Path, cfg=None) -> list[str]:
-    """校验单个题库；返回不一致条目（空列表即通过）。"""
+    """校验单个题库文件；返回不一致条目（空列表即通过）。"""
     p = Path(path)
     try:
         bank = load_bank(p)
     except BankError as e:
         return [str(e)]
+    return validate_bank_dict(bank, cfg, name=p.name)
+
+
+def validate_bank_dict(bank: dict, cfg=None, *, name: str | None = None) -> list[str]:
+    """校验内存里的题库对象；`name` 只用于文案（默认取 `slug`）。
+
+    Web 端渲染出来的题库还没落盘，闸门不能只认路径 —— 但规则必须与读文件那条
+    **完全同一份**，否则「线上生成了、落盘就红」这种事要等到用户下载后才发现。
+    """
+    slug = str((bank.get("meta") or {}).get("slug") or "").strip()
+    fname = name or (f"{slug}.json" if slug else "bank.json")
+    p = Path(fname)
+    bank = dict(bank)
+    # 与 `load_bank` 一致：CJK 检查读原始文本，这里用序列化结果近似（题库是数据，
+    # 不含需要保留的转义写法）。
+    bank.setdefault("_text", json.dumps(bank, ensure_ascii=False))
     fails: list[str] = []
     missing = [k for k in ("meta", "phases", "parts", "questions") if k not in bank]
     fails.extend(f"{p.name} 缺顶层键 {k}" for k in missing)
@@ -746,8 +765,12 @@ def _backup_bank(target: Path) -> Path:
 # ─────────────────────────── 输出题目块 ───────────────────────────
 
 
-def _question_lines(q: dict, meta: dict) -> list[str]:
-    """一条题按 md 语法展开：题文 + 等级标注 + 下一行提示词。"""
+def question_lines(q: dict, meta: dict) -> list[str]:
+    """一条题按 md 语法展开：题文 + 等级标注 + 下一行提示词。
+
+    行尾那个反斜杠不是笔误 —— PDF 渲染器靠它区分「题目」与「问题总览索引」，
+    所以渲染器复用这一处，别在别处复制一份。
+    """
     num = f"{q['id']}."
     tag = _level_tag(meta, q.get("cefr"))
     suffix = f" ({tag})" if tag else ""
@@ -757,6 +780,10 @@ def _question_lines(q: dict, meta: dict) -> list[str]:
         pad = " " * (len(num) + 1)
         out.append(f"{pad}{hint_label} : {' · '.join(q['hints'])}")
     return out
+
+
+# 旧名保留：`dump_questions` 与本仓库以外的调用方都还按私有名引用。
+_question_lines = question_lines
 
 
 def dump_questions(bank: dict, part: int | None = None) -> str:
@@ -880,7 +907,11 @@ def verify_md(bank: dict, md_path: str | Path) -> list[str]:
     p = Path(md_path)
     if not p.exists():
         return [f"md 不存在: {p}"]
-    md = p.read_text(encoding="utf-8")
+    return verify_md_text(bank, p.read_text(encoding="utf-8"), name=p.name)
+
+
+def verify_md_text(bank: dict, md: str, *, name: str = "script.md") -> list[str]:
+    """同 `verify_md`，但直接吃字符串：Web 端的 md 在内存里，落盘前就要能回查。"""
     meta = bank["meta"]
     items = _parse_md_questions(md, meta.get("hint_label"))
     qs = bank["questions"]
@@ -905,12 +936,12 @@ def verify_md(bank: dict, md_path: str | Path) -> list[str]:
     fails: list[str] = []
     if len(items) != len(qs):
         fails.append(
-            f"{p.name} 有 {len(items)} 条题目，"
+            f"{name} 有 {len(items)} 条题目，"
             f"题库 {bank['meta']['slug']} 有 {len(qs)} 条"
             f"（md 的问题必须与题库一致，多出或缺失都不行）"
         )
     for idx, (item, q) in enumerate(zip(items, qs), 1):
-        where = f"{p.name} 第 {idx} 条"
+        where = f"{name} 第 {idx} 条"
         if item["text"] != _norm(q["text"]):
             fails.append(
                 f"{where}题文与题库不符\n"
@@ -948,7 +979,7 @@ def verify_md(bank: dict, md_path: str | Path) -> list[str]:
             fails.append(f"{where}编号 {item['no']} 与上一条不连续")
     numbers = [it["no"] for it in items if it["no"] is not None]
     if numbers and numbers[0] != 1:
-        fails.append(f"{p.name} 题目编号应从 1 起，实际从 {numbers[0]} 起")
+        fails.append(f"{name} 题目编号应从 1 起，实际从 {numbers[0]} 起")
     return fails
 
 

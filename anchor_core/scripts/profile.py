@@ -45,6 +45,11 @@ class Profile:
     pdf_kicker_fallback: str = ""
     # Web 端不写盘：记忆由浏览器带来，服务端只读注入。
     memory_enabled: bool = True
+    # 生成物的结构约束（部分数 / 总题数）与版式标签（等级、时长、词汇表…）。
+    # 放在档案里而不是引擎常量：不同语言的题量并不相同，且这两个键只服务 Web 端
+    # 的生成管线——技能包里的引擎不需要知道「一份脚本该有多少题」。
+    structure: Mapping[str, object] = field(default_factory=dict)
+    labels: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def assets(self) -> Path:
@@ -77,6 +82,8 @@ def load_profile(path: str | Path) -> Profile:
         pdf_default_lang=raw.get("pdf_default_lang", raw["lang"]),
         pdf_kicker_fallback=raw.get("pdf_kicker_fallback", ""),
         memory_enabled=raw.get("memory_enabled", False),
+        structure=raw.get("structure", {}),
+        labels=raw.get("labels", {}),
     )
 
 

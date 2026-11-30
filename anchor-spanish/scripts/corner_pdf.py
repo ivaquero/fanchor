@@ -416,39 +416,78 @@ def guess_lang(stem: str) -> str:
     return current().pdf_default_lang
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(
-        prog="corner_pdf", description="语言角主持脚本 Markdown -> 朗读版 PDF"
-    )
-    ap.add_argument("src", type=Path, help="输入的 .md 文件")
-    ap.add_argument("-o", "--out", type=Path, help="输出的 .pdf（默认与 md 同名）")
-    ap.add_argument("--lang", help="语言代码，用于断词与页眉（默认从文件名推断）")
-    ap.add_argument("--kicker", help="页眉小字（默认按语言给出）")
-    ap.add_argument("--font", default="Georgia, Segoe UI", help="字体族，逗号分隔")
-    ap.add_argument("--typ-out", type=Path, help="中间 .typ 的落点（默认与 pdf 同名）")
-    ap.add_argument("--keep-typ", action="store_true", help="保留中间 .typ")
-    ap.add_argument("-q", "--quiet", action="store_true")
-    a = ap.parse_args(argv)
+class PdfError(Exception):
+    """PDF 起不来：md 缺标题、typst 缺失或编译失败。"""
 
-    src: Path = a.src
-    if not src.is_file():
-        print(f"✗ 找不到输入文件：{src}", file=sys.stderr)
-        return 2
 
-    pdf: Path = a.out or src.with_suffix(".pdf")
-    if not pdf.is_absolute():
-        pdf = pdf.resolve()
-    typ = a.typ_out or pdf.with_suffix(".typ")
-    drop_typ = not a.keep_typ and a.typ_out is None
+def _compile(typ: Path, pdf: Path, workdir: Path) -> None:
+    """编译中间文件：优先 PyPI `typst` 包，退回 PATH 上的 CLI。
 
-    lang = a.lang or guess_lang(src.stem)
-    kicker = a.kicker or current().pdf_kicker.get(lang, current().pdf_kicker_fallback)
-    fonts = ", ".join(f'"{f.strip()}"' for f in a.font.split(","))
+    云端沙箱不一定装了 CLI，但 `pip install typst` 自带二进制；反过来本机开发
+    常常只有 scoop 装的 CLI。两条都试，谁可用用谁，都不可用才报错。
+    """
+    problems: list[str] = []
+    try:
+        import typst  # ty: ignore[import-not-found]
+    except ImportError:
+        typst = None  # type: ignore[assignment]
+    if typst is not None:
+        try:
+            typst.compile(str(typ), output=str(pdf), root=str(workdir))
+            return
+        except Exception as exc:  # noqa: BLE001 —— 第三方异常类型不稳定
+            problems.append(f"typst 包编译失败：{exc}")
+    # CLI 由 PATH 提供，安装位置随机器而异；包内禁止写死本机绝对路径，
+    # 故按名称调用，就地抑制 S607（不是放宽全仓规则）。
+    try:
+        r = subprocess.run(
+            ["typst", "compile", str(typ), str(pdf)],  # noqa: S607
+            capture_output=True,
+            text=True,
+            cwd=str(workdir),  # 让 md 里的相对路径（图片等）能解析
+            check=False,
+        )
+    except FileNotFoundError:
+        problems.append("找不到 typst（pip install typst 或安装 CLI）")
+    else:
+        if r.returncode == 0:
+            return
+        problems.append((r.stderr or "").strip() or "typst 编译失败")
+    typ.unlink(missing_ok=True)
+    raise PdfError("；".join(p for p in problems if p))
 
-    head, blocks = parse(src.read_text(encoding="utf-8").splitlines())
+
+def render_pdf_text(
+    md: str,
+    pdf: str | Path,
+    *,
+    lang: str | None = None,
+    kicker: str | None = None,
+    font: str = "Georgia, Segoe UI",
+    typ_out: str | Path | None = None,
+    keep_typ: bool = False,
+    cwd: str | Path | None = None,
+    stem: str = "script",
+) -> Path:
+    """Markdown 文本 → 朗读版 PDF；返回成品的绝对路径。
+
+    `cwd` 决定 md 里相对路径（图片等）的解析根；Web 端传临时目录。
+    typst 走 PATH，缺失时抛 `PdfError` 让调用方决定降级（浏览器打印）。
+    """
+    pdf_path = Path(pdf)
+    if not pdf_path.is_absolute():
+        pdf_path = pdf_path.resolve()
+    typ = Path(typ_out) if typ_out else pdf_path.with_suffix(".typ")
+    drop_typ = not keep_typ and typ_out is None
+    workdir = Path(cwd) if cwd else pdf_path.parent
+
+    lang = lang or guess_lang(stem)
+    kicker = kicker or current().pdf_kicker.get(lang, current().pdf_kicker_fallback)
+    fonts = ", ".join(f'"{f.strip()}"' for f in font.split(","))
+
+    head, blocks = parse(md.splitlines())
     if not any(k == "title" for k, _ in head):
-        print("✗ md 缺少一级标题（# ...）", file=sys.stderr)
-        return 2
+        raise PdfError("md 缺少一级标题（# ...）")
 
     title = next(p for k, p in head if k == "title")
     short = re.sub(r"^[^—–]*\bCorner\b[^—–]*[—–]\s*", "", title).strip()
@@ -484,25 +523,55 @@ def main(argv: list[str] | None = None) -> int:
     typ.parent.mkdir(parents=True, exist_ok=True)
     typ.write_text(doc, encoding="utf-8")
 
-    pdf.parent.mkdir(parents=True, exist_ok=True)
-    # typst 由 PATH 提供，安装位置随机器而异；包内禁止写死本机绝对路径，
-    # 故按名称调用，就地抑制 S607（不是放宽全仓规则）。
-    r = subprocess.run(
-        ["typst", "compile", str(typ), str(pdf)],  # noqa: S607
-        capture_output=True,
-        text=True,
-        cwd=str(src.parent),  # 让 md 里的相对路径（图片等）能解析
-        check=False,
-    )
-    if r.returncode != 0:
-        print(r.stderr.strip(), file=sys.stderr)
-        print(f"✗ typst 编译失败（中间文件：{typ}）", file=sys.stderr)
-        return r.returncode
+    pdf_path.parent.mkdir(parents=True, exist_ok=True)
+    _compile(typ, pdf_path, workdir)
 
     if drop_typ:
         typ.unlink(missing_ok=True)
+    return pdf_path
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="corner_pdf", description="语言角主持脚本 Markdown -> 朗读版 PDF"
+    )
+    ap.add_argument("src", type=Path, help="输入的 .md 文件")
+    ap.add_argument("-o", "--out", type=Path, help="输出的 .pdf（默认与 md 同名）")
+    ap.add_argument("--lang", help="语言代码，用于断词与页眉（默认从文件名推断）")
+    ap.add_argument("--kicker", help="页眉小字（默认按语言给出）")
+    ap.add_argument("--font", default="Georgia, Segoe UI", help="字体族，逗号分隔")
+    ap.add_argument("--typ-out", type=Path, help="中间 .typ 的落点（默认与 pdf 同名）")
+    ap.add_argument("--keep-typ", action="store_true", help="保留中间 .typ")
+    ap.add_argument("-q", "--quiet", action="store_true")
+    a = ap.parse_args(argv)
+
+    src: Path = a.src
+    if not src.is_file():
+        print(f"✗ 找不到输入文件：{src}", file=sys.stderr)
+        return 2
+
+    pdf: Path = a.out or src.with_suffix(".pdf")
+    if not pdf.is_absolute():
+        pdf = pdf.resolve()
+
+    try:
+        out = render_pdf_text(
+            src.read_text(encoding="utf-8"),
+            pdf,
+            lang=a.lang,
+            kicker=a.kicker,
+            font=a.font,
+            typ_out=a.typ_out,
+            keep_typ=a.keep_typ,
+            cwd=src.parent,
+            stem=src.stem,
+        )
+    except PdfError as exc:
+        print(f"✗ {exc}", file=sys.stderr)
+        return 2
+
     if not a.quiet:
-        print(f"✓ {pdf}  ({pdf.stat().st_size // 1024} KB)")
+        print(f"✓ {out}  ({out.stat().st_size // 1024} KB)")
     return 0
 
 
