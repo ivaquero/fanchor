@@ -20,14 +20,14 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastapi", specifier = ">=0.115" },
-    { name = "pydantic", specifier = ">=2.7" },
-    { name = "typst", specifier = ">=0.13" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
+    { name = "fastapi", specifier = ">=0.165" },
+    { name = "pydantic", specifier = ">=2.14" },
+    { name = "typst", specifier = ">=0.15" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.55" },
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "httpx", specifier = ">=0.28" }]
+dev = [{ name = "httpx", specifier = ">=0.29" }]
 
 [[package]]
 name = "annotated-doc"

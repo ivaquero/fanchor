@@ -564,7 +564,7 @@ h1 {
 .pick-card::after {
   content: counter(pick, decimal-leading-zero);
   position: absolute;
-  left: 0;
+  left: 8px;
   top: 30px;
   color: var(--muted);
   font-family: var(--mono);
@@ -842,6 +842,12 @@ h1 {
   font-weight: 400;
   letter-spacing: 0.1em;
   vertical-align: 1px;
+}
+
+/* 真输入框只有 1px 且透明：键盘焦点必须画在整张选项卡上，否则看不见 */
+.opt:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .opt:has(input:checked) {
@@ -1140,7 +1146,7 @@ h1 {
 .run::after {
   content: counter(run, decimal-leading-zero);
   position: absolute;
-  left: 0;
+  left: 8px;
   top: 19px;
   color: var(--muted);
   font-family: var(--mono);

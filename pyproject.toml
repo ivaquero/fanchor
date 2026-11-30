@@ -5,14 +5,14 @@ description = "外语角主持台"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-  "fastapi>=0.115",
-  "pydantic>=2.7",
-  "typst>=0.13",
-  "uvicorn[standard]>=0.30",
+  "fastapi>=0.165",
+  "pydantic>=2.14",
+  "typst>=0.15",
+  "uvicorn[standard]>=0.55",
 ]
 
 [dependency-groups]
-dev = ["httpx>=0.28"]
+dev = ["httpx>=0.29"]
 
 [build-system]
 requires = ["setuptools>=68"]

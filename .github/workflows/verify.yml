@@ -28,7 +28,9 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          # 26 是当前 Active LTS（Lithium）；oxlint / oxfmt 的 engines 要求 >=22.12，
+          # 24 已进维护期，没有理由继续停在 22。
+          node-version: "26"
 
       # 仓库里不装工具链（oxlint/oxfmt 是系统级工具）。CI 里必须自己装，
       # 而且要钉版本：不钉的话上游改默认行为，今天绿明天红，且看不出是谁动的。
@@ -38,7 +40,7 @@ jobs:
       # 这三个装进项目的 .venv，`uv run` 会把 .venv/bin 放进 PATH，
       # 于是 verify_all 里的 `ruff` / `ty` / `rumdl` 按名字就找得到。
       - name: 静态检查工具（钉版本）
-        run: uv pip install "ruff==0.17.6" "ty==0.0.113" "rumdl==0.3.10"
+        run: uv pip install "ruff==0.17.6" "ty==0.0.114" "rumdl==0.3.10"
 
       # --strict：跳过即失败。本机缺工具时闸门会标「—」继续，CI 不能这样 ——
       # 悄悄少跑两步却仍报绿，比直接红更危险。
