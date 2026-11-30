@@ -298,9 +298,9 @@
       { "phase": "discussion", "label": "讨论", "minutes": 6 }
     ],
     "time_allocation": [
-      { "phase": "welcome", "label": "集合与路线讲介", "pct": 0.089, "minutes": 8 },
+      { "phase": "accueil", "label": "集合与路线讲介", "pct": 0.089, "minutes": 8 },
       { "phase": "station", "label": "站点走访（5 站）", "pct": 0.778, "minutes": 70 },
-      { "phase": "closing", "label": "收尾", "pct": 0.133, "minutes": 12 }
+      { "phase": "cloture", "label": "收尾", "pct": 0.133, "minutes": 12 }
     ]
   },
   "time_allocation": [

@@ -1,14 +1,15 @@
-"""生成链路的纯函数测试：题量分配与模型输出的 JSON 提取。
+"""生成链路的纯函数测试：题量分配、模型输出的 JSON 提取、骨架校验与超时预算。
 
-不碰网络、不碰 fastapi —— 这两处最容易在真实调用里出错，但都能脱离服务测。
+不碰网络、不碰 fastapi —— 这几处最容易在真实调用里出错，但都能脱离服务测。
 """
 
 from __future__ import annotations
 
+import time
 import unittest
 
-from server.generate import part_sizes
-from server.llm import LlmError, extract_json
+from server.generate import _clamp_timeout, _outline_parts, part_sizes
+from server.llm import LlmError, LlmSettings, extract_json
 
 
 class PartSizesTest(unittest.TestCase):
@@ -24,6 +25,66 @@ class PartSizesTest(unittest.TestCase):
         sizes = part_sizes(4, 5)
         self.assertEqual(len(sizes), 5)
         self.assertTrue(all(n >= 1 for n in sizes))
+
+
+class OutlinePartsTest(unittest.TestCase):
+    """骨架校验：模型的两种常见走样都要变成 `llm_bad_outline`，而不是 500。"""
+
+    def test_string_array_is_rejected(self) -> None:
+        """`"parts": ["Intro", "Body"]` 以前会 `str.get` 炸成 AttributeError → 500。"""
+        data = {"parts": ["Intro", "Body", "Close"]}
+        with self.assertRaises(LlmError) as ctx:
+            _outline_parts(data, 3)
+        self.assertEqual(ctx.exception.code, "llm_bad_outline")
+        self.assertEqual(ctx.exception.status, 502)
+
+    def test_part_count_must_match_structure(self) -> None:
+        """段数不对要在骨架阶段就拦：否则 30 题全生成完才 422，白烧四五次调用。"""
+        data = {"parts": [{"label": "A"}, {"label": "B"}]}
+        with self.assertRaises(LlmError) as ctx:
+            _outline_parts(data, 3)
+        self.assertEqual(ctx.exception.code, "llm_bad_outline")
+        self.assertIn("3", str(ctx.exception))
+
+    def test_missing_parts_is_rejected(self) -> None:
+        for data in ({}, {"parts": []}, {"parts": None}):
+            with self.subTest(data=data), self.assertRaises(LlmError) as ctx:
+                _outline_parts(data, 3)
+            self.assertEqual(ctx.exception.code, "llm_bad_outline")
+
+    def test_good_outline_passes(self) -> None:
+        data = {"parts": [{"label": "A"}, {"label": "B"}, {"label": "C"}]}
+        self.assertEqual([p["label"] for p in _outline_parts(data, 3)], ["A", "B", "C"])
+
+
+class DeadlineTest(unittest.TestCase):
+    """总时限：单次 180 s 管不到整条链路，必须按剩余预算钳单次超时。"""
+
+    def setUp(self) -> None:
+        self.cfg = LlmSettings(
+            base_url="https://example.com/v1", api_key="k" * 9, model="m"
+        )
+
+    def test_budget_is_clamped_into_single_call_timeout(self) -> None:
+        clamped = _clamp_timeout(self.cfg, time.monotonic() + 5)
+        self.assertIsNotNone(clamped)
+        assert clamped is not None
+        self.assertLessEqual(clamped.timeout, 5.0)
+
+    def test_exhausted_budget_raises_timeout(self) -> None:
+        with self.assertRaises(LlmError) as ctx:
+            _clamp_timeout(self.cfg, time.monotonic() - 0.5)
+        self.assertEqual(ctx.exception.code, "llm_timeout")
+        self.assertEqual(ctx.exception.status, 504)
+
+    def test_no_deadline_leaves_settings_alone(self) -> None:
+        self.assertIs(_clamp_timeout(self.cfg, None), self.cfg)
+
+    def test_per_call_timeout_is_never_raised(self) -> None:
+        """预算比单次超时还长时不该反过来放大它 —— 那等于把上限调松。"""
+        clamped = _clamp_timeout(self.cfg, time.monotonic() + 10_000)
+        assert clamped is not None
+        self.assertEqual(clamped.timeout, self.cfg.timeout)
 
 
 class ExtractJsonTest(unittest.TestCase):

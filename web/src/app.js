@@ -70,11 +70,12 @@ const state = {
   savedMd: "",
 };
 
-async function api(path, body) {
+async function api(path, body, { signal } = {}) {
   const res = await fetch(path, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+    signal,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -661,17 +662,18 @@ const STAGES = ["正在拟骨架…", "正在逐部分出题…", "正在整理�
 function startTicker(button) {
   let i = 0;
   return setInterval(() => {
-    i = (i + 1) % STAGES.length;
+    // 停在最后一句：绕回「正在拟骨架」看着像重新开始了一次。
+    i = Math.min(i + 1, STAGES.length - 1);
     button.textContent = STAGES[i];
   }, 4500);
 }
 
-async function applyResult(draft, { mock, source } = {}) {
-  const data = await api("/api/render", {
-    lang: state.lang,
-    answers: state.answers,
-    draft,
-  });
+async function applyResult(draft, { mock, source, signal } = {}) {
+  const data = await api(
+    "/api/render",
+    { lang: state.lang, answers: state.answers, draft },
+    { signal },
+  );
   state.draft = draft;
   state.md = data.md;
   state.bank = data.bank;
@@ -686,20 +688,28 @@ async function applyResult(draft, { mock, source } = {}) {
 async function generate(button, { sample = false } = {}) {
   if (state.busy) return;
   state.busy = true;
+  // 一次生成最长要几分钟，而且没有服务端推送可等。没有取消按钮时，上游挂住就只能
+  // 刷新页面 —— 连接不断、按钮不回来、看上去像死了。
+  const ctl = new AbortController();
+  const { signal } = ctl;
   const label = button?.textContent || "生成脚本";
   let ticker = null;
+  let cancel = null;
   if (button) {
     button.disabled = true;
     button.textContent = sample ? "正在取样例…" : STAGES[0];
     ticker = sample ? null : startTicker(button);
+    cancel = el(
+      "button",
+      { class: "btn ghost", type: "button", onclick: () => ctl.abort() },
+      "取消",
+    );
+    button.after(cancel);
   }
   try {
     if (sample) {
-      const data = await api("/api/mock", {
-        lang: state.lang,
-        answers: state.answers,
-      });
-      await applyResult(data.draft, { mock: true, source: data.source });
+      const data = await api("/api/mock", { lang: state.lang, answers: state.answers }, { signal });
+      await applyResult(data.draft, { mock: true, source: data.source, signal });
       return;
     }
     const cfg = llmCfg();
@@ -707,7 +717,7 @@ async function generate(button, { sample = false } = {}) {
     if (hasKey()) {
       payload.llm = { base_url: cfg.base, api_key: cfg.key, model: cfg.model };
     }
-    const data = await api("/api/generate", payload);
+    const data = await api("/api/generate", payload, { signal });
     state.draft = data.draft;
     state.md = data.md;
     state.bank = data.bank;
@@ -718,9 +728,17 @@ async function generate(button, { sample = false } = {}) {
     renderResult();
     void saveRun();
   } catch (err) {
+    if (err.name === "AbortError") {
+      toast("已取消这次生成");
+      return;
+    }
     if (err.code === "llm_unavailable") {
       state.llmReady = false;
       renderBrief(err.message);
+      return;
+    }
+    if (err.code === "llm_busy") {
+      toast("现在生成的人有点多，等一会儿再点一次");
       return;
     }
     if (err.code === "llm_auth") {
@@ -735,6 +753,7 @@ async function generate(button, { sample = false } = {}) {
     }
   } finally {
     if (ticker) clearInterval(ticker);
+    cancel?.remove();
     if (button?.isConnected) {
       button.disabled = false;
       button.textContent = label;

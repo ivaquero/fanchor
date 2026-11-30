@@ -14,6 +14,9 @@
 from __future__ import annotations
 
 import dataclasses
+import os
+import time
+from collections.abc import Callable
 from typing import Any
 
 from engine import (
@@ -33,7 +36,21 @@ ATTEMPTS = 2
 # 只有「模型把内容写歪了」值得重问一次。通道类错误（Key 无效、连不上、超时、
 # 上游 5xx）换一次请求也是同一个结果，重试只是让用户多等一倍（超时最长 180 s，
 # 翻倍就是 6 分钟）并多烧一次额度 —— 所以直接抛。
-RETRYABLE = frozenset({"llm_bad_json", "llm_truncated", "llm_empty"})
+RETRYABLE = frozenset({"llm_bad_json", "llm_truncated", "llm_empty", "llm_bad_outline"})
+
+# 整次生成的总时限。一次生成是 5–6 次连续上游调用，单次 180 s 乘起来能到半小时，
+# 而浏览器里那个人等不了那么久（也分不清「慢」和「卡死」）。超预算就抛
+# `llm_timeout`，前端能明确说「这次太慢了」，而不是一直转圈。
+ENV_DEADLINE = "ANCHOR_LLM_DEADLINE"
+DEFAULT_DEADLINE = 240.0
+
+
+def _deadline_budget() -> float:
+    try:
+        value = float(os.environ.get(ENV_DEADLINE, DEFAULT_DEADLINE))
+    except ValueError:
+        return DEFAULT_DEADLINE
+    return value if value > 0 else DEFAULT_DEADLINE
 
 
 def part_sizes(total: int, parts: int) -> list[int]:
@@ -44,13 +61,42 @@ def part_sizes(total: int, parts: int) -> list[int]:
     return [base + (1 if i < rem else 0) for i in range(parts)]
 
 
+def _clamp_timeout(
+    settings: llm.LlmSettings | None, deadline: float | None
+) -> llm.LlmSettings | None:
+    """把单次超时钳到剩余预算内。
+
+    不钳的话「每次都刚好没超时、合起来跑了半小时」这件事一点都不会被挡住：
+    单次超时只管一次请求，管不到整条链路。
+    """
+    if deadline is None or settings is None:
+        return settings
+    budget = deadline - time.monotonic()
+    if budget <= 1.0:
+        raise llm.LlmError(
+            "这次生成超出总时限：骨架与各部分的调用累计太久。可以重试，"
+            "或把话题与语法点收窄一些。",
+            code="llm_timeout",
+            status=504,
+        )
+    return dataclasses.replace(settings, timeout=min(settings.timeout, budget))
+
+
 def _ask(
     prompt: prompt_mod.Prompt,
     *,
     temperature: float = 0.8,
     settings: llm.LlmSettings | None = None,
+    deadline: float | None = None,
+    check: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
-    """发一段提示词并解析 JSON；坏输出回传一次，仍坏就抛。"""
+    """发一段提示词并解析 JSON；坏输出回传一次，仍坏就抛。
+
+    `check` 是内容校验（目前用在骨架上）：不合格的同样进重试，把坏输出与原因一起
+    回传。拦在骨架阶段比让 30 道题跑完再 422 便宜得多 —— 那是四五次白烧的调用。
+
+    `deadline` 是 `time.monotonic()` 的绝对时刻，每次调用前按剩余预算钳制单次超时。
+    """
     history: list[dict[str, str]] = []
     last: llm.LlmError | None = None
     for _ in range(ATTEMPTS):
@@ -61,9 +107,12 @@ def _ask(
                 prompt.user,
                 temperature=temperature,
                 history=history or None,
-                settings_override=settings,
+                settings_override=_clamp_timeout(settings, deadline),
             )
-            return llm.extract_json(text)
+            data = llm.extract_json(text)
+            if check is not None:
+                check(data)
+            return data
         except llm.LlmError as exc:
             if exc.code not in RETRYABLE:
                 raise
@@ -79,6 +128,33 @@ def _ask(
                 },
             ]
     raise last or llm.LlmError("模型没有给出可用输出", code="llm_empty")
+
+
+def _outline_parts(data: dict[str, Any], parts_n: int) -> list[dict[str, Any]]:
+    """校验骨架的 `parts`，返回可用的部分列表（纯函数，不合格就抛）。
+
+    「字符串数组」是模型最常见的走样：`"parts": ["Intro", "Body", "Close"]`。
+    以前这里直接 `(declared[i] or {}).get(...)`，`str.get` 一炸就是 500，前端只看到
+    「请求失败」而拿不到任何可重试的信号。段数也要在这里对：契约要求正好
+    `corner_parts` 段，少了等 30 题全生成完才在 `/api/render` 拦下来。
+    """
+    raw = data.get("parts")
+    if not isinstance(raw, list) or not raw:
+        raise llm.LlmError("骨架里没有 parts", code="llm_bad_outline", status=502)
+    if any(not isinstance(item, dict) for item in raw):
+        raise llm.LlmError(
+            f"parts 应是对象数组（每项含 label / intro），收到了 "
+            f"{len(raw)} 项、其中 {sum(not isinstance(i, dict) for i in raw)} 项不是对象",
+            code="llm_bad_outline",
+            status=502,
+        )
+    if len(raw) != parts_n:
+        raise llm.LlmError(
+            f"骨架应有 {parts_n} 个部分，收到 {len(raw)} 个",
+            code="llm_bad_outline",
+            status=502,
+        )
+    return [item for item in raw if isinstance(item, dict)]
 
 
 def _meta(outline_data: dict, answers: dict) -> dict[str, Any]:
@@ -131,10 +207,12 @@ def generate_draft(
     profile=None,
     temperature: float = 0.8,
     settings: llm.LlmSettings | None = None,
+    deadline_seconds: float | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """生成一份草稿。返回 `(draft, info)`；`info` 带模型名与各段题数。
 
     `settings` 是使用者随请求带来的 BYOK 配置；不给就用部署环境里那份。
+    `deadline_seconds` 是整条链路的总预算，默认取 `ANCHOR_LLM_DEADLINE`（240 s）。
     """
     active = settings or llm.settings()
     if active is None:
@@ -144,22 +222,26 @@ def generate_draft(
             code="llm_unavailable",
             status=503,
         )
+    budget = _deadline_budget() if deadline_seconds is None else deadline_seconds
+    deadline = time.monotonic() + budget
 
     structure = render_mod.structure_of(profile)
     total = int(structure.get("corner_total") or 30)
     parts_n = int(structure.get("corner_parts") or 3)
 
+    def check_outline(data: dict[str, Any]) -> None:
+        """骨架不合格要走 `_ask` 的重试，所以校验必须作为回调传进去。"""
+        _outline_parts(data, parts_n)
+
     outline_data = _ask(
         _outline_prompt(cfg, answers, structure, profile),
         temperature=temperature,
         settings=active,
+        deadline=deadline,
+        check=check_outline,
     )
-
-    declared = outline_data.get("parts")
-    if not isinstance(declared, list) or not declared:
-        raise llm.LlmError("骨架里没有 parts", code="llm_bad_outline", status=502)
-    # 以模型给的骨架为准，但不超过结构约束：多出来的部分没有题量预算。
-    declared = declared[:parts_n]
+    # 已经过校验（纯函数，不会再失败），这里只是取回清洗后的列表。
+    declared = _outline_parts(outline_data, parts_n)
     sizes = part_sizes(total, len(declared))
 
     parts: list[dict[str, Any]] = []
@@ -174,21 +256,25 @@ def generate_draft(
         part_prompt = prompt_mod.part(
             cfg, answers, outline_data, index, count, previous=previous
         )
-        data = _ask(part_prompt, temperature=temperature, settings=active)
+        data = _ask(
+            part_prompt, temperature=temperature, settings=active, deadline=deadline
+        )
         questions = [q for q in (data.get("questions") or []) if isinstance(q, dict)]
+        entry = declared[index - 1]
         parts.append(
             {
-                "label": str(
-                    (declared[index - 1] or {}).get("label") or f"Part {index}"
-                ),
-                "intro": str((declared[index - 1] or {}).get("intro") or ""),
+                "label": str(entry.get("label") or f"Part {index}"),
+                "intro": str(entry.get("intro") or ""),
                 "questions": questions,
             }
         )
         previous.extend(str(q.get("text") or "") for q in questions)
 
     vocab_data = _ask(
-        prompt_mod.vocab(cfg, answers, outline_data), temperature=0.7, settings=active
+        prompt_mod.vocab(cfg, answers, outline_data),
+        temperature=0.7,
+        settings=active,
+        deadline=deadline,
     )
     draft = prompt_mod.assemble(
         outline_data, parts, list(vocab_data.get("vocab") or [])

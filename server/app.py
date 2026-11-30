@@ -14,8 +14,10 @@
 
 from __future__ import annotations
 
+import os
 import re
 import tempfile
+import threading
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Literal
@@ -192,6 +194,22 @@ def _payload(session: SkillSession) -> list[dict[str, Any]]:
 
 
 app = FastAPI(title="anchor", version=__version__, docs_url="/api/docs")
+
+
+# 生成是 5–6 次连续上游调用，最坏要跑几分钟；而同步端点跑在 anyio 的线程池里
+# （默认 40 个槽）。放任生成占满它，「答题 / 简报 / PDF」会跟着一起排队 ——
+# 实测 45 个并发生成把一次 `/api/profiles` 从 25 ms 拖到 10 s。所以给生成单独开
+# 一道闸：拿不到槽立刻 429（带 Retry-After），而不是让请求先在队列里烂掉。
+def _env_int(name: str, default: int, *, low: int, high: int) -> int:
+    try:
+        value = int(os.environ.get(name, str(default)))
+    except ValueError:
+        return default
+    return min(max(value, low), high)
+
+
+GEN_CONCURRENCY = _env_int("ANCHOR_LLM_CONCURRENCY", 3, low=1, high=16)
+_GEN_SLOTS = threading.BoundedSemaphore(GEN_CONCURRENCY)
 
 
 # 用户自带 Key 存在浏览器的 localStorage 里，站点里任何一处注入都等于 Key 被读走。
@@ -395,13 +413,8 @@ def _llm_settings(body: GenerateIn) -> llm.LlmSettings | None:
     return llm.LlmSettings(base_url=base, api_key=key, model=model)
 
 
-@app.post("/api/generate")
-def generate_script(body: GenerateIn) -> dict[str, Any]:
-    """简报 → 模型草稿 → 题库 + Markdown。模型只出内容，排版全部由渲染器推导。
-
-    模型调用用请求里带来的 Key；没带才用部署环境那份。Key 只在这次请求的内存里。
-    """
-    profile = _profile(body.lang)
+def _run_generate(profile: Profile, body: GenerateIn) -> dict[str, Any]:
+    """简报 → 模型草稿 → 题库 + Markdown。所有失败在这里映射成 HTTP 状态。"""
     try:
         # 放在 try 里：`_llm_settings` 会校验 base_url，它抛的 LlmError 也要走统一映射，
         # 而不是漏成 500。
@@ -443,6 +456,32 @@ def generate_script(body: GenerateIn) -> dict[str, Any]:
         ) from None
     except ConfigError as exc:
         raise HTTPException(400, str(exc)) from None
+
+
+@app.post("/api/generate")
+def generate_script(body: GenerateIn) -> dict[str, Any]:
+    """简报 → 模型草稿 → 题库 + Markdown。模型只出内容，排版全部由渲染器推导。
+
+    模型调用用请求里带来的 Key；没带才用部署环境那份。Key 只在这次请求的内存里。
+    并发满了直接 429：排队比拒绝更糟 —— 用户看到的是「转圈」，线程池却已经被占住。
+    """
+    profile = _profile(body.lang)
+    if not _GEN_SLOTS.acquire(blocking=False):
+        raise HTTPException(
+            429,
+            {
+                "code": "llm_busy",
+                "message": (
+                    f"同时进行的生成已达上限（{GEN_CONCURRENCY} 个），"
+                    "等手上这几份跑完再试"
+                ),
+            },
+            headers={"Retry-After": "20"},
+        )
+    try:
+        return _run_generate(profile, body)
+    finally:
+        _GEN_SLOTS.release()
 
 
 @app.post("/api/pdf")

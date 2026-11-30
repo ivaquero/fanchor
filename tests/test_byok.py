@@ -198,6 +198,16 @@ class GenerateByokTest(unittest.TestCase):
             self.client.post("/api/generate", json=self._body(fake))
             self.assertEqual(len(fake.seen), 2)
 
+    def test_string_parts_become_a_retryable_draft_error(self) -> None:
+        """`"parts": ["Intro", …]` 以前是 `AttributeError` → 500，前端连重试的理由都拿不到。"""
+        with FakeLlm('{"parts": ["Intro", "Body", "Close"]}') as fake:
+            res = self.client.post("/api/generate", json=self._body(fake))
+            seen = len(fake.seen)
+        self.assertEqual(res.status_code, 502, res.text)
+        self.assertEqual(res.json()["detail"]["code"], "llm_bad_outline")
+        # 骨架不合格属于内容类错误：回传重试一次，不消耗后面几段的调用。
+        self.assertEqual(seen, 2)
+
     def test_incomplete_llm_block_is_rejected(self) -> None:
         """三项缺一就 400，别拿半套配置去请求上游。"""
         res = self.client.post(
@@ -213,6 +223,64 @@ class GenerateByokTest(unittest.TestCase):
             },
         )
         self.assertEqual(res.status_code, 400)
+
+
+@unittest.skipIf(TestClient is None, "未安装 fastapi / httpx")
+class GenerateGateTest(unittest.TestCase):
+    """并发闸：生成占满线程池会把答题 / PDF 一起拖住，所以满了直接拒。
+
+    线上实测过一次：45 个并发生成把 `/api/profiles` 从 25 ms 拖到 10 s。
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        os.environ[llm.ENV_ALLOW_PRIVATE] = "1"
+        cls.client = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
+        cls.answers = _answers(cls.client)
+
+    def _body(self, fake: FakeLlm) -> dict:
+        return {
+            "lang": "fr",
+            "answers": self.answers,
+            "llm": {"base_url": fake.base_url, "api_key": KEY, "model": "fake-1"},
+        }
+
+    def test_busy_is_429_and_never_reaches_upstream(self) -> None:
+        from server import app as app_mod
+
+        held = [
+            app_mod._GEN_SLOTS.acquire(blocking=False)
+            for _ in range(app_mod.GEN_CONCURRENCY)
+        ]
+        self.assertTrue(all(held), "槽位一开始就不是空的，说明别的用例漏了释放")
+        try:
+            with FakeLlm("这不是 JSON") as fake:
+                res = self.client.post("/api/generate", json=self._body(fake))
+                self.assertEqual(fake.seen, [], "被拒的请求不该打到上游")
+        finally:
+            for _ in held:
+                app_mod._GEN_SLOTS.release()
+        self.assertEqual(res.status_code, 429, res.text)
+        self.assertEqual(res.json()["detail"]["code"], "llm_busy")
+        self.assertEqual(res.headers.get("retry-after"), "20")
+
+    def test_slot_is_released_after_a_failed_run(self) -> None:
+        """失败路径也必须释放，否则几次报错之后这个进程就永久 429 了。"""
+        from server import app as app_mod
+
+        with FakeLlm("这不是 JSON") as fake:
+            res = self.client.post("/api/generate", json=self._body(fake))
+        self.assertEqual(res.status_code, 502, res.text)
+        got = [
+            app_mod._GEN_SLOTS.acquire(blocking=False)
+            for _ in range(app_mod.GEN_CONCURRENCY)
+        ]
+        try:
+            self.assertTrue(all(got), "生成失败后槽位没有还回来")
+        finally:
+            for ok in got:
+                if ok:
+                    app_mod._GEN_SLOTS.release()
 
 
 def _sockaddr(ip: str, port: int = 443):

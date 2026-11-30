@@ -100,21 +100,28 @@ anchor/
 
 `engine/` 是唯一可编辑的引擎副本，`data/<lang>/` 是唯一的语言数据，
 `core/assets/*.schema.v1.json` 是唯一可编辑的编辑器 schema。技能包里那三份 `scripts/`
-是**同步产物**，改它们等于改副本，下次同步就被覆盖。
+与 `assets/` 是**同步产物**，改它们等于改副本，下次同步就被覆盖。
 
 ```mermaid
 flowchart LR
-    E["engine/<br/>唯一可编辑的引擎"] --> SYNC{{"tools/sync_core.py"}}
-    C["core/assets/<br/>schema 主源"] --> SYNC
-    SYNC --> EN["anchor-english/scripts"]
-    SYNC --> FR["anchor-french/scripts"]
-    SYNC --> ES["anchor-spanish/scripts"]
-    EN --> CHK{"sync_core.py --check<br/>逐字节比对"}
-    FR --> CHK
-    ES --> CHK
+    subgraph SOURCE["主源（唯一可编辑）"]
+        E["engine/"]
+        C["core/assets/"]
+        D["data/&lt;lang&gt;/assets<br/>配置 + 题库"]
+    end
+    E -->|"同步"| S["&lt;包&gt;/scripts<br/>逐字节相同"]
+    C -->|"同步"| D
+    D -->|"同步"| A["&lt;包&gt;/assets<br/>逐字节相同"]
+    S --> CHK{"sync_core.py --check<br/>逐字节比对"}
+    A --> CHK
     CHK -->|"一致"| OK["闸门放行"]
     CHK -->|"漂移"| BAD["红灯：副本被改过，或忘了同步"]
 ```
+
+语言数据也要同步，是因为它**被两处读**：Web 服务从 `data/<lang>/assets` 读配置与题库，
+技能包从 `<包>/assets` 读（`default_profile()` 把 root 指到包根）。两份内容不同步，就是
+同一份配置有两个版本，而各自的审计只看自己那一份 —— 全绿，却在说两套话。闸门以前对
+这一跳完全没有检查，只有人记得。
 
 ```bash
 python tools/sync_core.py            # 主源 → 三个技能包
@@ -169,24 +176,45 @@ sequenceDiagram
 （422 `draft_invalid`，可回传模型）与渲染故障 `RenderError` 分开，前者是「模型的问题」，
 后者是「我们的 bug」，混在一起就没法判该重试还是该改代码。
 
+### 骨架先验，再出题
+
+骨架是整条链路的岔路口，所以它的校验**必须在第一次之后、第二次之前**发生：
+
+- `parts` 必须是**对象数组**。模型偶尔回 `"parts": ["Intro", "Body", "Close"]`；以前直接
+  `.get("label")`，`str.get` 一炸就是 500，前端连「再试一次」的理由都拿不到；
+- 段数必须等于档案里的 `corner_parts`。少了不等同于「短一点」，契约要求正好三段 ——
+  让 30 道题全生成完再在 `/api/render` 拦下来，是四五次白烧的调用。
+
+两者都归到 `llm_bad_outline`，并进可重试集合：坏输出连同原因回传一次，第二次仍不合格才放弃。
+
+### 总时限
+
+一次生成是 5–6 次连续调用，单次超时 180 s 乘起来能到半小时 —— 而浏览器里那个人等不了，
+也分不清「慢」和「卡死」。所以整条链路有一个**总预算**（`ANCHOR_LLM_DEADLINE`，默认
+240 s）：每次调用前看剩余预算，并把单次超时**钳到剩余量**，超了就抛 `llm_timeout`。
+只设单次超时管不到这件事：每次都没超时，合起来照样能跑半小时。
+
+前端另有一条退路：生成时按钮旁边会出现「取消」，走 `AbortController` 断开请求
+（服务端那边的调用仍会跑到自己的时限，但人不必一直盯着转圈）。
+
 ## Web 接口
 
 没有登录，接口也不设门，**也没有身份**：服务端不认识人，每个请求都是匿名的。
 历史记录不进服务端，存在浏览器的 IndexedDB 里。
 
-| 方法 | 路径                | 说明                                                        |
-| ---- | ------------------- | ----------------------------------------------------------- |
-| GET  | `/healthz`          | 探活，返回版本与可用语言                                    |
-| GET  | `/api/profiles`     | 语言清单（名称、考试体系、场地）                            |
-| GET  | `/api/capabilities` | 站方有没有配通道、是否支持 BYOK；前端据此决定按钮文案       |
-| POST | `/api/answer`       | 提交同屏多题，返回下一轮题；`submits=[]` 只取题             |
-| POST | `/api/brief`        | intake 完成后返回简报 Markdown                              |
-| GET  | `/api/draft/schema` | 草稿 JSON Schema（结构化输出用）                            |
-| POST | `/api/prompt`       | 取提示词：`stage=outline / part / vocab`                    |
-| POST | `/api/generate`     | 简报 → 模型草稿 → 题库 + Markdown；可带 `llm` 块自带 Key    |
-| POST | `/api/render`       | 草稿 → 题库 + Markdown + 统计（出稿前跑题库与 md 双闸门）   |
-| POST | `/api/pdf`          | Markdown → PDF；`typst` 缺失时返回 503 并提示改用浏览器打印 |
-| POST | `/api/mock`         | 联调样例：从已有题库反推草稿，响应带 `mock=true`            |
+| 方法 | 路径                | 说明                                                                              |
+| ---- | ------------------- | --------------------------------------------------------------------------------- |
+| GET  | `/healthz`          | 探活，返回版本与可用语言                                                          |
+| GET  | `/api/profiles`     | 语言清单（名称、考试体系、场地）                                                  |
+| GET  | `/api/capabilities` | 站方有没有配通道、是否支持 BYOK；前端据此决定按钮文案                             |
+| POST | `/api/answer`       | 提交同屏多题，返回下一轮题；`submits=[]` 只取题                                   |
+| POST | `/api/brief`        | intake 完成后返回简报 Markdown                                                    |
+| GET  | `/api/draft/schema` | 草稿 JSON Schema（结构化输出用）                                                  |
+| POST | `/api/prompt`       | 取提示词：`stage=outline / part / vocab`                                          |
+| POST | `/api/generate`     | 简报 → 模型草稿 → 题库 + Markdown；可带 `llm` 块自带 Key；并发满了 429 `llm_busy` |
+| POST | `/api/render`       | 草稿 → 题库 + Markdown + 统计（出稿前跑题库与 md 双闸门）                         |
+| POST | `/api/pdf`          | Markdown → PDF；`typst` 缺失时返回 503 并提示改用浏览器打印                       |
+| POST | `/api/mock`         | 联调样例：从已有题库反推草稿，响应带 `mock=true`                                  |
 
 服务端**纯计算、零存储**：不存会话、不写记忆、不留历史。答题状态由前端每次带来，
 生成的脚本由前端存进 IndexedDB；**Key 也不落盘**，只在一次生成请求的内存里过一遍。
@@ -216,7 +244,7 @@ POST /api/generate
   带着上游的内部主机名，而错误信息是原样送到前端的。
 - 服务商回 401/403 → `llm_auth`，前端提示「检查 Key、余额与模型名」，不会说成服务故障。
 - 通道类错误（401、连不上、超时、上游 5xx）**不重试**；只有模型输出不合格（坏 JSON、
-  截断）才回传重试一次 —— 否则一次 401 要打两遍上游，超时还得等两倍。
+  截断、空、骨架结构不对）才回传重试一次 —— 否则一次 401 要打两遍上游，超时还得等两倍。
 - 浏览器直连也能用（实测 DeepSeek / Moonshot / OpenRouter 的预检都放行），但三段式
   编排、题型校验与重试都在服务端，所以走服务端转发一份，逻辑只有一处。
 
@@ -240,13 +268,31 @@ flowchart TD
     R -->|"401 / 403"| AUTH["llm_auth：查 Key、余额、模型名"]
     R -->|"超时 / 连不上 / 5xx"| DOWN["llm_timeout · llm_unreachable<br/>llm_http_error：不重试"]
     J --> V{"契约校验通过?"}
-    V -->|"否"| RT["回传坏输出重试一次<br/>仅 llm_bad_json / truncated / empty"]
+    V -->|"否"| RT["回传坏输出重试一次<br/>llm_bad_json / truncated / empty<br/>llm_bad_outline"]
     V -->|"是"| DONE["出稿"]
 ```
 
 判定看解析后的 IP，所以 `127.0.0.1.nip.io` 这类解析到内网的域名一样过不去。
 要连本机的 Ollama / vLLM，由部署者设 `ANCHOR_LLM_ALLOW_PRIVATE=1`（链路本地仍然拒绝）：
 「我知道自己在连内网」必须是部署者的决定，不能由请求方一句话解锁。
+
+### 并发闸：别让生成把线程池占满
+
+`/api/generate` 是同步端点，跑在 anyio 的线程池里（默认 40 个槽），**和其他所有接口
+共用**。一次生成最长要几分钟，放任它占槽，「答题 / 简报 / PDF」会跟着一起排队。
+
+实测过一次：起一个每请求睡 12 s 的假上游，然后并发打 45 个生成请求 ——
+
+| 场景               | `/api/profiles` 延迟 |
+| ------------------ | -------------------- |
+| 空闲               | 25 ms                |
+| 45 个并发生成在跑  | 10 005 ms            |
+
+45 个里 40 个在 12 s 返回、5 个在 24 s 返回：漏斗正好卡在 40，就是线程池的槽位数。
+
+所以生成单独有一道闸（`ANCHOR_LLM_CONCURRENCY`，默认 3）：**拿不到槽立刻 429
+`llm_busy`**，带 `Retry-After: 20`，而不是让请求在队列里烂着 —— 排队比拒绝更糟，
+用户看到的是转圈，线程池却已经被占住。槽位在 `finally` 里释放，失败路径也一样。
 
 ### 站方通道（可选）
 
@@ -260,6 +306,10 @@ export ANCHOR_LLM_MODEL=some-model
 export ANCHOR_LLM_TIMEOUT=180
 # 可选：允许「自带 Key」指向内网（本机 Ollama 之类），默认只放公网
 export ANCHOR_LLM_ALLOW_PRIVATE=1
+# 可选：同时进行的生成数（1–16，默认 3）；调大之前先想清线程池还剩几个槽给快请求
+export ANCHOR_LLM_CONCURRENCY=3
+# 可选：整次生成的总预算（秒，默认 240），超了抛 llm_timeout
+export ANCHOR_LLM_DEADLINE=240
 ```
 
 两条通道的优先级：请求体里的 `llm` 块（BYOK）优先，环境变量兜底。都缺时
@@ -335,7 +385,7 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 ```mermaid
 flowchart TB
     G["uv run python tools/verify_all.py"]
-    G --> A["同步与一致性<br/>sync_core --check · parity_check"]
+    G --> A["同步与一致性（引擎 · schema · 语言数据）<br/>sync_core --check · parity_check"]
     G --> B["三包 × 4<br/>配置 · 题库 · 审计 · 自检"]
     G --> C["代码质量<br/>ruff check · ruff format · ty"]
     G --> D["依赖与前端<br/>deps_check · oxlint · oxfmt"]

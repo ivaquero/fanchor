@@ -58,6 +58,11 @@ except ImportError:  # 作为技能包脚本直接执行
 # 有序元组：成员判定用它，报错文案里的顺序也用它
 FRONTMATTER_KEYS = ("name", "description", "agent_created", "disable-model-invocation")
 
+# `style.phase_labels` 的规范键：渲染器（`render.py` 的 `build_markdown` 与
+# `_time_table`）按这几个键取标题。键名是代码契约，值才是各语言的翻译 ——
+# 所以加语言时翻译值随便写，键必须照抄。
+PHASE_KEYS = ("ouverture", "brise_glace", "theme", "cloture", "accueil", "station")
+
 # 文档里的 `submit("X")`：X 必须是语义键或存在的题号。转义形式 `submit(\"Q7\")`
 # 也要认（文档里的示例常带反斜杠）。只匹配字面量 —— `submit(chunk["id"])` 这种
 # 变量引用不在其列。
@@ -589,8 +594,31 @@ def audit(cfg: dict, md: str) -> list[str]:
     need(st["output_path_template"], "style.output_path_template")
     for g in st["pos_groups"]:
         need(g, "style.pos_groups")
-    for v in st["phase_labels"].values():
+    labels = st["phase_labels"]
+    for v in labels.values():
         need(v, "style.phase_labels")
+    # 键名是渲染契约，不是配置自由：`render.py` 按下面这六个键取标题，取不到会**静默
+    # 回落成法语默认词**（西语那次的 bug 就是键名写成了 apertura / rompehielos）。
+    # 只校验「值非空」是拦不住的 —— 值都非空，只是键换了个名字。
+    missing_keys = [k for k in PHASE_KEYS if k not in labels]
+    if missing_keys:
+        fails.append(
+            f"{tag} style.phase_labels 缺规范键 {missing_keys}：渲染器按 "
+            f"{list(PHASE_KEYS)} 取标题，缺一个就会把法语默认词印进目标语言的稿子"
+        )
+    # 反方向：时间表里出现的 phase 必须有标签，否则表格会把内部键名（如 `welcome`）
+    # 原样印出来。
+    field_slots = (cfg.get("field_visit") or {}).get("time_allocation") or []
+    for where, slots in (
+        ("time_allocation", cfg["time_allocation"]),
+        ("field_visit.time_allocation", field_slots),
+    ):
+        unknown = sorted({str(s.get("phase") or "") for s in slots} - set(labels))
+        if unknown:
+            fails.append(
+                f"{tag} {where} 的 phase {unknown} 不在 style.phase_labels 里："
+                "时间表会把这些内部键名直接印到稿子上"
+            )
 
     # 6) vocab_targets
     for lv, (lo, hi) in cfg["vocab_targets"].items():
