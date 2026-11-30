@@ -13,8 +13,9 @@
 
 from __future__ import annotations
 
+import importlib
 import json
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -88,7 +89,7 @@ def default_profile() -> Profile:
             "Web 端请显式传入 Profile。"
         )
     try:  # 包内执行（技能包）：identity.py 与引擎同级
-        import identity as ident  # noqa: PLC0415
+        ident = importlib.import_module("identity")
     except ImportError as exc:  # pragma: no cover - 仅在布局异常时触发
         raise RuntimeError(f"{here} 下缺少 identity.py") from exc
     root = here.parent
@@ -118,7 +119,7 @@ def current() -> Profile:
 
 
 @contextmanager
-def use(profile: Profile) -> Iterator[Profile]:
+def use(profile: Profile) -> Generator[Profile]:
     """在 with 块内切换语言；退出后恢复，协程与线程各自持有自己的上下文。"""
     token = _CURRENT.set(profile)
     try:

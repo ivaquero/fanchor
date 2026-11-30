@@ -44,9 +44,9 @@ try:  # 作为包导入（Web 端）
     )
     from .profile import current
 except ImportError:  # 作为技能包脚本直接执行
-    from profile import current
+    from profile import current  # ty: ignore[missing-module-member]
 
-    from corner_config import (
+    from corner_config import (  # ty: ignore[import-not-found]
         RANDOM_SENTINEL,
         SKILL_MD_NAME,
         ConfigError,
@@ -687,7 +687,7 @@ def audit_banks(cfg: dict) -> list[str]:
     话题池取值直接拿本段手上的裸配置 dict 比对，不额外加载 `SkillConfig`。
     """
     try:
-        from corner_bank import bank_paths, validate_bank
+        from corner_bank import bank_paths, validate_bank  # ty: ignore[import-not-found]
     except ImportError as exc:  # 题库模块缺失属于自检跑不下去，这里折成 finding 更直白
         return [f"[{current().skill_name}/{current().lang}] 题库校验不可用: {exc}"]
     fails: list[str] = []

@@ -21,7 +21,6 @@ try:  # 作为包导入（Web 端）
         QuestionSpec,
         SkillConfig,
         SkillMemory,
-        assets_dir,
         load_config,
         load_memory,
         memory_path,
@@ -32,7 +31,9 @@ try:  # 作为包导入（Web 端）
     )
     from .profile import current
 except ImportError:  # 作为技能包脚本直接执行
-    from corner_config import (
+    from profile import current  # ty: ignore[missing-module-member]
+
+    from corner_config import (  # ty: ignore[import-not-found]
         RANDOM_SENTINEL,
         STATE_DIR_ENV,
         ConfigError,
@@ -40,7 +41,6 @@ except ImportError:  # 作为技能包脚本直接执行
         QuestionSpec,
         SkillConfig,
         SkillMemory,
-        assets_dir,
         load_config,
         load_memory,
         memory_path,
@@ -49,7 +49,6 @@ except ImportError:  # 作为技能包脚本直接执行
         save_memory,
         skill_root,
     )
-    from profile import current
 
 __all__ = ["SkillSession", "init_skill"]
 
@@ -76,10 +75,15 @@ class SkillSession:
     persist_memory: bool = True
 
     def __post_init__(self) -> None:
-        if self.memory is None:
-            self.memory = load_memory() if self.persist_memory else SkillMemory()
+        if self.persist_memory:
+            # 技能包模式：配置不缓存记忆，查询时现读盘，别的会话写过的选择能立刻看到。
+            if self.memory is None:
+                self.memory = load_memory()
+            return
+        mem = self.memory or SkillMemory()
+        self.memory = mem
         if self.config.memory is None:
-            self.config = replace(self.config, memory=self.memory)
+            self.config = replace(self.config, memory=mem)
 
     # ---------- intake 流程 ----------
 
@@ -216,7 +220,9 @@ class SkillSession:
         """
         if spec.source not in {"cities", "venues"} | ANSWER_MEMORY_SOURCES:
             return
-        memory = self.memory or SkillMemory()
+        memory = (
+            load_memory() if self.persist_memory else (self.memory or SkillMemory())
+        )
         if spec.source in {"cities", "venues"}:
             scenario = self._scalar(self.config.key_of_source("scenarios"))
             if not scenario:
@@ -246,9 +252,10 @@ class SkillSession:
                 values=list(self.answers.get(spec.key) or []),
             )
         self.memory = memory
-        self.config = replace(self.config, memory=memory)
         if self.persist_memory:
             save_memory(memory)
+        else:
+            self.config = replace(self.config, memory=memory)
 
     def is_intake_done(self) -> bool:
         return self.config.next_question(self.answers) is None
@@ -318,7 +325,9 @@ def init_skill(
     mem = memory
     if mem is None and persist_memory:
         mem = load_memory()
-    return SkillSession(config=loaded, memory=mem or SkillMemory(), persist_memory=persist_memory)
+    return SkillSession(
+        config=loaded, memory=mem or SkillMemory(), persist_memory=persist_memory
+    )
 
 
 # ─────────────────────── 自检工具（供 __main__ 使用） ───────────────────────
@@ -917,9 +926,7 @@ if __name__ == "__main__":
         print("=== 题单契约自检 ===")
         import json as _json
 
-        raw_cfg = _json.loads(
-            current().config_path.read_text(encoding="utf-8")
-        )
+        raw_cfg = _json.loads(current().config_path.read_text(encoding="utf-8"))
         raw_cfg["question_plan"] = [
             q for q in raw_cfg["question_plan"] if q["key"] != "level"
         ]
@@ -936,9 +943,7 @@ if __name__ == "__main__":
         # 键名是契约：`_resolve_answers` 直接按名取 `answers["level"]`，允许配置改
         # 名只会让简报某一栏悄悄变空。改 `cities` 的 key（不在 REQUIRED_KEYS 里，
         # 不会被上一条规则先拦）才能单独验到 SOURCE_KEYS 这条。
-        raw_cfg = _json.loads(
-            current().config_path.read_text(encoding="utf-8")
-        )
+        raw_cfg = _json.loads(current().config_path.read_text(encoding="utf-8"))
         renamed = 0
         for q in raw_cfg["question_plan"]:
             if q["source"] == "cities":

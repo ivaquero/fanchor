@@ -32,8 +32,9 @@ try:  # 作为包导入（Web 端）
     from .corner_config import assets_dir, load_config, state_dir
     from .profile import current
 except ImportError:  # 作为技能包脚本直接执行
-    from corner_config import assets_dir, load_config, state_dir
-    from profile import current
+    from profile import current  # ty: ignore[missing-module-member]
+
+    from corner_config import assets_dir, load_config, state_dir  # ty: ignore[import-not-found]
 
 __all__ = [
     "BankError",
@@ -51,17 +52,21 @@ QUESTIONS_DIRNAME = "questions"
 KINDS = frozenset({"corner_script", "drill", "field_script"})
 RANK = {"B1": 1, "B2": 2, "C1": 3, "C2": 4}
 LEVEL_BANDS = re.compile(r"[A-C][12]")
+
+
 # 等级标签里的考试家族（DELF / DELE / …）与语言绑定。Web 端同一进程服务多门语言，
 # 不能再在 import 时编译成常量：按当前档案的 `exam_tags` 惰性编译并缓存。
 @lru_cache(maxsize=8)
-def _level_tag(tags: str) -> re.Pattern[str]:
+def _level_tag_re(tags: str) -> re.Pattern[str]:
     return re.compile(
         rf"[（(]\s*((?:{tags})\s+[A-C][12](?:\s*(?:→|->)\s*[A-C][12])?)\s*[）)]"
     )
 
 
-def level_tag() -> re.Pattern[str]:
-    return _level_tag(current().exam_tags)
+def level_tag_re() -> re.Pattern[str]:
+    return _level_tag_re(current().exam_tags)
+
+
 CJK = re.compile(
     r"[\u2e80-\u2fff\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]"
 )
@@ -69,6 +74,7 @@ DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 QUESTION_LINE = re.compile(r"^(\d+)\.\s+(.*?)\s*$")
 QUOTE_LINE = re.compile(r"^>\s+(.*?)\s*$")
 FENCE = re.compile(r"^\s*(?:```|~~~)")
+
 
 # 文档里「问题总览」小节的标题：其后是纯题文索引，不该参与逐条比对。
 # 同样是语言相关的 —— 没有这种小节的语言给一个永不匹配的正则（`(?!)`）。
@@ -79,6 +85,8 @@ def _index_heading(pattern: str) -> re.Pattern[str]:
 
 def index_heading() -> re.Pattern[str]:
     return _index_heading(current().index_heading)
+
+
 # 站点 / 章节标题行：回查 md 时用来判断「这一题落在哪一站」。
 SECTION_HEAD = re.compile(r"^#{2,6}\s+(.+?)\s*$")
 
@@ -259,7 +267,7 @@ def _validate_meta(meta: dict, path: Path, doc: dict, cfg, fails: list[str]) -> 
         f.strip() for f in str(meta.get("exam_family", "")).split("/") if f.strip()
     }
     for lv in meta.get("levels") or []:
-        if not level_tag().fullmatch(f"({lv})"):
+        if not level_tag_re().fullmatch(f"({lv})"):
             fails.append(f"{tag} meta.levels 的 {lv!r} 不是等级标签")
         elif families and str(lv).split()[0] not in families:
             fails.append(
@@ -811,14 +819,14 @@ def _parse_md_questions(md: str, hint_label: str | None) -> list[dict]:
         body = None
         if numbered:
             body = numbered.group(2)
-        elif quoted and level_tag().search(quoted.group(1)):
+        elif quoted and level_tag_re().search(quoted.group(1)):
             body = quoted.group(1)
         if body is None:
             i += 1
             continue
-        tag = level_tag().search(body)
+        tag = level_tag_re().search(body)
         level = re.sub(r"\s*(?:→|->)\s*", " → ", tag.group(1)) if tag else None
-        text = level_tag().sub("", body).replace("`", "")
+        text = level_tag_re().sub("", body).replace("`", "")
         hints: list[str] = []
         j = i + 1
         while j < len(lines) and lines[j].strip():

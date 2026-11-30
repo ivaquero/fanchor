@@ -25,7 +25,7 @@ from pathlib import Path
 try:  # 作为包导入（Web 端）
     from .profile import current
 except ImportError:  # 作为技能包脚本直接执行
-    from profile import current  # type: ignore[no-redef]
+    from profile import current  # type: ignore[no-redef]  # ty: ignore[missing-module-member]
 
 # AskUserQuestion 规范要求 header ≤ 12 字符（与宿主 UI 渲染一致）；
 # 提为常量便于将来调整一处即可。

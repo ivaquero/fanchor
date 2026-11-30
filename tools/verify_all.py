@@ -34,7 +34,7 @@ MD_SUFFIXES = (
     "references/field-visit.md",
 )
 # ruff / ty 只跑与本仓库有关的目录。
-LINT_TARGETS = ("anchor_core", *PACKAGES, "tools")
+LINT_TARGETS = ("anchor_engine", "anchor_core", *PACKAGES, "tools", "server")
 
 
 @dataclass(frozen=True)

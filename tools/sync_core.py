@@ -41,11 +41,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MASTER = ROOT / "engine" / "anchor_engine"
+MASTER = ROOT / "anchor_engine"
 MASTER_ASSETS = ROOT / "anchor_core" / "assets"
 SCRIPTS = "scripts"
 ASSETS = "assets"
 IDENTITY = "identity.py"
+# 与引擎一起分发、不含语言身份的新文件。
+ENGINE_EXTRA = ("profile.py",)
 # 与引擎一起分发、不含语言身份的新文件。
 ENGINE_EXTRA = ("profile.py",)
 
@@ -195,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
                 for line in problems:
                     print(f"✗ {line}")
                 print(
-                    f"\n{len(problems)} 处漂移：改 engine/ 后跑 "
+                    f"\n{len(problems)} 处漂移：改 anchor_engine/ 后跑 "
                     f"python tools/sync_core.py 同步。"
                 )
                 return 1

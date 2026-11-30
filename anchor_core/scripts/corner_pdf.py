@@ -41,7 +41,7 @@ from pathlib import Path
 try:  # 作为包导入（Web 端）
     from .profile import current
 except ImportError:  # 作为技能包脚本直接执行
-    from profile import current
+    from profile import current  # ty: ignore[missing-module-member]
 
 # ── 词法 ──────────────────────────────────────────────────────
 
@@ -51,6 +51,8 @@ IDX_RE = re.compile(r"^(\d+)\.\s+(.+)$")  # 索引：无行尾反斜杠
 HINT_RE = re.compile(
     r"^\s+([^:\s][^:]*?)(\s*:)\s*(.+)$"
 )  # 缩进续行：标签 + 冒号 + 内容
+
+
 # 考试家族与语言绑定（DELF/DALF、DELE/SIELE、…），按当前档案惰性编译；
 # 裸数字保留给「问题总览」里不带家族的索引条目。
 @lru_cache(maxsize=8)
@@ -60,9 +62,12 @@ def _lvl_re(tags: str) -> re.Pattern[str]:
 
 def lvl_re() -> re.Pattern[str]:
     return _lvl_re(current().exam_tags)
+
+
 TABLE_SEP = re.compile(r":?-{3,}:?")
 INLINE_RE = re.compile(r"\*\*(.+?)\*\*|\*([^*]+)\*")
 META_BOLD = re.compile(r"^\*\*(.+?)\*\*\s*:?\s*(.*)$")
+
 
 def langs() -> set[str]:
     return set(current().pdf_kicker)

@@ -9,3 +9,7 @@ articles
 performance
 reviews
 *.pyc
+
+# Python
+.venv/
+__pycache__/

@@ -32,9 +32,9 @@ try:  # 作为包导入（Web 端）
     from .corner_config import assets_dir, load_config, state_dir
     from .profile import current
 except ImportError:  # 作为技能包脚本直接执行
-    from profile import current
+    from profile import current  # ty: ignore[missing-module-member]
 
-    from corner_config import assets_dir, load_config, state_dir
+    from corner_config import assets_dir, load_config, state_dir  # ty: ignore[import-not-found]
 
 __all__ = [
     "BankError",

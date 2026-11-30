@@ -15,14 +15,15 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "engine"))
 
-from anchor_engine import __version__  # noqa: E402
-from anchor_engine.corner_config import ConfigError, SkillMemory, load_config  # noqa: E402
-from anchor_engine.corner_skill import SkillSession  # noqa: E402
-from anchor_engine.profile import Profile, load_profile, use  # noqa: E402
 from fastapi import FastAPI, HTTPException  # noqa: E402
 from fastapi.responses import FileResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
+
+from anchor_engine import __version__  # noqa: E402
+from anchor_engine.corner_config import ConfigError, SkillMemory, load_config  # noqa: E402
+from anchor_engine.corner_skill import SkillSession  # noqa: E402
+from anchor_engine.profile import Profile, load_profile, use  # noqa: E402
 
 WEB = ROOT / "server" / "web"
 DATA = ROOT / "data"
@@ -153,7 +154,7 @@ def answer(body: AnswerIn) -> SessionOut:
             payload = _payload(session)
             return SessionOut(
                 answers=session.answers,
-                memory=session.memory.to_dict(),
+                memory=session.memory.to_dict() if session.memory else {},
                 payload=payload,
                 done=not payload,
                 progress=_progress(session.config, session.answers),

@@ -44,7 +44,9 @@ try:  # 作为包导入（Web 端）
     )
     from .profile import current
 except ImportError:  # 作为技能包脚本直接执行
-    from corner_config import (
+    from profile import current  # ty: ignore[missing-module-member]
+
+    from corner_config import (  # ty: ignore[import-not-found]
         RANDOM_SENTINEL,
         SKILL_MD_NAME,
         ConfigError,
@@ -52,7 +54,6 @@ except ImportError:  # 作为技能包脚本直接执行
         read_text_or_error,
         skill_root,
     )
-    from profile import current
 
 # 有序元组：成员判定用它，报错文案里的顺序也用它
 FRONTMATTER_KEYS = ("name", "description", "agent_created", "disable-model-invocation")
@@ -168,7 +169,9 @@ def audit_identity(cfg: dict, md: str) -> list[str]:
         )
     meta_name = cfg["meta"]["skill_name"]
     if meta_name != current().skill_name:
-        fails.append(f"[{current().skill_name}] meta.skill_name={meta_name!r} != {current().skill_name!r}")
+        fails.append(
+            f"[{current().skill_name}] meta.skill_name={meta_name!r} != {current().skill_name!r}"
+        )
 
     extra = [k for k in frontmatter_keys(md) if k not in FRONTMATTER_KEYS]
     if extra:
@@ -684,7 +687,7 @@ def audit_banks(cfg: dict) -> list[str]:
     话题池取值直接拿本段手上的裸配置 dict 比对，不额外加载 `SkillConfig`。
     """
     try:
-        from corner_bank import bank_paths, validate_bank
+        from corner_bank import bank_paths, validate_bank  # ty: ignore[import-not-found]
     except ImportError as exc:  # 题库模块缺失属于自检跑不下去，这里折成 finding 更直白
         return [f"[{current().skill_name}/{current().lang}] 题库校验不可用: {exc}"]
     fails: list[str] = []
