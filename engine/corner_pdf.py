@@ -26,7 +26,7 @@
 
 语言由文件名前缀推断，可用语言、缺省回落与页眉小字都来自 `identity.py` 的
 `PDF_KICKER` / `PDF_DEFAULT_LANG` / `PDF_KICKER_FALLBACK`；脚本本身与语言无关，
-同一份字节相同的副本服务多个语言角技能包（改 `core/scripts/` 后同步）。
+同一份字节相同的副本服务多个语言角技能包（改 `engine/` 后跑 sync_core 同步）。
 """
 
 from __future__ import annotations

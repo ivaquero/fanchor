@@ -222,6 +222,36 @@ async def attach_uid(request: Request, call_next):
     return await call_next(request)
 
 
+# 用户自带 Key 存在浏览器的 localStorage 里，站点里任何一处注入都等于 Key 被读走。
+# 所以脚本只允许同源、禁内联：`script-src 'self'` 会连带禁掉 `onclick=` 这类内联处理
+# （index.html 因此不再用内联 handler）。`blob:` 只给前端用 Blob 下载 md/pdf；
+# CSP 不拦 CSSOM，app.js 里 `el.style.x = …` 照常可用。
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self' blob:; "
+        "script-src 'self'; "
+        "style-src 'self'; "
+        "img-src 'self' data: blob:; "
+        "connect-src 'self'; "
+        "object-src 'none'; "
+        "base-uri 'none'; "
+        "form-action 'self'; "
+        "frame-ancestors 'none'"
+    ),
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """每个响应都带安全头（后加的外层，先于路由执行，最后写头）。"""
+    response = await call_next(request)
+    response.headers.update(SECURITY_HEADERS)
+    return response
+
+
 @app.get("/api/session")
 def session(request: Request) -> dict[str, Any]:
     """给前端自查用：当前身份是谁、走的是不是自带 Key。"""

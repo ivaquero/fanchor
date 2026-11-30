@@ -17,7 +17,7 @@
     - `engine/corner_*.py` 与 `profile.py` → `<包>/scripts/`
       （引擎，逐字节相同）；
     - `core/assets/*.schema.v1.json` → `<包>/assets/`（编辑器 schema，
-      同样逐字节相同；schema 的主源暂时仍留在 core/）。
+      同样逐字节相同；`core/` 现在只放这两份 schema，没有引擎副本）。
 
     语言差异只允许落在各包自己的 `scripts/identity.py`（包名 / 语言键 / 配置名 /
     PDF 页眉表），引擎文件本身逐字节相同。`tools/parity_check.py` 另有一道同源比对，
@@ -48,8 +48,6 @@ ASSETS = "assets"
 IDENTITY = "identity.py"
 # 分发形态的技能包：目录名 == SKILL.md 的 name == identity.SKILL_NAME。
 PACKAGES = ("french", "spanish")
-# 旧路径镜像：不再分发，但一起同步，免得它悄悄停在旧版本。
-MIRRORS = ("core",)
 # 与引擎一起分发、不含语言身份的新文件。
 ENGINE_EXTRA = ("profile.py",)
 
@@ -96,17 +94,13 @@ def pairs() -> list[tuple[Path, str]]:
 
 
 def forks() -> list[Path]:
-    """同步目标：镜像在前，分发包在后；分发包缺一个就报，镜像缺了容忍。"""
+    """同步目标：只有分发的技能包；缺一个就报。"""
     missing = [name for name in PACKAGES if not (ROOT / name / SCRIPTS).is_dir()]
     if missing:
         raise SyncError(
             f"技能包目录缺失：{missing}（应有 {'、'.join(PACKAGES)}/scripts/）"
         )
-    return [
-        ROOT / name
-        for name in (*MIRRORS, *PACKAGES)
-        if (ROOT / name / SCRIPTS).is_dir()
-    ]
+    return [ROOT / name for name in PACKAGES if (ROOT / name / SCRIPTS).is_dir()]
 
 
 def _rel(path: Path) -> str:

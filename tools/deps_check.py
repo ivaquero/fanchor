@@ -10,7 +10,7 @@
 怎么判断
     - 标准库（`sys.stdlib_module_names`）与仓库内的模块（同名 .py、同名目录）不算。
     - 剩下的必须出现在 `MODULE_DIST` 映射里，且对应的发行包已声明：
-      `engine/` `core/` `french/` `spanish/` `server/` `run.py` 视为运行时，
+      `engine/` `french/` `spanish/` `server/` `run.py` 视为运行时，
       只能靠 `[project].dependencies`；`tests/` `tools/` 视为开发期，
       `[dependency-groups].dev` 里也算数。
     - 没登记的模块名直接报错，而不是猜。新增依赖时顺手补一行映射，比事后查
@@ -30,7 +30,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SKIP_DIRS = {".git", ".venv", "node_modules", "__pycache__", ".ruff_cache", "web"}
-RUNTIME = ("engine", "core", "french", "spanish", "server")
+RUNTIME = ("engine", "french", "spanish", "server")
 DEV = ("tests", "tools")
 
 # 模块名 -> 发行包名。只列真的被 import 的；同名的不必写两遍，这里写全是为了

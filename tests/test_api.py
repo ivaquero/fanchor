@@ -56,6 +56,25 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(body["member"], f"访客 {UID[:6]}")
         self.assertTrue(body["byok"])
 
+    def test_security_headers_on_html_and_api(self) -> None:
+        """Key 在 localStorage 里，站点被注入就等于 Key 被读走 —— 头必须每处都在。"""
+        for path in ("/", "/api/profiles", "/api/session"):
+            with self.subTest(path=path):
+                res = self.client.get(path)
+                self.assertEqual(res.headers.get("x-content-type-options"), "nosniff")
+                self.assertEqual(res.headers.get("referrer-policy"), "no-referrer")
+                csp = res.headers.get("content-security-policy", "")
+                self.assertIn("script-src 'self'", csp)
+                self.assertIn("frame-ancestors 'none'", csp)
+                self.assertIn("object-src 'none'", csp)
+                self.assertNotIn("unsafe-inline", csp)
+
+    def test_html_has_no_inline_handler(self) -> None:
+        """CSP 禁内联脚本；页面里留一个 `onclick=` 就会静默失效。"""
+        html = self.client.get("/").text
+        self.assertNotIn("onclick=", html)
+        self.assertNotIn("<script>", html)
+
     def test_bad_uid_is_ignored(self) -> None:
         """畸形头不当身份用，更不该被当成别人的 uid。"""
         weird = TestClient(  # ty: ignore[not-callable]

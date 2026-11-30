@@ -79,7 +79,7 @@ anchor/
 ├── tests/                  引擎回归 + HTTP 冒烟（unittest）
 ├── french/                 技能包（引擎由 sync 同步）
 ├── spanish/                同上
-├── core/                   旧路径镜像（引擎 + schema 主源）
+├── core/                   schema 主源（两份 JSON Schema，没有引擎副本）
 └── tools/
     ├── sync_core.py        主源 → 各包 scripts/（--check 拦漂移）
     ├── parity_check.py     双生包一致性：字节 / 节骨架 / 配置形状
@@ -95,10 +95,11 @@ oxlint 默认只把 findings 记为警告，退出码仍是 0，不这样设闸�
 
 ## 单一真源
 
-`engine/` 是唯一可编辑的引擎副本，`data/<lang>/` 是唯一的语言数据。改完同步：
+`engine/` 是唯一可编辑的引擎副本，`data/<lang>/` 是唯一的语言数据，
+`core/assets/*.schema.v1.json` 是唯一可编辑的编辑器 schema。改完同步：
 
 ```bash
-python tools/sync_core.py            # 主源 → 三个镜像
+python tools/sync_core.py            # 主源 → 两个技能包
 python tools/sync_core.py --check    # 只比对，不写盘
 python tools/parity_check.py         # 两包一致性与配置形状
 python tools/verify_all.py           # 全部门禁，末尾给摘要（uv run python … 亦可）

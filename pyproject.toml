@@ -1,7 +1,7 @@
 [project]
 name = "anchor"
 version = "2.0.0a1"
-description = "语言角主持台：为 ≤10 人、90 分钟平等圆桌生成可直接朗读的主持脚本"
+description = "语言角主持台"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -17,12 +17,6 @@ dev = ["httpx>=0.28"]
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
-
-[tool.setuptools]
-packages = []
-
-[tool.uv]
-package = false
 
 [tool.ruff]
 fix = true
@@ -71,5 +65,11 @@ case-sensitive = true
 combine-as-imports = true
 force-wrap-aliases = true
 
+[tool.setuptools]
+packages = []
+
 [tool.ty.rules]
 unused-ignore-comment = "ignore"
+
+[tool.uv]
+package = false
