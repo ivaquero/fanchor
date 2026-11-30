@@ -7,7 +7,7 @@
     包里各存一份，改一个包忘了另一个，两边就悄悄分叉了 —— 而各自的审计都还是绿的，
     因为审计只看自己那个包。
 
-    所以可共享的文件改在 `engine/`（引擎）、`core/assets/`（schema）与
+    所以可共享的文件改在 `engine/`（引擎）、`assets/`（schema 主源）与
     `data/<lang>/assets/`（语言数据）下，那些是唯一可编辑的副本：
 
         python tools/sync_core.py            # 主源 -> 每个语言包
@@ -18,7 +18,7 @@
     - `engine/corner_*.py` 与 `profile.py` → `<包>/scripts/`
       （引擎，逐字节相同）；
     - 语言数据 `data/<lang>/assets/**` → `<包>/assets/**`（配置与题库，逐字节相同），
-      而 schema 先由 `core/assets/*.schema.v1.json` 灌进 `data/<lang>/assets/`。
+      而 schema 先由 `assets/*.schema.v1.json` 灌进 `data/<lang>/assets/`。
 
     语言差异只允许落在各包自己的 `scripts/identity.py`（包名 / 语言键 / 配置名 /
     PDF 页眉表），引擎文件本身逐字节相同。`tools/parity_check.py` 另有一道同源比对，
@@ -52,7 +52,7 @@ from packages import PACKAGES
 
 ROOT = Path(__file__).resolve().parent.parent
 MASTER = ROOT / "engine"
-MASTER_ASSETS = ROOT / "core" / "assets"
+MASTER_ASSETS = ROOT / "assets"
 DATA = ROOT / "data"
 SCRIPTS = "scripts"
 ASSETS = "assets"
@@ -159,7 +159,7 @@ def data_problems(fork: Path, source: Path) -> list[str]:
 
 
 def schema_problems() -> list[str]:
-    """`core/assets/*.schema.v1.json` → `data/<lang>/assets/` 这一跳。"""
+    """`assets/*.schema.v1.json` → `data/<lang>/assets/` 这一跳。"""
     problems: list[str] = []
     for src, assets in schema_targets():
         dst = assets / src.name
@@ -251,7 +251,7 @@ def _copy(src: Path, dst: Path, changed: list[str]) -> None:
 def sync() -> list[str]:
     """把主源覆盖进每个包；返回实际改动的文件（空 == 本来一致）。
 
-    顺序有讲究：`core/assets` → `data/<lang>/assets` → `<包>/assets`。反过来的话，
+    顺序有讲究：`assets/` → `data/<lang>/assets` → `<包>/assets`。反过来的话，
     过期的 schema 会顺着 data/ 那一跳覆盖掉包里刚同步好的版本。
     只新增与覆盖，**不删除**：包内多出来的文件由 `check()` 报出来让人确认。
     """
@@ -296,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
                 for line in problems:
                     print(f"✗ {line}")
                 print(
-                    f"\n{len(problems)} 处漂移：改 engine/、core/assets/ 或 "
+                    f"\n{len(problems)} 处漂移：改 engine/、assets/ 或 "
                     f"data/<lang>/assets/ 后跑 python tools/sync_core.py 同步。"
                 )
                 return 1

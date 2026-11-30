@@ -41,7 +41,7 @@ fanchor/
 ├── engine/  server/  web/  data/      Web 应用：引擎 · 服务 · 前端 · 语言数据
 ├── fanchor-english/ fanchor-french/ fanchor-spanish/
 │                                      技能包（引擎由 tools/sync_core.py 同步）
-├── core/  tools/                      schema 主源与门禁工具
+├── assets/  tools/                    schema 主源与门禁工具
 └── docs/                              设计说明与施工方案
 ```
 

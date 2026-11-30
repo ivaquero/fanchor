@@ -38,7 +38,7 @@ MD_SUFFIXES = (
     "references/field-visit.md",
 )
 # ruff / ty 只跑与本仓库有关的目录。
-LINT_TARGETS = ("engine", "core", *PACKAGES, "tools", "server", "tests")
+LINT_TARGETS = ("engine", *PACKAGES, "tools", "server", "tests")
 
 
 @dataclass(frozen=True)

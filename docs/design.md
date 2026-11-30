@@ -88,7 +88,7 @@ fanchor/
 ├── fanchor-english/        技能包（引擎由 sync 同步）
 ├── fanchor-french/         同上
 ├── fanchor-spanish/        同上
-├── core/                   schema 主源（两份 JSON Schema，没有引擎副本）
+├── assets/                 schema 主源（仅两份 JSON Schema，无引擎副本）
 └── tools/
     ├── sync_core.py        主源 → 各包 scripts/（--check 拦漂移）
     ├── parity_check.py     双生包一致性：字节 / 节骨架 / 配置形状
@@ -99,14 +99,16 @@ fanchor/
 ## 单一真源
 
 `engine/` 是唯一可编辑的引擎副本，`data/<lang>/` 是唯一的语言数据，
-`core/assets/*.schema.v1.json` 是唯一可编辑的编辑器 schema。技能包里那三份 `scripts/`
-与 `assets/` 是**同步产物**，改它们等于改副本，下次同步就被覆盖。
+根 `assets/*.schema.v1.json` 是唯一可编辑的编辑器 schema。技能包里那三份 `scripts/`
+与 `assets/`（以及 `data/<lang>/assets/` 里的 schema 副本）是**同步产物**，改它们
+等于改副本，下次同步就被覆盖。三层同名目录各有分工：根 `assets/` 只放 schema 主源，
+`data/<lang>/assets/` 放语言数据与 schema 中转，`<包>/assets/` 是分发形态。
 
 ```mermaid
 flowchart LR
     subgraph SOURCE["主源（唯一可编辑）"]
         E["engine/"]
-        C["core/assets/"]
+        C["assets/"]
         D["data/&lt;lang&gt;/assets<br/>配置 + 题库"]
     end
     E -->|"同步"| S["&lt;包&gt;/scripts<br/>逐字节相同"]

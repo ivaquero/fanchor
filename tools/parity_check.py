@@ -97,7 +97,7 @@ BYTE_IDENTICAL_GROUPS = [
         ],
         "note": (
             "byte-identical by construction: tools/sync_core.py copies them out of "
-            "core/assets/. The question-bank schema's own description promises "
+            "assets/. The question-bank schema's own description promises "
             "a repository-level guard for this; this tier is that guard."
         ),
     },
