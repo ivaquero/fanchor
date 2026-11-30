@@ -4,8 +4,9 @@ name: verify
 # 上次 target-version 被写成 py314 就是这样漏过去的 —— 本地 3.14 觉得没问题，
 # 沙箱 3.11 一启动就 SyntaxError。这条流水线的职责只有一件：在干净环境里重跑一遍闸门。
 #
-# 三个 action 都停在会告警的旧主版本上（仍跑 Node 20 运行时），所以升到当前主版本：
-# checkout v7 / setup-node v7 / setup-uv v10 —— 都是 Node 24，输入名未变。
+# 三个 action 都停在会告警的旧主版本上（仍跑 Node 20 运行时），已升到 Node 24 的版本：
+# checkout v7 / setup-node v7 / setup-uv v10.4.0。setup-uv 从 v8 起不再发布浮动主标签
+# （远端只有 v3…v7），所以它只能钉到具体版本，另外两个仍用浮动主标签。
 
 on:
   push:
@@ -18,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: "3.11"
 
