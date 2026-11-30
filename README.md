@@ -83,6 +83,7 @@ anchor/
 ├── .oxfmtrc.json           前端格式化规则（oxfmt 读）
 ├── .oxlintrc.json          前端静态检查规则（oxlint 读）
 ├── run.py                  发布入口：读 $PORT、绑 0.0.0.0
+├── .github/workflows/verify.yml  CI：干净环境重跑闸门（--strict）
 ├── tests/                  引擎回归 + HTTP 冒烟（unittest）
 │   └── js/                 本机历史的 node 测试（node --test，不走 npm）
 ├── french/                 技能包（引擎由 sync 同步）
@@ -119,6 +120,16 @@ python tools/verify_all.py           # 全部门禁，末尾给摘要（uv run p
 
 语言身份（包名、语言键、配置名、考试家族、PDF 页眉）只允许落在各包的 `scripts/identity.py`；
 Web 端由 `data/<lang>/profile.json` 提供，同一个进程可同时服务多门语言。
+
+## 闸门与 CI
+
+`tools/verify_all.py` 是唯一的入口（23 步）：同步、双生包一致性、两个包各自的配置/题库/
+审计/自检、ruff、ty、依赖声明、oxlint、oxfmt、本机历史、单元测试、rumdl、行尾、表格。
+
+本机缺某个工具时那一步标 `—` 跳过、不红灯 —— 但 CI 不能这样：少装一个工具，闸门悄悄
+变短却仍报绿，比直接红更危险。所以 `.github/workflows/verify.yml` 用 `--strict` 跑，
+并且在干净环境里自己装**钉住版本**的 oxlint / oxfmt / ruff / ty / rumdl。这一步的意义
+只有一条：拦住「本机绿、线上炸」—— 上次 `target-version` 写成 py314 就是这样漏过去的。
 
 ## Web 接口
 
@@ -247,6 +258,7 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 | BYOK（谁用谁掏额度）                   | 完成：Key 随请求转发，不落盘不记录          |
 | 访问控制                               | 无登录、无身份：平台分享码是唯一的门        |
 | 历史记录                               | 完成：浏览器 IndexedDB，服务端零存储        |
+| 质量门                                 | 完成：23 步 + GitHub Actions（`--strict`）  |
 | 浏览器侧接云端模型（免密钥）           | 云服务激活被拒，暂缓；调用点已收在一处      |
 | 历史进云数据库                         | 不再需要：服务端已无存储，多设备共享另议    |
 | 发布（WorkBuddy Sites）                | 已上线：<https://language-corner.app.workbuddy.host>，分享码 `NPQONZA6XA` |

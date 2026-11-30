@@ -1,0 +1,42 @@
+name: verify
+
+# 闸门离开本机：本机解释器 / 工具版本与部署沙箱不一致时，「本机绿」不等于「线上能跑」。
+# 上次 target-version 被写成 py314 就是这样漏过去的 —— 本地 3.14 觉得没问题，
+# 沙箱 3.11 一启动就 SyntaxError。这条流水线的职责只有一件：在干净环境里重跑一遍闸门。
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+
+      - name: 安装依赖
+        run: uv sync
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # 仓库里不装工具链（oxlint/oxfmt 是系统级工具）。CI 里必须自己装，
+      # 而且要钉版本：不钉的话上游改默认行为，今天绿明天红，且看不出是谁动的。
+      - name: 前端工具（钉版本）
+        run: npm install --global oxlint@1.95.0 oxfmt@0.80.0
+
+      # 这三个装进项目的 .venv，`uv run` 会把 .venv/bin 放进 PATH，
+      # 于是 verify_all 里的 `ruff` / `ty` / `rumdl` 按名字就找得到。
+      - name: 静态检查工具（钉版本）
+        run: uv pip install "ruff==0.17.6" "ty==0.0.113" "rumdl==0.3.10"
+
+      # --strict：跳过即失败。本机缺工具时闸门会标「—」继续，CI 不能这样 ——
+      # 悄悄少跑两步却仍报绿，比直接红更危险。
+      - name: 闸门
+        run: uv run python tools/verify_all.py --strict
