@@ -14,9 +14,10 @@
 
 退出码：`0` 全通过；`1` 有失败（`--strict` 时跳过也算）；`2` 用法错。
 
-`.workbuddy/tools/` 下的 eolcheck / tablecheck 属工作区私有工具，缺席时这两步
-自动跳过而不是报错 —— 仓库克隆出去不该因为少一个本地脚本就红灯。CI 里要求
-「一个都不能少」，所以要加 `--strict`：否则少装一个工具，闸门会悄悄变短却仍报绿。
+行尾与表格两步曾挂在 `.workbuddy/tools/`（工作区私有、被 gitignore），于是 CI 里
+它们根本不「存在」——`--strict` 只拦「跳过」，拦不到「没被加入」。两个脚本现在移进
+`tools/` 纳入版本库，27 步在本地与 CI 完全一致；`--strict` 仍用来拦「工具没装成」
+（例如 CI 里 ruff 没装上），否则闸门会悄悄变短却仍报绿。
 """
 
 from __future__ import annotations
@@ -99,20 +100,19 @@ def build_steps() -> list[Step]:
         Step("rumdl check", ("rumdl", "check")),
         Step("rumdl fmt", ("rumdl", "fmt", "--check")),
     ]
-    tools_dir = ROOT / ".workbuddy" / "tools"
-    if (tools_dir / "eolcheck.py").is_file():
-        out.append(Step("行尾", (sys.executable, str(tools_dir / "eolcheck.py"))))
-    tablecheck = tools_dir / "tablecheck.py"
-    if tablecheck.is_file():
-        # 无参只扫 docs/（给目录会当文件读，直接 PermissionError）；包内 md 要显式点名，
-        # 故拆成两步。
-        out.append(Step("表格 docs/", (sys.executable, str(tablecheck))))
-        out.append(
-            Step(
-                "表格 包内",
-                (sys.executable, str(tablecheck), *_table_files()),
-            )
+    # 这两个脚本原在 .workbuddy/tools/（被 gitignore），CI 里跑不到 —— 而「行尾」
+    # 恰好是最容易只在 Linux 暴露的一类问题（见 memory 里的 schema blob 踩坑）。
+    # 移进 tools/ 后步骤表与本机完全一致，不必再按文件是否存在裁剪。
+    out.append(Step("行尾", (sys.executable, "tools/eolcheck.py")))
+    # 无参只扫 docs/（给目录会当文件读，直接 PermissionError）；包内 md 要显式点名，
+    # 故拆成两步。
+    out.append(Step("表格 docs/", (sys.executable, "tools/tablecheck.py")))
+    out.append(
+        Step(
+            "表格 包内",
+            (sys.executable, "tools/tablecheck.py", *_table_files()),
         )
+    )
     return out
 
 

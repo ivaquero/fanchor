@@ -3,6 +3,9 @@ name: verify
 # 闸门离开本机：本机解释器 / 工具版本与部署沙箱不一致时，「本机绿」不等于「线上能跑」。
 # 上次 target-version 被写成 py314 就是这样漏过去的 —— 本地 3.14 觉得没问题，
 # 沙箱 3.11 一启动就 SyntaxError。这条流水线的职责只有一件：在干净环境里重跑一遍闸门。
+#
+# 三个 action 都停在会告警的旧主版本上（仍跑 Node 20 运行时），所以升到当前主版本：
+# checkout v7 / setup-node v7 / setup-uv v10 —— 都是 Node 24，输入名未变。
 
 on:
   push:
@@ -13,16 +16,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v10
         with:
           python-version: "3.11"
 
       - name: 安装依赖
         run: uv sync
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
