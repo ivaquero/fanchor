@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 
 try:  # 作为包导入（Web 端）
-    from .corner_config import (
+    from .corner_config import (  # ty: ignore[import-not-found]
         RANDOM_SENTINEL,
         SKILL_MD_NAME,
         ConfigError,
@@ -42,7 +42,7 @@ try:  # 作为包导入（Web 端）
         read_text_or_error,
         skill_root,
     )
-    from .profile import current
+    from .profile import current  # ty: ignore[import-not-found]
 except ImportError:  # 作为技能包脚本直接执行
     from profile import current  # ty: ignore[missing-module-member]
 

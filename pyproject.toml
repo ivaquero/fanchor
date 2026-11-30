@@ -44,3 +44,6 @@ convention = "numpy"
 case-sensitive = true
 combine-as-imports = true
 force-wrap-aliases = true
+
+[tool.ty.rules]
+unused-ignore-comment = "ignore"

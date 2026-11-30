@@ -8,23 +8,20 @@
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from typing import Any
 
+from fastapi import FastAPI, HTTPException  # ty: ignore[import-not-found]
+from fastapi.responses import FileResponse  # ty: ignore[import-not-found]
+from fastapi.staticfiles import StaticFiles  # ty: ignore[import-not-found]
+from pydantic import BaseModel, Field  # ty: ignore[import-not-found]
+
+from anchor_engine import __version__
+from anchor_engine.corner_config import ConfigError, SkillMemory, load_config
+from anchor_engine.corner_skill import SkillSession
+from anchor_engine.profile import Profile, load_profile, use
+
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "engine"))
-
-from fastapi import FastAPI, HTTPException  # noqa: E402
-from fastapi.responses import FileResponse  # noqa: E402
-from fastapi.staticfiles import StaticFiles  # noqa: E402
-from pydantic import BaseModel, Field  # noqa: E402
-
-from anchor_engine import __version__  # noqa: E402
-from anchor_engine.corner_config import ConfigError, SkillMemory, load_config  # noqa: E402
-from anchor_engine.corner_skill import SkillSession  # noqa: E402
-from anchor_engine.profile import Profile, load_profile, use  # noqa: E402
-
 WEB = ROOT / "server" / "web"
 DATA = ROOT / "data"
 

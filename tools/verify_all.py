@@ -34,7 +34,7 @@ MD_SUFFIXES = (
     "references/field-visit.md",
 )
 # ruff / ty 只跑与本仓库有关的目录。
-LINT_TARGETS = ("anchor_engine", "anchor_core", *PACKAGES, "tools", "server")
+LINT_TARGETS = ("anchor_engine", "anchor_core", *PACKAGES, "tools", "server", "tests")
 
 
 @dataclass(frozen=True)
@@ -82,6 +82,10 @@ def build_steps() -> list[Step]:
         ),
         Step("ruff format", ("ruff", "format", "--check", *LINT_TARGETS)),
         Step("ty check", ("ty", "check", *LINT_TARGETS)),
+        Step(
+            "Web 自检",
+            (sys.executable, "-m", "unittest", "discover", "-s", "tests", "-q"),
+        ),
         Step("rumdl check", ("rumdl", "check")),
         Step("rumdl fmt", ("rumdl", "fmt", "--check")),
     ]
