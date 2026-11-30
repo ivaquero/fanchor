@@ -2,6 +2,19 @@ import * as db from "./history.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
+// localStorage 里的 JSON 可能是旧版本残留或手工改坏的：一处坏数据不该让整个向导起不来。
+// 三处用法都期望对象，所以非对象形状与解析失败一起回落到 fallback。
+function readJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const value = JSON.parse(raw);
+    return value && typeof value === "object" && !Array.isArray(value) ? value : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 /* ---------------- 本机身份 ---------------- */
 
 // 没有登录，也没有 uid：历史记录只存在这台浏览器里（IndexedDB），服务端不认识人。
@@ -31,17 +44,13 @@ const PRESETS = {
 };
 
 function llmCfg() {
-  try {
-    const saved = JSON.parse(localStorage.getItem("fanchor.llm") || "{}");
-    return {
-      preset: saved.preset || "deepseek",
-      base: saved.base || "",
-      model: saved.model || "",
-      key: saved.key || "",
-    };
-  } catch {
-    return { preset: "deepseek", base: "", model: "", key: "" };
-  }
+  const saved = readJson("fanchor.llm", {});
+  return {
+    preset: saved.preset || "deepseek",
+    base: saved.base || "",
+    model: saved.model || "",
+    key: saved.key || "",
+  };
 }
 
 function hasKey() {
@@ -318,7 +327,7 @@ async function chooseLang(lang, force = false) {
   if (lang === state.lang && state.payload.length && !force) return;
   state.lang = lang;
   state.answers = {};
-  state.memory = JSON.parse(localStorage.getItem(`fanchor.memory.${lang}`) || "{}");
+  state.memory = readJson(`fanchor.memory.${lang}`, {});
   state.error = "";
   localStorage.setItem("fanchor.lang", lang);
   renderLangs();
@@ -424,8 +433,8 @@ function groupCards(key) {
 }
 
 function groupLimit(card) {
-  const hit = card.querySelector(".q-hint").textContent.match(/最多 (\d+) 个/);
-  return hit ? Number(hit[1]) : 0;
+  // 限额是 payload 里的结构化字段，渲染时写进 dataset；文案只给人看，不反过来当数据源。
+  return Number(card.dataset.max) || 0;
 }
 
 function groupCount(key) {
@@ -482,7 +491,11 @@ function renderWizard() {
   for (const item of state.payload) {
     const card = el("section", {
       class: "q",
-      dataset: { id: item.id, key: item.parent_key },
+      dataset: {
+        id: item.id,
+        key: item.parent_key,
+        max: item.maxChoices ? String(item.maxChoices) : "",
+      },
     });
     const meta = [];
     meta.push(item.multiSelect ? "可多选" : "单选");
@@ -529,13 +542,12 @@ function collect() {
     const text = custom?.value.trim();
     if (text) values.push(text);
     const title = card.querySelector(".q-title").textContent;
-    const limit = card.querySelector(".q-hint").textContent.match(/最多 (\d+) 个/);
     const entry = {
       id: card.dataset.id,
       key: card.dataset.key,
       title,
       values: [...new Set(values)],
-      max: limit ? Number(limit[1]) : null,
+      max: Number(card.dataset.max) || null,
     };
     cards.push(entry);
     if (!groups.has(entry.key)) {
@@ -1082,7 +1094,7 @@ async function startFlow() {
     }
     renderLangs();
     if (state.lang && state.profiles.some((p) => p.lang === state.lang)) {
-      state.memory = JSON.parse(localStorage.getItem(`fanchor.memory.${state.lang}`) || "{}");
+      state.memory = readJson(`fanchor.memory.${state.lang}`, {});
       await loadStep([]);
     } else {
       renderPick();

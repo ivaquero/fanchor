@@ -14,6 +14,8 @@
     制，任何拿到分享链接的人都能让服务端去打 `127.0.0.1`、内网管理端口或云元数据
     （`169.254.169.254`），再把返回内容从错误信息里读回去。所以 `check_base_url`
     只放公网地址，并且先解析 DNS 再判 IP（否则 `127.0.0.1.nip.io` 这类域名能绕过）。
+    重定向是同一道门的旁路：公网 URL 302 到 `169.254.169.254` 不该绕过守卫，所以
+    BYOK 请求的每一次跳转都要再过一遍。
     站方通道不走这一步 —— 那是部署者自己的配置，指向本机 Ollama 是正常用法；
     BYOK 要这么用得显式打开 `FANCHOR_LLM_ALLOW_PRIVATE`。
 
@@ -168,6 +170,19 @@ def check_base_url(base: str) -> None:
             )
 
 
+class _PublicOnlyRedirect(urllib.request.HTTPRedirectHandler):
+    """重定向目标也要过公网门：302 到云元数据不能绕过 `check_base_url`。
+
+    只对 BYOK 启用 —— 站方通道指向本机 Ollama 是正常用法，不该被这道门挡住。
+    `check_base_url` 抛出的 `LlmError` 故意不转成 HTTP 错误：那不是上游的响应，
+    而是本地守卫拒绝，由调用方统一映射成 400 `llm_bad_base_url`。
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        check_base_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def chat(
     system: str,
     user: str,
@@ -191,8 +206,12 @@ def chat(
     messages = [{"role": "system", "content": system}]
     messages += list(history or [])
     messages.append({"role": "user", "content": user})
+    # BYOK 的地址来自使用者，整条链路（含重定向）都要守；站方通道是部署者配置，不守。
+    byok = settings_override is not None
     try:
-        return _request(cfg, messages, temperature=temperature, json_mode=True)
+        return _request(
+            cfg, messages, temperature=temperature, json_mode=True, guard_redirects=byok
+        )
     except urllib.error.HTTPError as exc:
         body = _error_body(exc)
         # 只有「上游不认识 response_format」才值得去掉它再试一次。Key 错、限流、5xx
@@ -201,7 +220,9 @@ def chat(
             raise _http_failure(cfg, exc.code, body) from exc
         _LOG.info("上游不支持 response_format（HTTP %s），改用普通模式", exc.code)
     try:
-        return _request(cfg, messages, temperature=temperature, json_mode=False)
+        return _request(
+            cfg, messages, temperature=temperature, json_mode=False, guard_redirects=byok
+        )
     except urllib.error.HTTPError as exc:
         raise _http_failure(cfg, exc.code, _error_body(exc)) from exc
 
@@ -212,9 +233,11 @@ def _request(
     *,
     temperature: float,
     json_mode: bool,
+    guard_redirects: bool = False,
 ) -> str:
     """发一次 `/chat/completions`，SSE 累计成全文。
 
+    `guard_redirects` 打开时，跟随 302 之前先校验目标地址（BYOK 专用）。
     `json_mode` 打开 `response_format: {"type": "json_object"}`：DeepSeek / OpenAI /
     Moonshot 都认，能显著减少「模型先说几句再给 JSON」这类坏输出 —— 一次
     `llm_bad_json` 重试等于一整份稿子的 token。`HTTPError` 故意不在这里映射：
@@ -238,8 +261,12 @@ def _request(
         },
         method="POST",
     )
+    # build_opener 遇到 HTTPRedirectHandler 的子类会跳过默认那个，所以 BYOK 模式下
+    # 只有上面校验过的跳转会被跟随。
+    handlers = (_PublicOnlyRedirect(),) if guard_redirects else ()
+    opener = urllib.request.build_opener(*handlers)
     try:
-        with urllib.request.urlopen(request, timeout=cfg.timeout) as resp:
+        with opener.open(request, timeout=cfg.timeout) as resp:
             return _collect(resp)
     except urllib.error.HTTPError:
         # HTTPError 是 URLError 的子类，必须排在前面原样抛出去，否则会被下面当成

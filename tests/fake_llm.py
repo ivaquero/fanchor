@@ -12,6 +12,7 @@
       不会被回显给浏览器（那里可能藏着内网主机名）。
     - `no_json_mode` 只认「没有 `response_format`」的请求：带上就回 400 并点名该字段，
       模拟老网关 —— 用来验「结构化输出」失败后退回普通模式的兜底。
+    - `redirect` 回 302，Location 指向云元数据 —— 用来验 BYOK 的重定向守卫。
 
     `seen` 记下收到的每个请求（含 headers 与 payload），用来断言 Key 真的被转发过、
     以及请求体是不是 `stream: true`。
@@ -69,6 +70,15 @@ class _Handler(BaseHTTPRequestHandler):
         fake.seen.append(
             Seen(self.path, {k.lower(): v for k, v in self.headers.items()}, payload)
         )
+        if fake.mode == "redirect":
+            # 目标固定成一眼违规的地址：守卫若漏掉，测试就会真的去连 169.254。
+            self.send_response(302)
+            self.send_header("Location", "http://169.254.169.254/latest/meta-data/")
+            self.send_header("Content-Length", "0")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            return
         if fake.mode == "auth":
             self._json(401, {"error": {"message": "invalid api key"}})
             return

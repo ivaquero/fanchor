@@ -223,6 +223,9 @@ def _env_int(name: str, default: int, *, low: int, high: int) -> int:
 
 GEN_CONCURRENCY = _env_int("FANCHOR_LLM_CONCURRENCY", 3, low=1, high=16)
 _GEN_SLOTS = threading.BoundedSemaphore(GEN_CONCURRENCY)
+# 生成通常要几分钟；20 秒是「这轮差不多该跑完」的经验值。写成常量免得文案与响应头
+# 各改各的（测试也按这个值断言）。
+GEN_RETRY_AFTER_SECONDS = 20
 
 
 # 用户自带 Key 存在浏览器的 localStorage 里，站点里任何一处注入都等于 Key 被读走。
@@ -490,7 +493,7 @@ def generate_script(body: GenerateIn) -> dict[str, Any]:
                     "等手上这几份跑完再试"
                 ),
             },
-            headers={"Retry-After": "20"},
+            headers={"Retry-After": str(GEN_RETRY_AFTER_SECONDS)},
         )
     try:
         return _run_generate(profile, body)

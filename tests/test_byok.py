@@ -121,6 +121,32 @@ class ChatTest(unittest.TestCase):
             llm._redact("token sk-abcdefgh123", "sk-abcdefgh123"), "token ***"
         )
 
+    def test_byok_redirect_to_link_local_is_rejected(self) -> None:
+        """公网地址 302 到云元数据是同一道门的旁路：跟随之前必须再校验一次。"""
+        with (
+            mock.patch.dict(os.environ, {llm.ENV_ALLOW_PRIVATE: "1"}),
+            FakeLlm(mode="redirect") as fake,
+            self.assertRaises(llm.LlmError) as ctx,
+        ):
+            llm.chat("说明", "问题", settings_override=_cfg(fake))
+        self.assertEqual(ctx.exception.code, "llm_bad_base_url")
+        self.assertEqual(ctx.exception.status, 400)
+        self.assertIn("链路本地", str(ctx.exception))
+
+    def test_site_channel_does_not_guard_redirects(self) -> None:
+        """站方通道指向本机是正常用法，不该被 BYOK 的重定向守卫挡住。"""
+        env = {
+            llm.ENV_BASE: "http://127.0.0.1:1/v1",
+            llm.ENV_KEY: KEY,
+            llm.ENV_MODEL: "m",
+        }
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch("server.llm._request", return_value='{"a": 1}') as req,
+        ):
+            llm.chat("说明", "问题")
+        self.assertFalse(req.call_args.kwargs["guard_redirects"])
+
 
 def _answers(client, lang: str = "fr") -> dict[str, list[str]]:
     """走完 intake，拿到 `/api/generate` 需要的答题参数。"""

@@ -48,6 +48,8 @@ import shutil
 import sys
 from pathlib import Path
 
+from packages import PACKAGES
+
 ROOT = Path(__file__).resolve().parent.parent
 MASTER = ROOT / "engine"
 MASTER_ASSETS = ROOT / "core" / "assets"
@@ -55,8 +57,6 @@ DATA = ROOT / "data"
 SCRIPTS = "scripts"
 ASSETS = "assets"
 IDENTITY = "identity.py"
-# 分发形态的技能包：目录名 == SKILL.md 的 name == identity.SKILL_NAME。
-PACKAGES = ("fanchor-english", "fanchor-french", "fanchor-spanish")
 # 与引擎一起分发、不含语言身份的新文件。
 ENGINE_EXTRA = ("profile.py",)
 

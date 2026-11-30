@@ -1,0 +1,10 @@
+{
+    "cmake.configureOnOpen": false,
+    "python-envs.pythonProjects": [
+        {
+            "path": ".",
+            "envManager": "ms-python.python:pip",
+            "packageManager": "ms-python.python:pip"
+        }
+    ]
+}

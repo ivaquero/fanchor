@@ -29,8 +29,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from packages import PACKAGES
+
 ROOT = Path(__file__).resolve().parent.parent
-PACKAGES = ("fanchor-english", "fanchor-french", "fanchor-spanish")
 MD_SUFFIXES = (
     "SKILL.md",
     "references/corner-architecture.md",

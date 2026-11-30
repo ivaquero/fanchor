@@ -245,7 +245,7 @@ HTTP 接口（全部无状态）：
 3. 健康检查：`/healthz` 必须 200，发布工具据此判定启动成功。
 4. 云服务：`workbuddy_cloud_service` 先 `inspect` 再 `activate`（UI 弹窗确认，不代用户决策），
    拿到 `publicConfig` 后写入 `server/web/cloud.config.json`（公开值，不含密钥）。
-5. 发布：`workbuddy_sites_deploy`，`language: python`，`appName: 外语角主持台`；
+5. 发布：`workbuddy_sites_deploy`，`language: python`，`appName: 外语活动主持人`；
    **务必复用同一 `applicationId`**，换域名会让云登录的 Origin 校验失败。
 6. 数据边界：沙箱只有单端口，没有常驻数据库进程；持久化只能走云库或 SQLite。
    V1 用云库，SQLite 仅作本地开发。

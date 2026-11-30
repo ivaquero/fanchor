@@ -41,9 +41,11 @@ import re
 import sys
 from pathlib import Path
 
+from packages import PACKAGES
+
 ROOT = Path(__file__).resolve().parent.parent
-# 分发形态的技能包目录名（== SKILL.md 的 name == identity.SKILL_NAME）。
-PACKAGES = ("fanchor-english", "fanchor-french", "fanchor-spanish")
+# 包清单来自 data/*/profile.json（见 packages.py）；目录名 == SKILL.md 的 name
+# == identity.SKILL_NAME == profile.json 的 skill_name。
 
 
 def _read(rel: str) -> str:
