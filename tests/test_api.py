@@ -1,4 +1,4 @@
-"""HTTP 层冒烟测试：登录 → 两种语言各走一遍 intake，直到简报与历史。
+"""HTTP 层冒烟测试：无登录 → 两种语言各走一遍 intake，直到简报与历史。
 
 依赖 fastapi + httpx；没装时整组跳过，不让纯引擎环境（CI 的最小依赖）失败。
 """
@@ -21,8 +21,9 @@ except (ImportError, RuntimeError):  # pragma: no cover - 纯引擎环境 / 缺 
     TestClient = None  # type: ignore[assignment]
     app = None  # type: ignore[assignment]
 
-CODE = "test-code"
-MEMBER = "测试员"
+# 现在没有登录：身份是浏览器生成的 uid，走请求头。两个值用来验隔离。
+UID = "0123456789abcdef0123456789abcdef"
+OTHER = "fedcba9876543210fedcba9876543210"
 
 
 @unittest.skipIf(TestClient is None, "未安装 fastapi / httpx")
@@ -30,34 +31,40 @@ class ApiTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.tmp = tempfile.TemporaryDirectory(prefix="anchor-test-")
-        cls.env = mock.patch.dict(
-            os.environ,
-            {"ANCHOR_TEAM_CODES": CODE, "ANCHOR_DATA_DIR": cls.tmp.name},
-        )
+        cls.env = mock.patch.dict(os.environ, {"ANCHOR_DATA_DIR": cls.tmp.name})
         cls.env.start()
         cls.addClassCleanup(cls.env.stop)
         cls.addClassCleanup(cls.tmp.cleanup)
-        cls.client = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
-        res = cls.client.post("/api/login", json={"code": CODE, "name": MEMBER})
-        assert res.status_code == 200, res.text
+        cls.client = TestClient(  # ty: ignore[not-callable]
+            app,  # ty: ignore[invalid-argument-type]
+            headers={"x-anchor-uid": UID},
+        )
 
-    def test_requires_login(self) -> None:
-        """没带 cookie 的客户端拿不到任何业务接口。"""
+    def test_anonymous_can_use_but_not_save(self) -> None:
+        """不带 uid 也能答题、渲染；只是历史是空的、也存不进去。"""
         anon = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
-        for path in ("/api/profiles", "/api/history", "/api/capabilities"):
+        for path in ("/api/profiles", "/api/capabilities"):
             with self.subTest(path=path):
-                self.assertEqual(anon.get(path).status_code, 401)
-        self.assertEqual(anon.get("/healthz").status_code, 200)
+                self.assertEqual(anon.get(path).status_code, 200)
+        self.assertEqual(anon.get("/api/history").json()["runs"], [])
+        res = anon.post("/api/history", json={"lang": "fr", "md": "# x\n\n正文"})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("X-Anchor-Uid", res.json()["detail"])
 
-    def test_login_flow(self) -> None:
-        fresh = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
-        self.assertFalse(fresh.get("/api/session").json()["authenticated"])
-        bad = fresh.post("/api/login", json={"code": "nope", "name": "x"})
-        self.assertEqual(bad.status_code, 401)
-        ok = fresh.post("/api/login", json={"code": CODE, "name": "  "})
-        self.assertEqual(ok.status_code, 200)
-        self.assertEqual(ok.json()["member"], "团队成员")
-        self.assertTrue(fresh.get("/api/session").json()["authenticated"])
+    def test_session_reports_local_uid(self) -> None:
+        body = self.client.get("/api/session").json()
+        self.assertEqual(body["uid"], UID)
+        self.assertEqual(body["member"], f"访客 {UID[:6]}")
+        self.assertTrue(body["byok"])
+
+    def test_bad_uid_is_ignored(self) -> None:
+        """畸形头不当身份用，更不该被当成别人的 uid。"""
+        weird = TestClient(  # ty: ignore[not-callable]
+            app,  # ty: ignore[invalid-argument-type]
+            headers={"x-anchor-uid": "../../etc/passwd"},
+        )
+        self.assertEqual(weird.get("/api/session").json()["uid"], "")
+        self.assertEqual(weird.get("/api/history").json()["runs"], [])
 
     def test_frontend_is_built(self) -> None:
         """前端产物入库：首页可直接打开，带哈希的 /assets 资源也取得到。"""
@@ -249,6 +256,35 @@ class ApiTest(unittest.TestCase):
         self.assertIsInstance(body["llm"], bool)
         self.assertTrue(body["mock"])
 
+    def test_generate_rejects_incomplete_llm(self) -> None:
+        """BYOK 三项缺一项时当场 400，不要拿着半套去请求模型服务。"""
+        answers = self._intake("fr")
+        res = self.client.post(
+            "/api/generate",
+            json={
+                "lang": "fr",
+                "answers": answers,
+                "llm": {
+                    "base_url": "https://example.com/v1",
+                    "api_key": "",
+                    "model": "m",
+                },
+            },
+        )
+        self.assertEqual(res.status_code, 400, res.text)
+        self.assertIn("三项都要填", res.json()["detail"])
+
+        bad = self.client.post(
+            "/api/generate",
+            json={
+                "lang": "fr",
+                "answers": answers,
+                "llm": {"base_url": "ftp://x", "api_key": "k", "model": "m"},
+            },
+        )
+        self.assertEqual(bad.status_code, 400)
+        self.assertIn("http", bad.json()["detail"])
+
     def test_generate_without_channel(self) -> None:
         """没配 ANCHOR_LLM_* 时必须明说不可用，而不是悄悄返回样例。"""
         answers = self._intake("fr")
@@ -291,12 +327,19 @@ class ApiTest(unittest.TestCase):
         self.assertTrue(any(r["id"] == run_id for r in listing["runs"]))
         got = self.client.get(f"/api/history/{run_id}").json()
         self.assertEqual(got["md"], md)
-        self.assertEqual(got["member"], MEMBER)
         self.assertEqual(got["questions"], 30)
 
-        other = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
-        other.post("/api/login", json={"code": CODE, "name": "另一个人"})
-        self.assertEqual(other.delete(f"/api/history/{run_id}").status_code, 403)
+        self.assertEqual(got["member"], UID)
+
+        # 换一个 uid：列表里看不到，按 id 也取不到（一律当不存在，不透露有这条）
+        other = TestClient(  # ty: ignore[not-callable]
+            app,  # ty: ignore[invalid-argument-type]
+            headers={"x-anchor-uid": OTHER},
+        )
+        self.assertEqual(other.get("/api/history").json()["runs"], [])
+        self.assertEqual(other.get(f"/api/history/{run_id}").status_code, 404)
+        self.assertEqual(other.delete(f"/api/history/{run_id}").status_code, 404)
+        self.assertEqual(self.client.get(f"/api/history/{run_id}").status_code, 200)
 
         self.assertEqual(self.client.delete(f"/api/history/{run_id}").status_code, 200)
         self.assertEqual(self.client.get(f"/api/history/{run_id}").status_code, 404)

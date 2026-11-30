@@ -18,11 +18,19 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Mapping
 from pathlib import Path
-
-from fastapi import Request  # ty: ignore[import-not-found]
+from typing import Protocol
 
 __all__ = ["HEADER", "UID_RE", "data_dir", "short", "uid_of"]
+
+
+class HasHeaders(Protocol):
+    """只要读得到 `headers` 就行 —— 本模块因此不依赖 FastAPI 的 `Request`。"""
+
+    @property
+    def headers(self) -> Mapping[str, str]: ...
+
 
 HEADER = "x-anchor-uid"
 # 只收小写十六进制：前端用 crypto.getRandomValues 生成，长度 16–64 字符。
@@ -39,7 +47,7 @@ def data_dir() -> Path:
     return base
 
 
-def uid_of(request: Request) -> str:
+def uid_of(request: HasHeaders) -> str:
     """取请求头里的 uid；格式不对就当没有 —— 不抛错，调用方自己决定怎么处理。"""
     raw = request.headers.get(HEADER, "").strip().lower()
     return raw if UID_RE.match(raw) else ""
