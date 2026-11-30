@@ -18,17 +18,18 @@
 ## 本地运行
 
 后端依赖由 **uv** 管：`pyproject.toml` 是唯一输入，`uv.lock` 钉死版本，`.venv/` 在仓库内。
-前端由 **pnpm** 管（Prettier 负责格式），**没有构建步骤**：源码 `web/src` 由 FastAPI 直接托管。
+前端**没有构建步骤、也没有 npm 依赖**：源码 `web/src` 由 FastAPI 直接托管，
+格式与静态检查交给系统里的 **oxfmt / oxlint**（不往仓库里装工具链）。
 
 ```bash
 uv sync                 # 建 .venv 并装运行 + dev 依赖（Python 版本见 .python-version）
-pnpm install            # 装 Prettier（只用于格式化，不是构建工具）
 
 # 启动；浏览器打开 http://127.0.0.1:8000
 uv run python run.py
 ```
 
-改前端不用重启、也不用构建：刷新页面即可。保存前跑一次 `pnpm format` 统一风格。
+改前端不用重启、也不用构建：刷新页面即可。保存前跑一次 `oxfmt web` 统一风格，
+`oxlint web` 看静态问题。
 
 发布环境只有一条约束：**单端口、监听 `$PORT`、绑定 `0.0.0.0`**，`run.py` 已经代劳：
 
@@ -72,8 +73,8 @@ anchor/
 ├── web/                    前端（原生 JS/CSS，源码直出）
 │   ├── index.html          入口，引用 /src/app.js 与 /src/style.css
 │   └── src/                app.js / style.css
-├── package.json            pnpm 依赖与脚本（format / format:check）
-├── .prettierrc.json        前端格式化规则
+├── .oxfmtrc.json           前端格式化规则（oxfmt 读）
+├── .oxlintrc.json          前端静态检查规则（oxlint 读）
 ├── run.py                  发布入口：读 $PORT、绑 0.0.0.0
 ├── tests/                  引擎回归 + HTTP 冒烟（unittest）
 ├── french/                 技能包（引擎由 sync 同步）
@@ -83,11 +84,14 @@ anchor/
     ├── sync_core.py        主源 → 各包 scripts/（--check 拦漂移）
     ├── parity_check.py     双生包一致性：字节 / 节骨架 / 配置形状
     ├── deps_check.py       代码 import ↔ pyproject 声明是否对得上
-    └── verify_all.py       一键闸门：上面这些 + 测试 + ruff / ty / rumdl / 行尾 / 表格
+    └── verify_all.py       一键闸门：上面这些 + 测试 + ruff / ty / oxlint / oxfmt / rumdl / 行尾 / 表格
 ```
 
-前端没有构建产物、也没有构建工具：`pnpm` 只装 Prettier，`pnpm format` 统一
-`web/` 下三个文件的风格，闸门里对应的那一步是 `format:check`。
+前端没有构建产物、也没有 npm 依赖：`oxfmt` 统一 `web/` 下三个文件的风格，
+`oxlint` 查静态问题。两个都是**系统级工具**（不在仓库里装），闸门里对应两步：
+「前端静态检查」与「前端格式」；本机没装时那两步标 `—` 跳过，不会误报成失败。
+`.oxlintrc.json` 把 correctness 提成 error 并配 `--deny-warnings` ——
+oxlint 默认只把 findings 记为警告，退出码仍是 0，不这样设闸门等于没设。
 
 ## 单一真源
 
@@ -232,7 +236,7 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 | 引擎多语言化（单进程 fr/es）           | 完成                                        |
 | intake API + 向导 + 简报               | 完成                                        |
 | 草稿契约 + 提示词 + 渲染 + PDF         | 完成                                        |
-| 前端（原生 JS + pnpm/Prettier）        | 完成：源码直出，无构建步骤                  |
+| 前端（原生 JS + oxlint/oxfmt）         | 完成：源码直出，无构建、无 npm 依赖         |
 | 生成通道（OpenAI 兼容，服务端）        | 完成：三段式 + 坏输出回传重试               |
 | BYOK（谁用谁掏额度）                   | 完成：Key 随请求转发，不落盘不记录          |
 | 访问控制                               | 无登录：本机 uid 只用于历史归属             |

@@ -83,9 +83,11 @@ def build_steps() -> list[Step]:
         Step("ruff format", ("ruff", "format", "--check", *LINT_TARGETS)),
         Step("ty check", ("ty", "check", *LINT_TARGETS)),
         # 依赖只有 pyproject 一个来源，靠「代码 import 反查声明」兜住；
-        # 前端源码直接托管、没有构建产物，改用格式化检查保证两个文件风格一致。
+        # 前端源码直接托管、没有构建产物，用系统的 oxlint / oxfmt 兜住静态问题与风格。
+        # oxlint 的 findings 默认是警告（退出码仍 0），--deny-warnings 才让它能拦人。
         Step("依赖声明", (sys.executable, "tools/deps_check.py")),
-        Step("前端格式", ("pnpm", "run", "format:check")),
+        Step("前端静态检查", ("oxlint", "--deny-warnings", "web")),
+        Step("前端格式", ("oxfmt", "--check", "web")),
         Step(
             "Web 自检",
             (sys.executable, "-m", "unittest", "discover", "-s", "tests", "-q"),
