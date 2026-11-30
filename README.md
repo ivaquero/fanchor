@@ -31,11 +31,14 @@ uv run python run.py
 改前端不用重启、也不用构建：刷新页面即可。保存前跑一次 `oxfmt web` 统一风格，
 `oxlint web` 看静态问题。
 
-**开发用 3.14，部署兼容线仍是 3.11。** `.python-version` 钉 3.14（本地 `.venv` 与测试都跑它），
-但 `requires-python = ">=3.11"` 与 ruff 的 `target-version = "py311"` 都不动：发布沙箱的
-解释器由平台固定、低于 3.14，`target-version` 一旦跟着写成 `py314`，`ruff format` 就会按
-PEP 758 把 `except (A, B):` 压成 `except A, B:` —— 本机全绿，沙箱一启动就 `SyntaxError`。
-`target-version` 描述的是**最低支持的运行环境**，不是本地解释器版本。
+**Python 统一在 3.11 线上，本地与线上同一条线。** 发布沙箱的运行时是 CPython 3.11.1
+（部署日志里解释器路径为 `/root/.pyenv/versions/3.11.1/`），所以 `.python-version`、
+`requires-python = ">=3.11"` 与 ruff 的 `target-version = "py311"` 三者对齐，不留双轨。
+
+`.python-version` 写的是 `3.11` 而不是 `3.11.1`：uv 会挑本机最新的 3.11.x（当前 3.11.18），
+补丁级差异不引入新语法，真正拦兼容问题的是 `target-version`。把它写成 `py314` 的后果很具体：
+`ruff format` 会按 PEP 758 把 `except (A, B):` 压成 `except A, B:` —— 本机全绿，沙箱一启动
+就 `SyntaxError`。`target-version` 描述的是**最低支持的运行环境**，不是本地解释器版本。
 
 发布环境只有一条约束：**单端口、监听 `$PORT`、绑定 `0.0.0.0`**，`run.py` 已经代劳：
 
