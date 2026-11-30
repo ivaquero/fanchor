@@ -14,7 +14,8 @@
 - **Web 应用**（`server/` + `engine/` + `data/`）：团队共用的在线版，选场地、定语法点、
   挑话题，产出简报，后续接云端模型生成脚本。
 - **技能包**（`anchor-english/`、`anchor-french/`、`anchor-spanish/`）：原 WorkBuddy 技能形态，
-  整包复制进宿主技能目录 `~/.workbuddy/skills/` 即可用；引擎由 `engine/` 同步过去，保持逐字节相同。
+  整包复制进宿主技能目录 `~/.workbuddy/skills/` 即可用；引擎由 `engine/` 同步过去，保持逐字节相同，
+  改完引擎重跑 `tools/sync_core.py` 后再复制一次。
 
 ## 本地运行
 
@@ -231,7 +232,7 @@ export ANCHOR_LLM_TIMEOUT=180
 ## 技能包自检
 
 ```bash
-cd anchor-english                 # 或 anchor-french / anchor-spanish
+cd anchor-english                          # 或 anchor-french / anchor-spanish
 python scripts/corner_config.py           # 加载并校验 assets/*-corner-config.json
 python scripts/corner_bank.py check       # 校验 assets/questions/ 下全部题库
 python scripts/corner_audit.py            # schema / 身份 / 文档 ↔ 配置 / 纯度
