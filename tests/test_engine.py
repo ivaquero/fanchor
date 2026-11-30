@@ -1,4 +1,4 @@
-"""引擎回归：两种语言、完整 intake、简报与题库闸门。
+"""引擎回归：全部语言、完整 intake、简报与题库闸门。
 
 用标准库 unittest，不引入 pytest：发布环境只需要 fastapi/uvicorn，测试在任何
 Python 3.11+ 上都能跑。
@@ -13,9 +13,9 @@ from engine.corner_bank import validate_bank
 from engine.corner_config import ConfigError, load_config
 from engine.corner_skill import SkillSession
 from engine.profile import load_profile, use
+from tools.packages import LANGS
 
 ROOT = Path(__file__).resolve().parent.parent
-LANGS = ("fr", "es")
 
 
 def profile(lang: str):

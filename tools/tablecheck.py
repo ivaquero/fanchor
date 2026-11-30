@@ -2,8 +2,7 @@
 
 适用口径
     默认只检查 docs/*.md —— 那是仓库里唯一要求统一列宽的范围。包内的
-    SKILL.md 与 references/*.md 不受此约束：scoop 三包尤其有自己的表格对齐
-    算法与 byte-identical 往返自检，用 `.workbuddy/tools/tablefix.py` 批量重排会破坏它们。
+    SKILL.md 与 references/*.md 不受此约束，所以 --all 下的参差只做提示。
 
     --all 可对全仓做一次诊断。已知的参差文件记在 RECORDED_MISALIGNED，
     只提示不阻断；未记录的新参差才算失败，这样既看清边界又能防回归。
@@ -35,32 +34,9 @@ ALL_SKIP_PARTS = {
 }
 
 # 包内表格不强制统一列宽，这里记录的是「已知且接受」的参差，不是待修清单。
-# 改动这份清单前先想清楚：scoop 三包的 sm_selftest.py 要求 README 表格
-# byte-identical 往返，重排会让它们的自检失败。
-RECORDED_MISALIGNED = {
-    "drawio2vsdx/references/contract.md",
-    "media-merge/references/params.md",
-    "media-merge/SKILL.md",
-    "project-py/references/deadcode.md",
-    "project-py/references/toolchain.md",
-    "project-py/SKILL.md",
-    "project-tex/SKILL.md",
-    "project-typ/SKILL.md",
-    "scoop-extras-cn/references/cli.md",
-    "scoop-extras-cn/references/coverage.md",
-    "scoop-extras-cn/references/lint-rules.md",
-    "scoop-extras-cn/references/manifest-fields.md",
-    "scoop-extras-cn/SKILL.md",
-    "scoop-extras-plus/references/lint-rules.md",
-    "scoop-extras-plus/SKILL.md",
-    "scoop-main-plus/references/lint-rules.md",
-    "scoop-main-plus/references/manifest-fields.md",
-    "scoop-main-plus/SKILL.md",
-    "svg2drawio/references/outline-pipeline.md",
-    "svg2drawio/references/verification.md",
-    "svg2drawio/SKILL.md",
-    "typ2drawio/references/typ-parsing.md",
-}
+# 从别的仓库拷贝这个工具时不要把那份清单一起带来 —— 路径在 fanchor 里不存在，
+# 却会让同名的参差文件静默逃脱检查。目前三个技能包无需豁免，保持为空。
+RECORDED_MISALIGNED: set[str] = set()
 
 
 def dw(text: str) -> int:

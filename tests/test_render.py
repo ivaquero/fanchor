@@ -25,9 +25,9 @@ from engine.draft import DraftError, from_bank, normalize, validate
 from engine.profile import load_profile, use
 from engine.prompt import draft_schema, outline, part, vocab
 from engine.render import render_draft
+from tools.packages import LANGS
 
 ROOT = Path(__file__).resolve().parent.parent
-LANGS = ("fr", "es")
 
 
 def profile(lang: str):
@@ -59,10 +59,14 @@ class RoundTripTest(unittest.TestCase):
 
     def test_every_bank_round_trips(self) -> None:
         checked = 0
+        expected = 0
         for lang in LANGS:
             with use(profile(lang)):
                 cfg = load_config()
-                for path in sorted(profile(lang).questions.glob("*.json")):
+                banks = sorted(profile(lang).questions.glob("*.json"))
+                self.assertTrue(banks, f"{lang} 没有题库，闸门覆盖不够")
+                expected += len(banks)
+                for path in banks:
                     with self.subTest(bank=path.stem):
                         source = load_bank(path)
                         draft = from_bank(source)
@@ -80,7 +84,7 @@ class RoundTripTest(unittest.TestCase):
                         self.assertEqual(validate_bank_dict(out.bank, cfg), [])
                         self.assertEqual(verify_md_text(out.bank, out.markdown), [])
                         checked += 1
-        self.assertGreaterEqual(checked, 8, "样例库不足 8 份，闸门覆盖不够")
+        self.assertEqual(checked, expected, "有题库没被渲染检查")
 
     def test_markdown_carries_every_question(self) -> None:
         with use(profile("fr")):

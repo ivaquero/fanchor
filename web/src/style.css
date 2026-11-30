@@ -675,7 +675,7 @@ h1 {
   line-height: 1.6;
 }
 
-.chip+.chip {
+.chip + .chip {
   padding-left: 14px;
   border-left: 1px solid var(--line-rule);
 }
@@ -750,7 +750,7 @@ h1 {
 }
 
 /* 奇数个选项时，最后一项通栏 —— 否则右边留半格，表就散了 */
-.opts> :last-child:nth-child(odd) {
+.opts > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
 
@@ -1034,7 +1034,7 @@ h1 {
   line-height: 1.75;
 }
 
-.warns li+li {
+.warns li + li {
   margin-top: var(--sp-1);
 }
 
@@ -1283,52 +1283,52 @@ h1 {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .app>* {
+  .app > * {
     animation: sheet-in var(--dur-slow) var(--ease-out) both;
   }
 
-  .app> :nth-child(1) {
+  .app > :nth-child(1) {
     animation-delay: 0ms;
   }
 
-  .app> :nth-child(2) {
+  .app > :nth-child(2) {
     animation-delay: 70ms;
   }
 
-  .app> :nth-child(3) {
+  .app > :nth-child(3) {
     animation-delay: 140ms;
   }
 
-  .app> :nth-child(4) {
+  .app > :nth-child(4) {
     animation-delay: 210ms;
   }
 
-  .app> :nth-child(5) {
+  .app > :nth-child(5) {
     animation-delay: 280ms;
   }
 
-  .app> :nth-child(6) {
+  .app > :nth-child(6) {
     animation-delay: 350ms;
   }
 
-  .app> :nth-child(7) {
+  .app > :nth-child(7) {
     animation-delay: 420ms;
   }
 
-  .app> :nth-child(8) {
+  .app > :nth-child(8) {
     animation-delay: 490ms;
   }
 
   /* 标题区内部再错峰一层：小眼睛 → 标题 → 导语 */
-  .sheet-head>* {
+  .sheet-head > * {
     animation: sheet-in var(--dur-slow) var(--ease-out) both;
   }
 
-  .sheet-head> :nth-child(2) {
+  .sheet-head > :nth-child(2) {
     animation-delay: 60ms;
   }
 
-  .sheet-head> :nth-child(3) {
+  .sheet-head > :nth-child(3) {
     animation-delay: 130ms;
   }
 
@@ -1350,7 +1350,6 @@ h1 {
 }
 
 @keyframes loading-sweep {
-
   0%,
   100% {
     transform: scaleX(0.2);
@@ -1365,7 +1364,6 @@ h1 {
 
 /* 没有动画偏好时也要能读：靠 CSS 变量兜住，不依赖 JS */
 @media (prefers-reduced-motion: reduce) {
-
   *,
   *::before,
   *::after {
@@ -1434,7 +1432,6 @@ h1 {
 }
 
 @media (max-width: 560px) {
-
   /* 顶栏在 375px 上放不下一行：品牌一行，语言与操作换到第二行。
      不这样处理，整个 body 会被 min-content 撑宽，右边一截永远在屏幕外。 */
   .topbar {
@@ -1484,7 +1481,7 @@ h1 {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .opts> :last-child:nth-child(odd) {
+  .opts > :last-child:nth-child(odd) {
     grid-column: auto;
   }
 

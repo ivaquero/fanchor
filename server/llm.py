@@ -221,7 +221,11 @@ def chat(
         _LOG.info("上游不支持 response_format（HTTP %s），改用普通模式", exc.code)
     try:
         return _request(
-            cfg, messages, temperature=temperature, json_mode=False, guard_redirects=byok
+            cfg,
+            messages,
+            temperature=temperature,
+            json_mode=False,
+            guard_redirects=byok,
         )
     except urllib.error.HTTPError as exc:
         raise _http_failure(cfg, exc.code, _error_body(exc)) from exc
