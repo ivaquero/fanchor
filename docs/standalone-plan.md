@@ -1,9 +1,9 @@
 # anchor 独立软件化施工方案
 
 > 版本 v0.4（2026-11-30）· 状态：**M1–M4 已实现并上线；生成通道暂走服务端可选通道**
-> 目标：把 `english` / `french` / `spanish` 三个 WorkBuddy 技能包，改造成一个可在线发布、
+> 目标：把 `anchor-english` / `anchor-french` / `anchor-spanish` 三个 WorkBuddy 技能包，改造成一个可在线发布、
 > 团队成员共用的 Web 应用；保留现有引擎与闸门，不重写已验证的逻辑。
-> （英语为 2026-11-30 补入的第三门语言：引擎代码 0 行改动，只加了 `data/en/` 与 `english/`。）
+> （英语为 2026-11-30 补入的第三门语言：引擎代码 0 行改动，只加了 `data/en/` 与 `anchor-english/`。）
 
 ## 0. 一句话结论
 
@@ -120,9 +120,9 @@ anchor/
 │   ├── app.py                  # FastAPI：/api/* + 静态托管
 │   └── web/                    # 前端源码（后迁到 web/src，见文末工具链变更）
 ├── pyproject.toml              # 依赖唯一来源（uv 解析成 uv.lock；沙箱 `pip install .`）
-├── english/             # V1 保留为镜像（由 data + engine 同步生成）
-├── french/              # 同上
-├── spanish/             # 同上
+├── anchor-english/      # V1 保留为镜像（由 data + engine 同步生成）
+├── anchor-french/       # 同上
+├── anchor-spanish/      # 同上
 ├── tools/                      # sync / parity / verify_all（扫描范围扩展）
 └── docs/
 ```

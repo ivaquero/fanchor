@@ -2,7 +2,7 @@
 """把引擎与 schema 从单一真源同步进每个语言包，并检查有没有人绕过它改了副本。
 
 为什么要有这个工具
-    `french/`、`spanish/` 是「整包复制即自包含」的分发形态：每个包必须自带全部脚本
+    `anchor-french/`、`anchor-spanish/` 是「整包复制即自包含」的分发形态：每个包必须自带全部脚本
     与 schema，才能在别人机器上被整体拷进技能目录就直接跑。代价是同一份文件在两个
     包里各存一份，改一个包忘了另一个，两边就悄悄分叉了 —— 而各自的审计都还是绿的，
     因为审计只看自己那个包。
@@ -47,7 +47,7 @@ SCRIPTS = "scripts"
 ASSETS = "assets"
 IDENTITY = "identity.py"
 # 分发形态的技能包：目录名 == SKILL.md 的 name == identity.SKILL_NAME。
-PACKAGES = ("english", "french", "spanish")
+PACKAGES = ("anchor-english", "anchor-french", "anchor-spanish")
 # 与引擎一起分发、不含语言身份的新文件。
 ENGINE_EXTRA = ("profile.py",)
 

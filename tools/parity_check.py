@@ -2,7 +2,7 @@
 """Fork-parity gate for the language-corner packages.
 
 WHY THIS EXISTS
-    french/ and spanish/ are distributed as copy-paste forks so each
+    anchor-french/ and anchor-spanish/ are distributed as copy-paste forks so each
     skill stays self-contained on another machine. That is intentional. The cost
     is drift: a fix that lands in one fork silently misses the other, and a flag
     deleted together with its documentation is invisible to either package's own
@@ -43,7 +43,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # 分发形态的技能包目录名（== SKILL.md 的 name == identity.SKILL_NAME）。
-PACKAGES = ("english", "french", "spanish")
+PACKAGES = ("anchor-english", "anchor-french", "anchor-spanish")
 
 
 def _read(rel: str) -> str:

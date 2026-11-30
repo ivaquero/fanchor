@@ -3,18 +3,18 @@
 为「≤10 人、90 分钟」的平等圆桌生成可直接朗读的主持脚本。同一套引擎、同一份配置结构，
 服务三门语言：
 
-| 形态      | 语言     | 考试体系              | 入口         |
-| --------- | -------- | --------------------- | ------------ |
-| `english` | 英语     | CEFR（B1–C2）         | 技能包 + Web |
-| `french`  | 法语     | DELF / DALF（B1–C2）  | 技能包 + Web |
-| `spanish` | 西班牙语 | DELE / SIELE（B1–C2） | 技能包 + Web |
+| 形态             | 语言     | 考试体系              | 入口         |
+| ---------------- | -------- | --------------------- | ------------ |
+| `anchor-english` | 英语     | CEFR（B1–C2）         | 技能包 + Web |
+| `anchor-french`  | 法语     | DELF / DALF（B1–C2）  | 技能包 + Web |
+| `anchor-spanish` | 西班牙语 | DELE / SIELE（B1–C2） | 技能包 + Web |
 
 仓库现在有两种交付形态：
 
 - **Web 应用**（`server/` + `engine/` + `data/`）：团队共用的在线版，选场地、定语法点、
   挑话题，产出简报，后续接云端模型生成脚本。
-- **技能包**（`english/`、`french/`、`spanish/`）：原 WorkBuddy 技能形态，用
-  `tools/link_skills.py` 链接进宿主技能目录即可用；引擎由 `engine/` 同步过去，保持逐字节相同。
+- **技能包**（`anchor-english/`、`anchor-french/`、`anchor-spanish/`）：原 WorkBuddy 技能形态，
+  整包复制进宿主技能目录 `~/.workbuddy/skills/` 即可用；引擎由 `engine/` 同步过去，保持逐字节相同。
 
 ## 本地运行
 
@@ -60,43 +60,6 @@ uv add <pkg>            # 或手改 pyproject.toml 后 uv lock
 uv run python tools/deps_check.py   # 代码 import 与声明表是否对得上（闸门也会跑）
 ```
 
-## 本地用 WorkBuddy 调用
-
-Web 是团队共用形态。如果就在本机用 WorkBuddy 对话来准备语言角，走技能包这一条：两者共用
-同一份 `engine/` 与 `data/`，区别只是技能包内带一份同步副本，可以整个目录搬走。
-
-宿主只认 `<技能目录>/<name>/SKILL.md`，且 `name` 必须等于目录名。所以不必复制，把仓库里
-的技能包**链接**进去就行（Windows 走 junction，**不需要管理员权限**）：
-
-```bash
-uv run python tools/link_skills.py            # 建立链接，默认 ~/.workbuddy/skills
-uv run python tools/link_skills.py --check    # 只检查，全部就位才返回 0
-uv run python tools/link_skills.py --unlink   # 摘掉，只删链接本身
-uv run python tools/link_skills.py --dir DIR  # 换一个技能目录
-```
-
-链接指向仓库**工作副本**：`git pull`、或改完 `engine/` 再跑一次 `tools/sync_core.py` 之后，
-技能下次调用就是新的，不用重新挂载。这一步改的是本机环境而不是仓库状态，所以不进闸门。
-
-**挂完要重启 WorkBuddy 客户端。** 技能清单在进程内常驻、只在启动时全量扫描一次，新增的
-顶层技能目录不会热加载 —— 删 `.skill-list-cache.json` 也没用，进程握着的是内存里那份。
-
-重启后在对话里直接用触发词：
-
-```text
-用 english 技能起一个英语角
-用 french 技能准备这周的法语角，圆桌、B1、6 人
-用 spanish 技能，这周去艺术博物馆
-```
-
-技能会一轮多题问清场地、核心语法点、参与者水平与规模（消息里已给全的会跳过），然后产出：
-
-- **主持脚本**：`<包>/docs/<lang>-<topic>.md` —— 圆桌 30 题 3 部分；户外与场馆 5 站、每站 2–3 题。
-- **「上次选择」**：`~/.workbuddy/anchor-state/`，可用 `CORNER_STATE_DIR` 覆盖。
-- **朗读版 PDF（可选）**：`python scripts/corner_pdf.py docs/en-x.md`，需要 `typst`。
-
-包内 `docs/` 是产物目录，已 gitignore；审计也要求 `docs/<lang>-*.md` 不出现在包里。
-
 ## 结构
 
 ```text
@@ -125,15 +88,14 @@ anchor/
 ├── .github/workflows/verify.yml  CI：干净环境重跑闸门（--strict）
 ├── tests/                  引擎回归 + HTTP 冒烟（unittest）
 │   └── js/                 本机历史的 node 测试（node --test，不走 npm）
-├── english/                技能包（引擎由 sync 同步）
-├── french/                 同上
-├── spanish/                同上
+├── anchor-english/         技能包（引擎由 sync 同步）
+├── anchor-french/          同上
+├── anchor-spanish/         同上
 ├── core/                   schema 主源（两份 JSON Schema，没有引擎副本）
 └── tools/
     ├── sync_core.py        主源 → 各包 scripts/（--check 拦漂移）
     ├── parity_check.py     双生包一致性：字节 / 节骨架 / 配置形状
     ├── deps_check.py       代码 import ↔ pyproject 声明是否对得上
-    ├── link_skills.py      把技能包链接进宿主技能目录（本机 WorkBuddy 调用）
     └── verify_all.py       一键闸门：上面这些 + 测试 + ruff / ty / oxlint / oxfmt / rumdl / 行尾 / 表格
 ```
 
@@ -177,19 +139,19 @@ Web 端由 `data/<lang>/profile.json` 提供，同一个进程可同时服务多
 没有登录，接口也不设门，**也没有身份**：服务端不认识人，每个请求都是匿名的。
 历史记录不进服务端，存在浏览器的 IndexedDB 里。
 
-| 方法   | 路径                  | 说明                                                        |
-| ------ | --------------------- | ----------------------------------------------------------- |
-| GET    | `/healthz`            | 探活，返回版本与可用语言                                    |
-| GET    | `/api/profiles`       | 语言清单（名称、考试体系、场地）                            |
-| GET    | `/api/capabilities`   | 站方有没有配通道、是否支持 BYOK；前端据此决定按钮文案       |
-| POST   | `/api/answer`         | 提交同屏多题，返回下一轮题；`submits=[]` 只取题             |
-| POST   | `/api/brief`          | intake 完成后返回简报 Markdown                              |
-| GET    | `/api/draft/schema`   | 草稿 JSON Schema（结构化输出用）                            |
-| POST   | `/api/prompt`         | 取提示词：`stage=outline / part / vocab`                    |
-| POST   | `/api/generate`       | 简报 → 模型草稿 → 题库 + Markdown；可带 `llm` 块自带 Key    |
-| POST   | `/api/render`         | 草稿 → 题库 + Markdown + 统计（出稿前跑题库与 md 双闸门）   |
-| POST   | `/api/pdf`            | Markdown → PDF；`typst` 缺失时返回 503 并提示改用浏览器打印 |
-| POST   | `/api/mock`           | 联调样例：从已有题库反推草稿，响应带 `mock=true`            |
+| 方法 | 路径                | 说明                                                        |
+| ---- | ------------------- | ----------------------------------------------------------- |
+| GET  | `/healthz`          | 探活，返回版本与可用语言                                    |
+| GET  | `/api/profiles`     | 语言清单（名称、考试体系、场地）                            |
+| GET  | `/api/capabilities` | 站方有没有配通道、是否支持 BYOK；前端据此决定按钮文案       |
+| POST | `/api/answer`       | 提交同屏多题，返回下一轮题；`submits=[]` 只取题             |
+| POST | `/api/brief`        | intake 完成后返回简报 Markdown                              |
+| GET  | `/api/draft/schema` | 草稿 JSON Schema（结构化输出用）                            |
+| POST | `/api/prompt`       | 取提示词：`stage=outline / part / vocab`                    |
+| POST | `/api/generate`     | 简报 → 模型草稿 → 题库 + Markdown；可带 `llm` 块自带 Key    |
+| POST | `/api/render`       | 草稿 → 题库 + Markdown + 统计（出稿前跑题库与 md 双闸门）   |
+| POST | `/api/pdf`          | Markdown → PDF；`typst` 缺失时返回 503 并提示改用浏览器打印 |
+| POST | `/api/mock`         | 联调样例：从已有题库反推草稿，响应带 `mock=true`            |
 
 服务端**纯计算、零存储**：不存会话、不写记忆、不留历史。答题状态由前端每次带来，
 生成的脚本由前端存进 IndexedDB；**Key 也不落盘**，只在一次生成请求的内存里过一遍。
@@ -269,7 +231,7 @@ export ANCHOR_LLM_TIMEOUT=180
 ## 技能包自检
 
 ```bash
-cd english                         # 或 french / spanish
+cd anchor-english                 # 或 anchor-french / anchor-spanish
 python scripts/corner_config.py           # 加载并校验 assets/*-corner-config.json
 python scripts/corner_bank.py check       # 校验 assets/questions/ 下全部题库
 python scripts/corner_audit.py            # schema / 身份 / 文档 ↔ 配置 / 纯度
@@ -289,20 +251,20 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 
 ## 进度
 
-| 能力                                   | 状态                                        |
-| -------------------------------------- | ------------------------------------------- |
-| 引擎多语言化（单进程 en/fr/es）        | 完成                                        |
-| intake API + 向导 + 简报               | 完成                                        |
-| 草稿契约 + 提示词 + 渲染 + PDF         | 完成                                        |
-| 前端（原生 JS + oxlint/oxfmt）         | 完成：源码直出，无构建、无 npm 依赖         |
-| 生成通道（OpenAI 兼容，服务端）        | 完成：三段式 + 坏输出回传重试               |
-| BYOK（谁用谁掏额度）                   | 完成：Key 随请求转发，不落盘不记录          |
-| 访问控制                               | 无登录、无身份：平台分享码是唯一的门        |
-| 历史记录                               | 完成：浏览器 IndexedDB，服务端零存储        |
-| 质量门                                 | 完成：27 步 + GitHub Actions（`--strict`）  |
-| 浏览器侧接云端模型（免密钥）           | 云服务激活被拒，暂缓；调用点已收在一处      |
-| 历史进云数据库                         | 不再需要：服务端已无存储，多设备共享另议    |
-| 发布（WorkBuddy Sites）                | 已上线：<https://language-corner.app.workbuddy.host>，分享码 `NPQONZA6XA` |
+| 能力                            | 状态                                                                      |
+| ------------------------------- | ------------------------------------------------------------------------- |
+| 引擎多语言化（单进程 en/fr/es） | 完成                                                                      |
+| intake API + 向导 + 简报        | 完成                                                                      |
+| 草稿契约 + 提示词 + 渲染 + PDF  | 完成                                                                      |
+| 前端（原生 JS + oxlint/oxfmt）  | 完成：源码直出，无构建、无 npm 依赖                                       |
+| 生成通道（OpenAI 兼容，服务端） | 完成：三段式 + 坏输出回传重试                                             |
+| BYOK（谁用谁掏额度）            | 完成：Key 随请求转发，不落盘不记录                                        |
+| 访问控制                        | 无登录、无身份：平台分享码是唯一的门                                      |
+| 历史记录                        | 完成：浏览器 IndexedDB，服务端零存储                                      |
+| 质量门                          | 完成：27 步 + GitHub Actions（`--strict`）                                |
+| 浏览器侧接云端模型（免密钥）    | 云服务激活被拒，暂缓；调用点已收在一处                                    |
+| 历史进云数据库                  | 不再需要：服务端已无存储，多设备共享另议                                  |
+| 发布（WorkBuddy Sites）         | 已上线：<https://language-corner.app.workbuddy.host>，分享码 `NPQONZA6XA` |
 
 线上只剩平台层一道门：分享码（`?sharecode=…` 换 `__wb_rsc` cookie），由 WorkBuddy 管。
 应用侧不再有邀请码，**拿到带分享码的链接就能用**；生成的额度算使用者自己的 Key。

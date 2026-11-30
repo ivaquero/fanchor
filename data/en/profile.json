@@ -1,6 +1,6 @@
 {
   "lang": "en",
-  "skill_name": "english",
+  "skill_name": "anchor-english",
   "config_name": "en-corner-config.json",
   "exam_tags": "CEFR",
   "index_heading": "^##+\\s+.*(?:Overview|Index).*questions?\\s*$",
