@@ -37,14 +37,23 @@ def _pick(cfg, answers: dict, profile) -> Path | None:
     scenario = (answers.get("scenario") or [""])[0]
     field_ids = set(cfg.field_scenario_ids())
     want = "field_script" if scenario in field_ids else "corner_script"
+    # 先按用户选的话题找：之前只按 kind 取第一份，选了「美食」也会拿到「旅行」题，
+    # 前端虽标了来源，但样例与简报对不上仍让人困惑。话题命中不了再退回 kind 匹配。
+    topics = [str(t) for t in (answers.get("topics") or []) if t]
+    by_kind: Path | None = None
     for path in files:
         try:
             bank = load_bank(path)
         except Exception:  # noqa: BLE001, S112 —— 坏文件跳过，联调不该被它卡住
             continue
-        if (bank.get("meta") or {}).get("kind") == want:
+        meta = bank.get("meta") or {}
+        if meta.get("kind") != want:
+            continue
+        if by_kind is None:
+            by_kind = path
+        if topics and meta.get("topic_id") in topics:
             return path
-    return files[0]
+    return by_kind or files[0]
 
 
 def mock_draft(cfg, answers: dict, profile=None) -> dict | None:

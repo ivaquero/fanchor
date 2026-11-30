@@ -1,0 +1,530 @@
+{
+  "$schema": "./question-bank.schema.v1.json",
+  "meta": {
+    "skill_name": "fanchor-english",
+    "lang": "en",
+    "kind": "corner_script",
+    "slug": "music",
+    "topic_id": "music",
+    "topic_in_pool": true,
+    "topic_label": "Music",
+    "title": "Music",
+    "source_doc": "docs/en-music.md",
+    "source_title": "fanchor-english — Music",
+    "extracted_on": "2026-11-30",
+    "exam_family": "CEFR",
+    "levels": [
+      "CEFR B1",
+      "CEFR B2",
+      "CEFR C1",
+      "CEFR C2"
+    ],
+    "level_span": "B1–C2",
+    "cefr_span": "B1–C2",
+    "grammar": [],
+    "hint_label": "Keywords",
+    "hint_count_range": [
+      3,
+      5
+    ],
+    "question_count": 31,
+    "part_count": 3
+  },
+  "phases": [
+    {
+      "id": "discussion",
+      "label": "Discussion",
+      "order": 1,
+      "question_count": 31
+    }
+  ],
+  "parts": [
+    {
+      "index": 1,
+      "label": "Music in your life",
+      "heading": "Part 1 — Music in your life",
+      "question_ids": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ]
+    },
+    {
+      "index": 2,
+      "label": "Listening and playing",
+      "heading": "Part 2 — Listening and playing",
+      "question_ids": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21
+      ]
+    },
+    {
+      "index": 3,
+      "label": "Music and society",
+      "heading": "Part 3 — Music and society",
+      "question_ids": [
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": 1,
+      "src_no": null,
+      "phase": "discussion",
+      "part": null,
+      "text": "What song always makes you smile?",
+      "cefr": "B1",
+      "hints": [
+        "song",
+        "smile",
+        "mood",
+        "memory"
+      ]
+    },
+    {
+      "id": 2,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 1,
+      "text": "What music do you listen to most often?",
+      "cefr": "B1",
+      "hints": [
+        "genre",
+        "everyday",
+        "playlist",
+        "often"
+      ]
+    },
+    {
+      "id": 3,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 1,
+      "text": "Which song do you know by heart?",
+      "cefr": "B1",
+      "hints": [
+        "song",
+        "lyrics",
+        "sing along",
+        "memory"
+      ]
+    },
+    {
+      "id": 4,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 1,
+      "text": "When do you usually listen to music?",
+      "cefr": "B1",
+      "hints": [
+        "commute",
+        "work",
+        "relax",
+        "morning"
+      ]
+    },
+    {
+      "id": 5,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 1,
+      "text": "Who is your favourite musician or band?",
+      "cefr": "B1",
+      "hints": [
+        "favourite",
+        "band",
+        "artist",
+        "why"
+      ]
+    },
+    {
+      "id": 6,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 1,
+      "text": "Do you play any instrument?",
+      "cefr": "B1",
+      "hints": [
+        "instrument",
+        "learn",
+        "practice",
+        "guitar"
+      ]
+    },
+    {
+      "id": 7,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 1,
+      "text": "Describe a concert or live show you remember.",
+      "cefr": "B1",
+      "hints": [
+        "concert",
+        "live",
+        "crowd",
+        "atmosphere"
+      ]
+    },
+    {
+      "id": 8,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 1,
+      "text": "Has a song ever helped you through a difficult time?",
+      "cefr": "B1",
+      "hints": [
+        "comfort",
+        "difficult",
+        "song",
+        "mood"
+      ]
+    },
+    {
+      "id": 9,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 1,
+      "text": "Do you prefer live music or recordings?",
+      "cefr": "B1",
+      "hints": [
+        "live",
+        "recording",
+        "prefer",
+        "sound"
+      ]
+    },
+    {
+      "id": 10,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 1,
+      "text": "What music was popular when you were young?",
+      "cefr": "B2",
+      "hints": [
+        "young",
+        "popular",
+        "nostalgia",
+        "change"
+      ]
+    },
+    {
+      "id": 11,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 1,
+      "text": "How do you discover new music?",
+      "cefr": "B2",
+      "hints": [
+        "recommendation",
+        "radio",
+        "streaming",
+        "friends"
+      ]
+    },
+    {
+      "id": 12,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 2,
+      "text": "Is there a song you associate with a place?",
+      "cefr": "B2",
+      "hints": [
+        "place",
+        "memory",
+        "travel",
+        "song"
+      ]
+    },
+    {
+      "id": 13,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 2,
+      "text": "Do you sing in the shower or the car?",
+      "cefr": "B2",
+      "hints": [
+        "sing",
+        "shower",
+        "car",
+        "private"
+      ]
+    },
+    {
+      "id": 14,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 2,
+      "text": "Which instrument sounds best to you?",
+      "cefr": "B2",
+      "hints": [
+        "instrument",
+        "piano",
+        "violin",
+        "sound"
+      ]
+    },
+    {
+      "id": 15,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 2,
+      "text": "How do lyrics affect your enjoyment of a song?",
+      "cefr": "B2",
+      "hints": [
+        "lyrics",
+        "meaning",
+        "language",
+        "story"
+      ]
+    },
+    {
+      "id": 16,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 2,
+      "text": "What music do your friends listen to?",
+      "cefr": "B2",
+      "hints": [
+        "friends",
+        "taste",
+        "share",
+        "different"
+      ]
+    },
+    {
+      "id": 17,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 2,
+      "text": "Have you learnt a song in another language?",
+      "cefr": "B2",
+      "hints": [
+        "language",
+        "learn",
+        "pronunciation",
+        "meaning"
+      ]
+    },
+    {
+      "id": 18,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 2,
+      "text": "Do you like singing in a group?",
+      "cefr": "B2",
+      "hints": [
+        "group",
+        "choir",
+        "together",
+        "karaoke"
+      ]
+    },
+    {
+      "id": 19,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 2,
+      "text": "What is the loudest concert you have attended?",
+      "cefr": "B2",
+      "hints": [
+        "loud",
+        "concert",
+        "volume",
+        "ears"
+      ]
+    },
+    {
+      "id": 20,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 2,
+      "text": "Would you pay a lot to see a favourite artist?",
+      "cefr": "B2",
+      "hints": [
+        "ticket price",
+        "favourite",
+        "worth",
+        "budget"
+      ]
+    },
+    {
+      "id": 21,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 2,
+      "text": "How has technology changed how we listen?",
+      "cefr": "B2",
+      "hints": [
+        "streaming",
+        "headphones",
+        "devices",
+        "change"
+      ]
+    },
+    {
+      "id": 22,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 3,
+      "text": "Should musicians be paid more for streaming?",
+      "cefr": "B2",
+      "hints": [
+        "streaming",
+        "pay",
+        "artists",
+        "opinion"
+      ]
+    },
+    {
+      "id": 23,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 3,
+      "text": "Does music help you concentrate?",
+      "cefr": "B2",
+      "hints": [
+        "concentrate",
+        "study",
+        "work",
+        "background"
+      ]
+    },
+    {
+      "id": 24,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 3,
+      "text": "Can music express things words cannot?",
+      "cefr": "C1",
+      "hints": [
+        "express",
+        "emotion",
+        "words",
+        "argument"
+      ]
+    },
+    {
+      "id": 25,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 3,
+      "text": "Why does music matter in a community?",
+      "cefr": "C1",
+      "hints": [
+        "community",
+        "shared",
+        "identity",
+        "celebration"
+      ]
+    },
+    {
+      "id": 26,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 3,
+      "text": "Should children learn music at school?",
+      "cefr": "C1",
+      "hints": [
+        "school",
+        "education",
+        "creative",
+        "benefits"
+      ]
+    },
+    {
+      "id": 27,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 3,
+      "text": "Is there a national music you are proud of?",
+      "cefr": "C1",
+      "hints": [
+        "national",
+        "pride",
+        "tradition",
+        "identity"
+      ]
+    },
+    {
+      "id": 28,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 3,
+      "text": "How does music change as people age?",
+      "cefr": "C1",
+      "hints": [
+        "age",
+        "taste",
+        "change",
+        "memory"
+      ]
+    },
+    {
+      "id": 29,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 3,
+      "text": "Do you trust music recommendation algorithms?",
+      "cefr": "C1",
+      "hints": [
+        "algorithm",
+        "discover",
+        "repeat",
+        "opinion"
+      ]
+    },
+    {
+      "id": 30,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 3,
+      "text": "What would the world be like without music?",
+      "cefr": "C2",
+      "hints": [
+        "without",
+        "imagine",
+        "impact",
+        "loss"
+      ]
+    },
+    {
+      "id": 31,
+      "src_no": null,
+      "phase": "discussion",
+      "part": 3,
+      "text": "Which song describes your life this year?",
+      "cefr": "C2",
+      "hints": [
+        "this year",
+        "describe",
+        "choose",
+        "why"
+      ]
+    }
+  ]
+}

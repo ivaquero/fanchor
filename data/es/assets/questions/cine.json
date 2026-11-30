@@ -1,0 +1,530 @@
+{
+  "$schema": "./question-bank.schema.v1.json",
+  "meta": {
+    "skill_name": "fanchor-spanish",
+    "lang": "es",
+    "kind": "corner_script",
+    "slug": "cine",
+    "topic_id": "cine",
+    "topic_in_pool": true,
+    "topic_label": "El cine",
+    "title": "El cine",
+    "source_doc": "docs/es-cine.md",
+    "source_title": "fanchor-spanish — El cine",
+    "extracted_on": "2026-11-30",
+    "exam_family": "DELE",
+    "levels": [
+      "DELE B1",
+      "DELE B2",
+      "DELE C1",
+      "DELE C2"
+    ],
+    "level_span": "B1–C2",
+    "cefr_span": "B1–C2",
+    "grammar": [],
+    "hint_label": "Palabras clave",
+    "hint_count_range": [
+      3,
+      5
+    ],
+    "question_count": 31,
+    "part_count": 3
+  },
+  "phases": [
+    {
+      "id": "discusion",
+      "label": "Discusión",
+      "order": 1,
+      "question_count": 31
+    }
+  ],
+  "parts": [
+    {
+      "index": 1,
+      "label": "Las películas que conoces",
+      "heading": "Parte 1 — Las películas que conoces",
+      "question_ids": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ]
+    },
+    {
+      "index": 2,
+      "label": "Ir al cine",
+      "heading": "Parte 2 — Ir al cine",
+      "question_ids": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21
+      ]
+    },
+    {
+      "index": 3,
+      "label": "El cine y la cultura",
+      "heading": "Parte 3 — El cine y la cultura",
+      "question_ids": [
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": 1,
+      "src_no": null,
+      "phase": "discusion",
+      "part": null,
+      "text": "¿Qué película podrías ver una y otra vez?",
+      "cefr": "B1",
+      "hints": [
+        "repetir",
+        "favorita",
+        "cómoda",
+        "por qué"
+      ]
+    },
+    {
+      "id": 2,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Cuál fue la última película que viste?",
+      "cefr": "B1",
+      "hints": [
+        "título",
+        "últimamente",
+        "género",
+        "ver"
+      ]
+    },
+    {
+      "id": 3,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Quién es tu actor o director favorito?",
+      "cefr": "B1",
+      "hints": [
+        "favorito",
+        "actor",
+        "director",
+        "por qué"
+      ]
+    },
+    {
+      "id": 4,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Qué género de películas te gusta más?",
+      "cefr": "B1",
+      "hints": [
+        "género",
+        "comedia",
+        "drama",
+        "preferir"
+      ]
+    },
+    {
+      "id": 5,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "Describe una película que te quedó grabada.",
+      "cefr": "B1",
+      "hints": [
+        "memorable",
+        "final",
+        "historia",
+        "emoción"
+      ]
+    },
+    {
+      "id": 6,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Prefieres películas o series?",
+      "cefr": "B1",
+      "hints": [
+        "películas",
+        "series",
+        "preferir",
+        "duración"
+      ]
+    },
+    {
+      "id": 7,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Cuándo fuiste por última vez al cine?",
+      "cefr": "B1",
+      "hints": [
+        "cine",
+        "entrada",
+        "pantalla",
+        "compañía"
+      ]
+    },
+    {
+      "id": 8,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Qué hace buena una película para ti?",
+      "cefr": "B1",
+      "hints": [
+        "guion",
+        "actuación",
+        "música",
+        "dirección"
+      ]
+    },
+    {
+      "id": 9,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Has salido de una película a mitad? ¿Por qué?",
+      "cefr": "B1",
+      "hints": [
+        "salir",
+        "aburrida",
+        "decepcionante",
+        "motivo"
+      ]
+    },
+    {
+      "id": 10,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Cómo eliges qué ver?",
+      "cefr": "B2",
+      "hints": [
+        "reseña",
+        "recomendación",
+        "calificación",
+        "tráiler"
+      ]
+    },
+    {
+      "id": 11,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Lees críticas antes de ver una película?",
+      "cefr": "B2",
+      "hints": [
+        "críticas",
+        "spoilers",
+        "opinión",
+        "elegir"
+      ]
+    },
+    {
+      "id": 12,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Qué película cambió tu forma de pensar?",
+      "cefr": "B2",
+      "hints": [
+        "cambiar",
+        "mensaje",
+        "perspectiva",
+        "impacto"
+      ]
+    },
+    {
+      "id": 13,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Hay una película que no entendiste de joven?",
+      "cefr": "B2",
+      "hints": [
+        "joven",
+        "infancia",
+        "revisar",
+        "significado"
+      ]
+    },
+    {
+      "id": 14,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Qué papel cumple la música en una película?",
+      "cefr": "B2",
+      "hints": [
+        "banda sonora",
+        "ambiente",
+        "tensión",
+        "memoria"
+      ]
+    },
+    {
+      "id": 15,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Te fijas en la fotografía de una película?",
+      "cefr": "B2",
+      "hints": [
+        "cámara",
+        "planos",
+        "visual",
+        "estilo"
+      ]
+    },
+    {
+      "id": 16,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Qué adaptación de un libro te gustó más?",
+      "cefr": "B2",
+      "hints": [
+        "adaptación",
+        "libro",
+        "comparar",
+        "cambios"
+      ]
+    },
+    {
+      "id": 17,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Te gustan las películas largas?",
+      "cefr": "B2",
+      "hints": [
+        "duración",
+        "tres horas",
+        "paciencia",
+        "historia"
+      ]
+    },
+    {
+      "id": 18,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Has tenido miedo con una película?",
+      "cefr": "B2",
+      "hints": [
+        "miedo",
+        "terror",
+        "reacción",
+        "noche"
+      ]
+    },
+    {
+      "id": 19,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Qué película debería ver todo el mundo?",
+      "cefr": "B2",
+      "hints": [
+        "imprescindible",
+        "clásico",
+        "recomendar",
+        "por qué"
+      ]
+    },
+    {
+      "id": 20,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Cine mudo o grandes producciones?",
+      "cefr": "B2",
+      "hints": [
+        "mudo",
+        "blockbuster",
+        "efectos",
+        "preferir"
+      ]
+    },
+    {
+      "id": 21,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Deberían doblarse o subtitularse las películas?",
+      "cefr": "B2",
+      "hints": [
+        "doblar",
+        "subtítulos",
+        "idioma",
+        "opinión"
+      ]
+    },
+    {
+      "id": 22,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Reflejan los premios la calidad?",
+      "cefr": "B2",
+      "hints": [
+        "premios",
+        "oscars",
+        "calidad",
+        "opinión"
+      ]
+    },
+    {
+      "id": 23,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Cómo ayudan los festivales al cine pequeño?",
+      "cefr": "B2",
+      "hints": [
+        "festivales",
+        "independiente",
+        "público",
+        "apoyo"
+      ]
+    },
+    {
+      "id": 24,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Está bien rehacer películas antiguas?",
+      "cefr": "C1",
+      "hints": [
+        "rehacer",
+        "original",
+        "nostalgia",
+        "opinión"
+      ]
+    },
+    {
+      "id": 25,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Qué hace que una película envejezca bien?",
+      "cefr": "C1",
+      "hints": [
+        "envejecer",
+        "atemporal",
+        "historia",
+        "estilo"
+      ]
+    },
+    {
+      "id": 26,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Tiene sentido el cine en la era del streaming?",
+      "cefr": "C1",
+      "hints": [
+        "streaming",
+        "cine",
+        "futuro",
+        "experiencia"
+      ]
+    },
+    {
+      "id": 27,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Cómo ha cambiado el streaming lo que vemos?",
+      "cefr": "C1",
+      "hints": [
+        "streaming",
+        "elección",
+        "hábitos",
+        "algoritmo"
+      ]
+    },
+    {
+      "id": 28,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Deberían los cines mostrar más cine local?",
+      "cefr": "C1",
+      "hints": [
+        "local",
+        "independiente",
+        "programación",
+        "comunidad"
+      ]
+    },
+    {
+      "id": 29,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Por qué algunas películas se vuelven clásicos?",
+      "cefr": "C1",
+      "hints": [
+        "clásico",
+        "tiempo",
+        "historia",
+        "influencia"
+      ]
+    },
+    {
+      "id": 30,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Cómo será el cine dentro de veinte años?",
+      "cefr": "C2",
+      "hints": [
+        "futuro",
+        "tecnología",
+        "predicción",
+        "opinión"
+      ]
+    },
+    {
+      "id": 31,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Qué película describe mejor a tu generación?",
+      "cefr": "C2",
+      "hints": [
+        "generación",
+        "identidad",
+        "representar",
+        "por qué"
+      ]
+    }
+  ]
+}

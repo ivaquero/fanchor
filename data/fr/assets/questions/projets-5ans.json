@@ -24,8 +24,11 @@
       "futur proche",
       "futur simple"
     ],
-    "hint_label": null,
-    "hint_count_range": null,
+    "hint_label": "Mots-clés",
+    "hint_count_range": [
+      3,
+      5
+    ],
     "question_count": 30,
     "part_count": 3
   },
@@ -103,7 +106,12 @@
       "part": null,
       "text": "Quel est ton tout premier projet pour les mois qui viennent ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "premier projet",
+        "prochains mois",
+        "commencer",
+        "envie"
+      ]
     },
     {
       "id": 2,
@@ -112,7 +120,12 @@
       "part": 1,
       "text": "Quel pays rêves-tu de visiter un jour ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "pays rêvé",
+        "destination",
+        "visiter",
+        "souhait"
+      ]
     },
     {
       "id": 3,
@@ -121,7 +134,12 @@
       "part": 1,
       "text": "Pourquoi cette destination t'attire-t-elle ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "attirer",
+        "destination",
+        "culture",
+        "raisons"
+      ]
     },
     {
       "id": 4,
@@ -130,7 +148,12 @@
       "part": 1,
       "text": "Quelle sera ta prochaine grande destination de voyage dans les cinq prochaines années ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "destination",
+        "cinq ans",
+        "grand voyage",
+        "projeter"
+      ]
     },
     {
       "id": 5,
@@ -139,7 +162,12 @@
       "part": 1,
       "text": "Avec qui vas-tu partir en voyage ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "avec qui",
+        "partir",
+        "compagnon",
+        "voyage"
+      ]
     },
     {
       "id": 6,
@@ -148,7 +176,12 @@
       "part": 1,
       "text": "Que feras-tu de spécial pendant ce voyage ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "spécial",
+        "activité",
+        "découvrir",
+        "voyage"
+      ]
     },
     {
       "id": 7,
@@ -157,7 +190,12 @@
       "part": 1,
       "text": "Aimes-tu lire ? Quel type de livre préfères-tu ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "lire",
+        "type de livre",
+        "préférence",
+        "genres"
+      ]
     },
     {
       "id": 8,
@@ -166,7 +204,12 @@
       "part": 1,
       "text": "Combien de livres lis-tu par an en ce moment ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "combien de livres",
+        "par an",
+        "habitude",
+        "lecture"
+      ]
     },
     {
       "id": 9,
@@ -175,7 +218,12 @@
       "part": 1,
       "text": "Quel livre veux-tu lire absolument d'ici cinq ans ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "livre",
+        "absolument",
+        "d'ici cinq ans",
+        "envie"
+      ]
     },
     {
       "id": 10,
@@ -184,7 +232,12 @@
       "part": 1,
       "text": "Quel auteur ou quel sujet veux-tu découvrir ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "auteur",
+        "sujet",
+        "découvrir",
+        "curiosité"
+      ]
     },
     {
       "id": 11,
@@ -193,7 +246,12 @@
       "part": 1,
       "text": "Où et quand vas-tu prendre le temps de lire ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "où",
+        "quand",
+        "prendre le temps",
+        "rituel"
+      ]
     },
     {
       "id": 12,
@@ -202,7 +260,12 @@
       "part": 2,
       "text": "Fais-tu un métier qui te plaît aujourd'hui ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "métier",
+        "plaire",
+        "aujourd'hui",
+        "satisfaction"
+      ]
     },
     {
       "id": 13,
@@ -211,7 +274,12 @@
       "part": 2,
       "text": "Quel domaine t'intéresse pour l'avenir ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "domaine",
+        "avenir",
+        "intérêt",
+        "orienter"
+      ]
     },
     {
       "id": 14,
@@ -220,7 +288,12 @@
       "part": 2,
       "text": "Quel métier veux-tu exercer dans cinq ans ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "métier",
+        "dans cinq ans",
+        "objectif",
+        "vocation"
+      ]
     },
     {
       "id": 15,
@@ -229,7 +302,12 @@
       "part": 2,
       "text": "Que vas-tu faire pour y arriver (études, formation) ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "études",
+        "formation",
+        "réussir",
+        "efforts"
+      ]
     },
     {
       "id": 16,
@@ -238,7 +316,12 @@
       "part": 2,
       "text": "Où travailleras-tu dans cinq ans ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "où",
+        "travailler",
+        "ville",
+        "avenir"
+      ]
     },
     {
       "id": 17,
@@ -247,7 +330,12 @@
       "part": 2,
       "text": "Comment est ta santé aujourd'hui ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "santé",
+        "aujourd'hui",
+        "forme",
+        "habitudes"
+      ]
     },
     {
       "id": 18,
@@ -256,7 +344,12 @@
       "part": 2,
       "text": "Fais-tu du sport en ce moment ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "sport",
+        "en ce moment",
+        "activité",
+        "régularité"
+      ]
     },
     {
       "id": 19,
@@ -265,7 +358,12 @@
       "part": 2,
       "text": "Quel plan de santé veux-tu suivre dans les cinq prochaines années ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "plan de santé",
+        "cinq ans",
+        "objectifs",
+        "bouger"
+      ]
     },
     {
       "id": 20,
@@ -274,7 +372,12 @@
       "part": 2,
       "text": "Que vas-tu manger ou bouger de différent ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "manger",
+        "bouger",
+        "différent",
+        "habitudes"
+      ]
     },
     {
       "id": 21,
@@ -283,7 +386,12 @@
       "part": 2,
       "text": "Avec qui vas-tu faire du sport ou des promenades ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "avec qui",
+        "sport",
+        "promenades",
+        "compagnie"
+      ]
     },
     {
       "id": 22,
@@ -292,7 +400,12 @@
       "part": 3,
       "text": "Comment dépenses-tu ton argent aujourd'hui ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "dépenses",
+        "argent",
+        "aujourd'hui",
+        "budget"
+      ]
     },
     {
       "id": 23,
@@ -301,7 +414,12 @@
       "part": 3,
       "text": "As-tu un budget ou des économies ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "budget",
+        "économies",
+        "épargner",
+        "gérer"
+      ]
     },
     {
       "id": 24,
@@ -310,7 +428,12 @@
       "part": 3,
       "text": "Quelle sera ta plus grande dépense dans les cinq prochaines années ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "plus grande dépense",
+        "cinq ans",
+        "projet",
+        "priorité"
+      ]
     },
     {
       "id": 25,
@@ -319,7 +442,12 @@
       "part": 3,
       "text": "Pourquoi est-ce un si grand projet pour toi ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "grand projet",
+        "importance",
+        "pourquoi",
+        "motivation"
+      ]
     },
     {
       "id": 26,
@@ -328,7 +456,12 @@
       "part": 3,
       "text": "Comment vas-tu financer cette dépense ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "financer",
+        "dépense",
+        "économies",
+        "solutions"
+      ]
     },
     {
       "id": 27,
@@ -337,7 +470,12 @@
       "part": 3,
       "text": "Où habites-tu maintenant ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "où",
+        "habiter",
+        "maintenant",
+        "logement"
+      ]
     },
     {
       "id": 28,
@@ -346,7 +484,12 @@
       "part": 3,
       "text": "Es-tu satisfait de ton logement actuel ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "satisfait",
+        "logement actuel",
+        "points",
+        "améliorer"
+      ]
     },
     {
       "id": 29,
@@ -355,7 +498,12 @@
       "part": 3,
       "text": "Où vas-tu habiter dans cinq ans ?",
       "cefr": "B1",
-      "hints": []
+      "hints": [
+        "où",
+        "habiter",
+        "dans cinq ans",
+        "projet"
+      ]
     },
     {
       "id": 30,
@@ -364,7 +512,12 @@
       "part": 3,
       "text": "Seul, en famille ou avec des amis ? Et ton logement futur sera-t-il différent ? En quoi ?",
       "cefr": "B2",
-      "hints": []
+      "hints": [
+        "seul",
+        "en famille",
+        "amis",
+        "logement futur"
+      ]
     }
   ]
 }

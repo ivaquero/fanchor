@@ -97,6 +97,7 @@ async function api(path, body, { signal } = {}) {
     err.status = res.status;
     err.code = typeof detail === "object" && detail ? detail.code || "" : "";
     err.detail = detail;
+    err.retryAfter = Number(res.headers.get("Retry-After")) || 0;
     throw err;
   }
   return data;
@@ -120,7 +121,7 @@ function el(tag, attrs = {}, ...children) {
 function toast(message) {
   let node = $(".toast");
   if (!node) {
-    node = el("div", { class: "toast" });
+    node = el("div", { class: "toast", role: "status", "aria-live": "polite" });
     document.body.append(node);
   }
   node.textContent = message;
@@ -217,7 +218,7 @@ function renderSettings(notice = "") {
     model.value = meta.model;
   });
 
-  const error = el("p", { class: "error" }, "");
+  const error = el("p", { class: "error", role: "alert", "aria-live": "assertive" }, "");
   const save = el("button", { class: "btn", type: "submit" }, "保存到本机");
   const clear = el(
     "button",
@@ -520,7 +521,15 @@ function renderWizard() {
     nodes.push(card);
   }
 
-  const error = el("p", { class: "error" }, state.error || "");
+  const error = el(
+    "p",
+    {
+      class: "error",
+      role: "alert",
+      "aria-live": "assertive",
+    },
+    state.error || "",
+  );
   const button = el(
     "button",
     { class: "btn", type: "button", onclick: () => submitStep() },
@@ -529,6 +538,13 @@ function renderWizard() {
   nodes.push(el("div", { class: "actions" }, button, error));
   $("#app").replaceChildren(...nodes);
   window.scrollTo({ top: 0, behavior: "smooth" });
+  // 换屏后 DOM 被整体替换，键盘焦点会掉到 body —— 读屏用户不知道内容已更新。
+  // 把焦点交给新一屏的标题（tabindex=-1 让它可程序聚焦但不进 Tab 序列）。
+  const title = $("#app h1");
+  if (title) {
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+  }
 }
 
 function collect() {
@@ -750,7 +766,9 @@ async function generate(button, { sample = false } = {}) {
       return;
     }
     if (err.code === "llm_busy") {
-      toast("现在生成的人有点多，等一会儿再点一次");
+      // 服务端 429 带 Retry-After（默认 20 秒）：给出具体秒数，别让人盲等。
+      const wait = err.retryAfter ? `请约 ${err.retryAfter} 秒后再点一次` : "请稍后再点一次";
+      toast(`现在生成的人有点多，${wait}`);
       return;
     }
     if (err.code === "llm_auth") {
@@ -932,7 +950,7 @@ async function showHistory() {
     renderHistory(await db.listRuns(80));
   } catch (err) {
     $("#app").replaceChildren(
-      el("p", { class: "error" }, err.message),
+      el("p", { class: "error", role: "alert" }, err.message),
       el(
         "div",
         { class: "actions" },

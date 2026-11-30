@@ -1,0 +1,530 @@
+{
+  "$schema": "./question-bank.schema.v1.json",
+  "meta": {
+    "skill_name": "fanchor-spanish",
+    "lang": "es",
+    "kind": "corner_script",
+    "slug": "musica",
+    "topic_id": "musica",
+    "topic_in_pool": true,
+    "topic_label": "La música",
+    "title": "La música",
+    "source_doc": "docs/es-musica.md",
+    "source_title": "fanchor-spanish — La música",
+    "extracted_on": "2026-11-30",
+    "exam_family": "DELE",
+    "levels": [
+      "DELE B1",
+      "DELE B2",
+      "DELE C1",
+      "DELE C2"
+    ],
+    "level_span": "B1–C2",
+    "cefr_span": "B1–C2",
+    "grammar": [],
+    "hint_label": "Palabras clave",
+    "hint_count_range": [
+      3,
+      5
+    ],
+    "question_count": 31,
+    "part_count": 3
+  },
+  "phases": [
+    {
+      "id": "discusion",
+      "label": "Discusión",
+      "order": 1,
+      "question_count": 31
+    }
+  ],
+  "parts": [
+    {
+      "index": 1,
+      "label": "La música en tu vida",
+      "heading": "Parte 1 — La música en tu vida",
+      "question_ids": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ]
+    },
+    {
+      "index": 2,
+      "label": "Escuchar y tocar",
+      "heading": "Parte 2 — Escuchar y tocar",
+      "question_ids": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21
+      ]
+    },
+    {
+      "index": 3,
+      "label": "La música y la sociedad",
+      "heading": "Parte 3 — La música y la sociedad",
+      "question_ids": [
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": 1,
+      "src_no": null,
+      "phase": "discusion",
+      "part": null,
+      "text": "¿Qué canción te alegra siempre el día?",
+      "cefr": "B1",
+      "hints": [
+        "canción",
+        "alegría",
+        "ánimo",
+        "recuerdo"
+      ]
+    },
+    {
+      "id": 2,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Qué música escuchas más a menudo?",
+      "cefr": "B1",
+      "hints": [
+        "género",
+        "diario",
+        "lista",
+        "a menudo"
+      ]
+    },
+    {
+      "id": 3,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Qué canción te sabes de memoria?",
+      "cefr": "B1",
+      "hints": [
+        "canción",
+        "letra",
+        "cantar",
+        "recuerdo"
+      ]
+    },
+    {
+      "id": 4,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Cuándo sueles escuchar música?",
+      "cefr": "B1",
+      "hints": [
+        "trayecto",
+        "trabajar",
+        "relajarse",
+        "mañana"
+      ]
+    },
+    {
+      "id": 5,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Quién es tu músico o grupo favorito?",
+      "cefr": "B1",
+      "hints": [
+        "favorito",
+        "grupo",
+        "artista",
+        "por qué"
+      ]
+    },
+    {
+      "id": 6,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Tocas algún instrumento?",
+      "cefr": "B1",
+      "hints": [
+        "instrumento",
+        "aprender",
+        "practicar",
+        "guitarra"
+      ]
+    },
+    {
+      "id": 7,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "Describe un concierto que recuerdes.",
+      "cefr": "B1",
+      "hints": [
+        "concierto",
+        "directo",
+        "público",
+        "ambiente"
+      ]
+    },
+    {
+      "id": 8,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Te ha ayudado una canción en un momento difícil?",
+      "cefr": "B1",
+      "hints": [
+        "consuelo",
+        "difícil",
+        "canción",
+        "ánimo"
+      ]
+    },
+    {
+      "id": 9,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Prefieres música en directo o grabada?",
+      "cefr": "B1",
+      "hints": [
+        "directo",
+        "grabación",
+        "preferir",
+        "sonido"
+      ]
+    },
+    {
+      "id": 10,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Qué música estaba de moda cuando eras joven?",
+      "cefr": "B2",
+      "hints": [
+        "joven",
+        "moda",
+        "nostalgia",
+        "cambio"
+      ]
+    },
+    {
+      "id": 11,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Cómo descubres música nueva?",
+      "cefr": "B2",
+      "hints": [
+        "recomendación",
+        "radio",
+        "streaming",
+        "amigos"
+      ]
+    },
+    {
+      "id": 12,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Hay una canción que asocies con un lugar?",
+      "cefr": "B2",
+      "hints": [
+        "lugar",
+        "recuerdo",
+        "viaje",
+        "canción"
+      ]
+    },
+    {
+      "id": 13,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Cantas en la ducha o en el coche?",
+      "cefr": "B2",
+      "hints": [
+        "cantar",
+        "ducha",
+        "coche",
+        "intimidad"
+      ]
+    },
+    {
+      "id": 14,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Qué instrumento te suena mejor?",
+      "cefr": "B2",
+      "hints": [
+        "instrumento",
+        "piano",
+        "violín",
+        "sonido"
+      ]
+    },
+    {
+      "id": 15,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Cómo afectan las letras a tu gusto por una canción?",
+      "cefr": "B2",
+      "hints": [
+        "letras",
+        "significado",
+        "idioma",
+        "historia"
+      ]
+    },
+    {
+      "id": 16,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Qué música escuchan tus amigos?",
+      "cefr": "B2",
+      "hints": [
+        "amigos",
+        "gusto",
+        "compartir",
+        "diferente"
+      ]
+    },
+    {
+      "id": 17,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Has aprendido una canción en otro idioma?",
+      "cefr": "B2",
+      "hints": [
+        "idioma",
+        "aprender",
+        "pronunciación",
+        "significado"
+      ]
+    },
+    {
+      "id": 18,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Te gusta cantar en grupo?",
+      "cefr": "B2",
+      "hints": [
+        "grupo",
+        "coro",
+        "juntos",
+        "karaoke"
+      ]
+    },
+    {
+      "id": 19,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Cuál ha sido el concierto más ruidoso que has ido?",
+      "cefr": "B2",
+      "hints": [
+        "ruidoso",
+        "concierto",
+        "volumen",
+        "oídos"
+      ]
+    },
+    {
+      "id": 20,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Pagarías mucho por ver a tu artista favorito?",
+      "cefr": "B2",
+      "hints": [
+        "entrada",
+        "favorito",
+        "vale la pena",
+        "presupuesto"
+      ]
+    },
+    {
+      "id": 21,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Cómo ha cambiado la tecnología la forma de escuchar?",
+      "cefr": "B2",
+      "hints": [
+        "streaming",
+        "auriculares",
+        "dispositivos",
+        "cambio"
+      ]
+    },
+    {
+      "id": 22,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Debería pagarse más a los músicos por el streaming?",
+      "cefr": "B2",
+      "hints": [
+        "streaming",
+        "pago",
+        "artistas",
+        "opinión"
+      ]
+    },
+    {
+      "id": 23,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Te ayuda la música a concentrarte?",
+      "cefr": "B2",
+      "hints": [
+        "concentrarse",
+        "estudiar",
+        "trabajar",
+        "fondo"
+      ]
+    },
+    {
+      "id": 24,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Puede la música expresar lo que las palabras no?",
+      "cefr": "C1",
+      "hints": [
+        "expresar",
+        "emoción",
+        "palabras",
+        "argumento"
+      ]
+    },
+    {
+      "id": 25,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Por qué importa la música en una comunidad?",
+      "cefr": "C1",
+      "hints": [
+        "comunidad",
+        "compartir",
+        "identidad",
+        "fiesta"
+      ]
+    },
+    {
+      "id": 26,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Deberían los niños aprender música en la escuela?",
+      "cefr": "C1",
+      "hints": [
+        "escuela",
+        "educación",
+        "creatividad",
+        "beneficios"
+      ]
+    },
+    {
+      "id": 27,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Hay una música nacional que te enorgullezca?",
+      "cefr": "C1",
+      "hints": [
+        "nacional",
+        "orgullo",
+        "tradición",
+        "identidad"
+      ]
+    },
+    {
+      "id": 28,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Cómo cambia el gusto musical con la edad?",
+      "cefr": "C1",
+      "hints": [
+        "edad",
+        "gusto",
+        "cambiar",
+        "recuerdo"
+      ]
+    },
+    {
+      "id": 29,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Confías en los algoritmos de recomendación?",
+      "cefr": "C1",
+      "hints": [
+        "algoritmo",
+        "descubrir",
+        "repetir",
+        "opinión"
+      ]
+    },
+    {
+      "id": 30,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Cómo sería el mundo sin música?",
+      "cefr": "C2",
+      "hints": [
+        "sin música",
+        "imaginar",
+        "impacto",
+        "pérdida"
+      ]
+    },
+    {
+      "id": 31,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Qué canción describe tu año?",
+      "cefr": "C2",
+      "hints": [
+        "este año",
+        "describir",
+        "elegir",
+        "por qué"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,530 @@
+{
+  "$schema": "./question-bank.schema.v1.json",
+  "meta": {
+    "skill_name": "fanchor-spanish",
+    "lang": "es",
+    "kind": "corner_script",
+    "slug": "gastronomia",
+    "topic_id": "gastronomia",
+    "topic_in_pool": true,
+    "topic_label": "La gastronomía",
+    "title": "La gastronomía",
+    "source_doc": "docs/es-gastronomia.md",
+    "source_title": "fanchor-spanish — La gastronomía",
+    "extracted_on": "2026-11-30",
+    "exam_family": "DELE",
+    "levels": [
+      "DELE B1",
+      "DELE B2",
+      "DELE C1",
+      "DELE C2"
+    ],
+    "level_span": "B1–C2",
+    "cefr_span": "B1–C2",
+    "grammar": [],
+    "hint_label": "Palabras clave",
+    "hint_count_range": [
+      3,
+      5
+    ],
+    "question_count": 31,
+    "part_count": 3
+  },
+  "phases": [
+    {
+      "id": "discusion",
+      "label": "Discusión",
+      "order": 1,
+      "question_count": 31
+    }
+  ],
+  "parts": [
+    {
+      "index": 1,
+      "label": "La comida de cada día",
+      "heading": "Parte 1 — La comida de cada día",
+      "question_ids": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ]
+    },
+    {
+      "index": 2,
+      "label": "Comer fuera",
+      "heading": "Parte 2 — Comer fuera",
+      "question_ids": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21
+      ]
+    },
+    {
+      "index": 3,
+      "label": "La comida y la sociedad",
+      "heading": "Parte 3 — La comida y la sociedad",
+      "question_ids": [
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": 1,
+      "src_no": null,
+      "phase": "discusion",
+      "part": null,
+      "text": "¿Qué comida te recuerda a tu infancia?",
+      "cefr": "B1",
+      "hints": [
+        "infancia",
+        "recuerdo",
+        "familia",
+        "sabor"
+      ]
+    },
+    {
+      "id": 2,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Cuál es el plato que más sueles cocinar?",
+      "cefr": "B1",
+      "hints": [
+        "cocinar",
+        "receta",
+        "ingredientes",
+        "diario"
+      ]
+    },
+    {
+      "id": 3,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Qué desayunaste hoy?",
+      "cefr": "B1",
+      "hints": [
+        "desayuno",
+        "café",
+        "pan",
+        "habitual"
+      ]
+    },
+    {
+      "id": 4,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Quién te enseñó a cocinar?",
+      "cefr": "B1",
+      "hints": [
+        "aprender",
+        "familia",
+        "enseñar",
+        "infancia"
+      ]
+    },
+    {
+      "id": 5,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Cuál es un plato típico de tu región?",
+      "cefr": "B1",
+      "hints": [
+        "típico",
+        "región",
+        "local",
+        "receta"
+      ]
+    },
+    {
+      "id": 6,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "Describe la mejor comida que has probado.",
+      "cefr": "B1",
+      "hints": [
+        "mejor comida",
+        "restaurante",
+        "sabor",
+        "recuerdo"
+      ]
+    },
+    {
+      "id": 7,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Qué comida rara has probado alguna vez?",
+      "cefr": "B1",
+      "hints": [
+        "raro",
+        "probar",
+        "sabor",
+        "inesperado"
+      ]
+    },
+    {
+      "id": 8,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Prefieres comer en casa o en un restaurante?",
+      "cefr": "B1",
+      "hints": [
+        "en casa",
+        "restaurante",
+        "preferir",
+        "razones"
+      ]
+    },
+    {
+      "id": 9,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Cómo eliges un restaurante al viajar?",
+      "cefr": "B1",
+      "hints": [
+        "reseña",
+        "recomendación",
+        "precio",
+        "local"
+      ]
+    },
+    {
+      "id": 10,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Qué hace que un restaurante merezca volver?",
+      "cefr": "B2",
+      "hints": [
+        "servicio",
+        "ambiente",
+        "calidad",
+        "volver"
+      ]
+    },
+    {
+      "id": 11,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 1,
+      "text": "¿Hay algún plato que te disgustaba de niño?",
+      "cefr": "B2",
+      "hints": [
+        "disgustar",
+        "niño",
+        "verduras",
+        "cambiar"
+      ]
+    },
+    {
+      "id": 12,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Cómo sería tu cena perfecta con amigos?",
+      "cefr": "B2",
+      "hints": [
+        "amigos",
+        "cena",
+        "compartir",
+        "ambiente"
+      ]
+    },
+    {
+      "id": 13,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Alguna vez has cocinado para mucha gente?",
+      "cefr": "B2",
+      "hints": [
+        "cocinar",
+        "grupo",
+        "organizar",
+        "estrés"
+      ]
+    },
+    {
+      "id": 14,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Qué utensilio de cocina no puedes vivir sin él?",
+      "cefr": "B2",
+      "hints": [
+        "utensilio",
+        "cuchillo",
+        "sartén",
+        "esencial"
+      ]
+    },
+    {
+      "id": 15,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Es importante la presentación de la comida?",
+      "cefr": "B2",
+      "hints": [
+        "presentación",
+        "emplatar",
+        "apariencia",
+        "sabor"
+      ]
+    },
+    {
+      "id": 16,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Qué comida podrías comer todos los días?",
+      "cefr": "B2",
+      "hints": [
+        "cada día",
+        "básico",
+        "arroz",
+        "pan"
+      ]
+    },
+    {
+      "id": 17,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Hay platos que asocias con una estación?",
+      "cefr": "B2",
+      "hints": [
+        "estación",
+        "verano",
+        "invierno",
+        "fiesta"
+      ]
+    },
+    {
+      "id": 18,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Cómo ha cambiado la cocina desde que eras joven?",
+      "cefr": "B2",
+      "hints": [
+        "cambiar",
+        "comodidad",
+        "tradicional",
+        "tiempo"
+      ]
+    },
+    {
+      "id": 19,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Qué moda gastronómica no entiendes?",
+      "cefr": "B2",
+      "hints": [
+        "moda",
+        "tendencia",
+        "extraño",
+        "opinión"
+      ]
+    },
+    {
+      "id": 20,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Probarías insectos como alimento?",
+      "cefr": "B2",
+      "hints": [
+        "insectos",
+        "proteína",
+        "rechazo",
+        "cultura"
+      ]
+    },
+    {
+      "id": 21,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 2,
+      "text": "¿Debería enseñarse a cocinar en las escuelas?",
+      "cefr": "B2",
+      "hints": [
+        "escuelas",
+        "habilidades",
+        "salud",
+        "argumentos"
+      ]
+    },
+    {
+      "id": 22,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Cómo afecta la publicidad a lo que comemos?",
+      "cefr": "B2",
+      "hints": [
+        "publicidad",
+        "elegir",
+        "azúcar",
+        "influencia"
+      ]
+    },
+    {
+      "id": 23,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Se puede comer bien con poco presupuesto?",
+      "cefr": "B2",
+      "hints": [
+        "presupuesto",
+        "barato",
+        "nutrición",
+        "planificar"
+      ]
+    },
+    {
+      "id": 24,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Por qué comemos distinto al viajar?",
+      "cefr": "C1",
+      "hints": [
+        "viajar",
+        "curiosidad",
+        "local",
+        "hábitos"
+      ]
+    },
+    {
+      "id": 25,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Qué enseña una comida compartida sobre una cultura?",
+      "cefr": "C1",
+      "hints": [
+        "compartir",
+        "cultura",
+        "ritual",
+        "valores"
+      ]
+    },
+    {
+      "id": 26,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Deberíamos comer menos carne?",
+      "cefr": "C1",
+      "hints": [
+        "menos carne",
+        "medio ambiente",
+        "salud",
+        "argumentos"
+      ]
+    },
+    {
+      "id": 27,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Cómo reducir el desperdicio de comida en casa?",
+      "cefr": "C1",
+      "hints": [
+        "desperdicio",
+        "sobras",
+        "planificar",
+        "congelar"
+      ]
+    },
+    {
+      "id": 28,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Confías en las etiquetas de los alimentos?",
+      "cefr": "C1",
+      "hints": [
+        "etiquetas",
+        "información",
+        "confianza",
+        "salud"
+      ]
+    },
+    {
+      "id": 29,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Por qué es importante la comida en una cultura?",
+      "cefr": "C1",
+      "hints": [
+        "cultura",
+        "identidad",
+        "fiesta",
+        "tradición"
+      ]
+    },
+    {
+      "id": 30,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Se seguirá cocinando dentro de veinte años?",
+      "cefr": "C2",
+      "hints": [
+        "futuro",
+        "comodidad",
+        "tecnología",
+        "opinión"
+      ]
+    },
+    {
+      "id": 31,
+      "src_no": null,
+      "phase": "discusion",
+      "part": 3,
+      "text": "¿Qué es lo más importante de una comida para ti?",
+      "cefr": "C2",
+      "hints": [
+        "importante",
+        "compañía",
+        "sabor",
+        "momento"
+      ]
+    }
+  ]
+}
