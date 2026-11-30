@@ -13,8 +13,8 @@
 
 - **Web 应用**（`server/` + `engine/` + `data/`）：团队共用的在线版，选场地、定语法点、
   挑话题，产出简报，后续接云端模型生成脚本。
-- **技能包**（`english/`、`french/`、`spanish/`）：原 WorkBuddy 技能形态，整体复制进
-  宿主技能目录即可用；引擎由 `engine/` 同步过去，保持逐字节相同。
+- **技能包**（`english/`、`french/`、`spanish/`）：原 WorkBuddy 技能形态，用
+  `tools/link_skills.py` 链接进宿主技能目录即可用；引擎由 `engine/` 同步过去，保持逐字节相同。
 
 ## 本地运行
 
@@ -60,6 +60,43 @@ uv add <pkg>            # 或手改 pyproject.toml 后 uv lock
 uv run python tools/deps_check.py   # 代码 import 与声明表是否对得上（闸门也会跑）
 ```
 
+## 本地用 WorkBuddy 调用
+
+Web 是团队共用形态。如果就在本机用 WorkBuddy 对话来准备语言角，走技能包这一条：两者共用
+同一份 `engine/` 与 `data/`，区别只是技能包内带一份同步副本，可以整个目录搬走。
+
+宿主只认 `<技能目录>/<name>/SKILL.md`，且 `name` 必须等于目录名。所以不必复制，把仓库里
+的技能包**链接**进去就行（Windows 走 junction，**不需要管理员权限**）：
+
+```bash
+uv run python tools/link_skills.py            # 建立链接，默认 ~/.workbuddy/skills
+uv run python tools/link_skills.py --check    # 只检查，全部就位才返回 0
+uv run python tools/link_skills.py --unlink   # 摘掉，只删链接本身
+uv run python tools/link_skills.py --dir DIR  # 换一个技能目录
+```
+
+链接指向仓库**工作副本**：`git pull`、或改完 `engine/` 再跑一次 `tools/sync_core.py` 之后，
+技能下次调用就是新的，不用重新挂载。这一步改的是本机环境而不是仓库状态，所以不进闸门。
+
+**挂完要重启 WorkBuddy 客户端。** 技能清单在进程内常驻、只在启动时全量扫描一次，新增的
+顶层技能目录不会热加载 —— 删 `.skill-list-cache.json` 也没用，进程握着的是内存里那份。
+
+重启后在对话里直接用触发词：
+
+```text
+用 english 技能起一个英语角
+用 french 技能准备这周的法语角，圆桌、B1、6 人
+用 spanish 技能，这周去艺术博物馆
+```
+
+技能会一轮多题问清场地、核心语法点、参与者水平与规模（消息里已给全的会跳过），然后产出：
+
+- **主持脚本**：`<包>/docs/<lang>-<topic>.md` —— 圆桌 30 题 3 部分；户外与场馆 5 站、每站 2–3 题。
+- **「上次选择」**：`~/.workbuddy/anchor-state/`，可用 `CORNER_STATE_DIR` 覆盖。
+- **朗读版 PDF（可选）**：`python scripts/corner_pdf.py docs/en-x.md`，需要 `typst`。
+
+包内 `docs/` 是产物目录，已 gitignore；审计也要求 `docs/<lang>-*.md` 不出现在包里。
+
 ## 结构
 
 ```text
@@ -96,6 +133,7 @@ anchor/
     ├── sync_core.py        主源 → 各包 scripts/（--check 拦漂移）
     ├── parity_check.py     双生包一致性：字节 / 节骨架 / 配置形状
     ├── deps_check.py       代码 import ↔ pyproject 声明是否对得上
+    ├── link_skills.py      把技能包链接进宿主技能目录（本机 WorkBuddy 调用）
     └── verify_all.py       一键闸门：上面这些 + 测试 + ruff / ty / oxlint / oxfmt / rumdl / 行尾 / 表格
 ```
 
