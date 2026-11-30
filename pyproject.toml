@@ -1,5 +1,5 @@
 [project]
-name = "anchor"
+name = "fanchor"
 version = "2.0.0a1"
 description = "外语角主持台"
 readme = "README.md"

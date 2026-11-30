@@ -3,7 +3,7 @@ revision = 5
 requires-python = ">=3.11"
 
 [[package]]
-name = "anchor"
+name = "fanchor"
 version = "2.0.0a1"
 source = { virtual = "." }
 dependencies = [

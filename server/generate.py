@@ -41,7 +41,7 @@ RETRYABLE = frozenset({"llm_bad_json", "llm_truncated", "llm_empty", "llm_bad_ou
 # 整次生成的总时限。一次生成是 5–6 次连续上游调用，单次 180 s 乘起来能到半小时，
 # 而浏览器里那个人等不了那么久（也分不清「慢」和「卡死」）。超预算就抛
 # `llm_timeout`，前端能明确说「这次太慢了」，而不是一直转圈。
-ENV_DEADLINE = "ANCHOR_LLM_DEADLINE"
+ENV_DEADLINE = "FANCHOR_LLM_DEADLINE"
 DEFAULT_DEADLINE = 240.0
 
 
@@ -217,13 +217,13 @@ def generate_draft(
     """生成一份草稿。返回 `(draft, info)`；`info` 带模型名与各段题数。
 
     `settings` 是使用者随请求带来的 BYOK 配置；不给就用部署环境里那份。
-    `deadline_seconds` 是整条链路的总预算，默认取 `ANCHOR_LLM_DEADLINE`（240 s）。
+    `deadline_seconds` 是整条链路的总预算，默认取 `FANCHOR_LLM_DEADLINE`（240 s）。
     """
     active = settings or llm.settings()
     if active is None:
         raise llm.LlmError(
             "未配置模型通道：在页面里填自己的 Key，或由部署者设置 "
-            "ANCHOR_LLM_BASE_URL / API_KEY / MODEL",
+            "FANCHOR_LLM_BASE_URL / API_KEY / MODEL",
             code="llm_unavailable",
             status=503,
         )

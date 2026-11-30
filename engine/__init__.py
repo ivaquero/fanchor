@@ -1,4 +1,4 @@
-"""anchor 外语角引擎：题单、校验、渲染与 PDF（不调用任何 LLM）。"""
+"""fanchor 外语角引擎：题单、校验、渲染与 PDF（不调用任何 LLM）。"""
 
 from __future__ import annotations
 

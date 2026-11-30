@@ -1,4 +1,4 @@
-# anchor 设计说明
+# fanchor 设计说明
 
 这份文档展开 `README.md` 里没有细说的设计：代码怎么分层、一次生成经过哪些环节、
 「单一真源」靠什么机制守住、模型通道的边界画在哪、门禁拦的是哪一类错误。
@@ -60,7 +60,7 @@ flowchart TB
 ## 目录结构
 
 ```text
-anchor/
+fanchor/
 ├── engine/          引擎主源：五份 corner_*.py + profile.py
 │   ├── draft.py            草稿契约（模型只出这份 JSON）
 │   ├── prompt.py           三段式提示词（大纲 / 单部分 / 生词表）
@@ -85,9 +85,9 @@ anchor/
 ├── .github/workflows/verify.yml  CI：干净环境重跑闸门（--strict）
 ├── tests/                  引擎回归 + HTTP 冒烟（unittest）
 │   └── js/                 本机历史的 node 测试（node --test，不走 npm）
-├── anchor-english/         技能包（引擎由 sync 同步）
-├── anchor-french/          同上
-├── anchor-spanish/         同上
+├── fanchor-english/        技能包（引擎由 sync 同步）
+├── fanchor-french/         同上
+├── fanchor-spanish/        同上
 ├── core/                   schema 主源（两份 JSON Schema，没有引擎副本）
 └── tools/
     ├── sync_core.py        主源 → 各包 scripts/（--check 拦漂移）
@@ -190,7 +190,7 @@ sequenceDiagram
 ### 总时限
 
 一次生成是 5–6 次连续调用，单次超时 180 s 乘起来能到半小时 —— 而浏览器里那个人等不了，
-也分不清「慢」和「卡死」。所以整条链路有一个**总预算**（`ANCHOR_LLM_DEADLINE`，默认
+也分不清「慢」和「卡死」。所以整条链路有一个**总预算**（`FANCHOR_LLM_DEADLINE`，默认
 240 s）：每次调用前看剩余预算，并把单次超时**钳到剩余量**，超了就抛 `llm_timeout`。
 只设单次超时管不到这件事：每次都没超时，合起来照样能跑半小时。
 
@@ -240,7 +240,7 @@ POST /api/generate
          "api_key": "sk-…", "model": "deepseek-chat"}}
 ```
 
-- Key 只存在浏览器 `localStorage["anchor.llm"]`；服务端收到后转手发给模型服务，
+- Key 只存在浏览器 `localStorage["fanchor.llm"]`；服务端收到后转手发给模型服务，
   **不落盘、不写日志、不进响应**（`LlmSettings.api_key` 的 `repr` 被关掉，防止异常回溯
   把它打出来）。
 - 三项缺一项、或 `base_url` 不是 http(s)，当场 400，不拿半套去请求。
@@ -267,7 +267,7 @@ flowchart TD
     B -->|"否"| E1["400：三项没填全<br/>或 base_url 协议不对"]
     B -->|"是"| C{"解析后的 IP 属于哪里?"}
     C -->|"链路本地 169.254/16"| E2["400 llm_bad_base_url<br/>任何模式都拒绝"]
-    C -->|"环回 / 私网"| D{"ANCHOR_LLM_ALLOW_PRIVATE=1?"}
+    C -->|"环回 / 私网"| D{"FANCHOR_LLM_ALLOW_PRIVATE=1?"}
     D -->|"否"| E2
     D -->|"是"| F["转发给上游"]
     C -->|"公网"| F
@@ -281,7 +281,7 @@ flowchart TD
 ```
 
 判定看解析后的 IP，所以 `127.0.0.1.nip.io` 这类解析到内网的域名一样过不去。
-要连本机的 Ollama / vLLM，由部署者设 `ANCHOR_LLM_ALLOW_PRIVATE=1`（链路本地仍然拒绝）：
+要连本机的 Ollama / vLLM，由部署者设 `FANCHOR_LLM_ALLOW_PRIVATE=1`（链路本地仍然拒绝）：
 「我知道自己在连内网」必须是部署者的决定，不能由请求方一句话解锁。
 
 ### 并发闸：别让生成把线程池占满
@@ -298,7 +298,7 @@ flowchart TD
 
 45 个里 40 个在 12 s 返回、5 个在 24 s 返回：漏斗正好卡在 40，就是线程池的槽位数。
 
-所以生成单独有一道闸（`ANCHOR_LLM_CONCURRENCY`，默认 3）：**拿不到槽立刻 429
+所以生成单独有一道闸（`FANCHOR_LLM_CONCURRENCY`，默认 3）：**拿不到槽立刻 429
 `llm_busy`**，带 `Retry-After: 20`，而不是让请求在队列里烂着 —— 排队比拒绝更糟，
 用户看到的是转圈，线程池却已经被占住。槽位在 `finally` 里释放，失败路径也一样。
 
@@ -307,17 +307,17 @@ flowchart TD
 部署者也可以用环境变量提供一条公共通道，给不想填 Key 的人用：
 
 ```bash
-export ANCHOR_LLM_BASE_URL=https://api.example.com/v1
-export ANCHOR_LLM_API_KEY=sk-...
-export ANCHOR_LLM_MODEL=some-model
+export FANCHOR_LLM_BASE_URL=https://api.example.com/v1
+export FANCHOR_LLM_API_KEY=sk-...
+export FANCHOR_LLM_MODEL=some-model
 # 可选，默认 180 秒
-export ANCHOR_LLM_TIMEOUT=180
+export FANCHOR_LLM_TIMEOUT=180
 # 可选：允许「自带 Key」指向内网（本机 Ollama 之类），默认只放公网
-export ANCHOR_LLM_ALLOW_PRIVATE=1
+export FANCHOR_LLM_ALLOW_PRIVATE=1
 # 可选：同时进行的生成数（1–16，默认 3）；调大之前先想清线程池还剩几个槽给快请求
-export ANCHOR_LLM_CONCURRENCY=3
+export FANCHOR_LLM_CONCURRENCY=3
 # 可选：整次生成的总预算（秒，默认 240），超了抛 llm_timeout
-export ANCHOR_LLM_DEADLINE=240
+export FANCHOR_LLM_DEADLINE=240
 ```
 
 两条通道的优先级：请求体里的 `llm` 块（BYOK）优先，环境变量兜底。都缺时
@@ -335,7 +335,7 @@ export ANCHOR_LLM_DEADLINE=240
 既然没有服务端数据需要隔离，身份就没有存在的理由。
 
 - 谁拿到链接谁就能用，用多少算自己填的 Key 的账。
-- 老的邀请码早删了：`data/team-codes.json`、`ANCHOR_TEAM_CODES`、`ANCHOR_SECRET`
+- 老的邀请码早删了：`data/team-codes.json`、`FANCHOR_TEAM_CODES`、`FANCHOR_SECRET`
   都不再读取。
 
 安全头是硬要求，不是加分项：CSP `default-src 'self' blob:`、`script-src 'self'`、
@@ -346,7 +346,7 @@ export ANCHOR_LLM_DEADLINE=240
 
 ## 历史记录：只在这台浏览器里
 
-生成完自动存一条，落在 **IndexedDB**（库 `anchor.history`，表 `runs`），读写都在
+生成完自动存一条，落在 **IndexedDB**（库 `fanchor.history`，表 `runs`），读写都在
 `web/src/history.js` 里。服务端不参与，因此也不存在「发布之后历史没了」这回事。
 
 - 列表只带元信息（标题、时间、题数、时长），正文按 id 单独取，避免一次读几十 MB。
@@ -362,7 +362,7 @@ export ANCHOR_LLM_DEADLINE=240
 
 ## 运行期状态
 
-技能包的「上次选择」写在包外，默认 `~/.workbuddy/anchor-state/`，可用
+技能包的「上次选择」写在包外，默认 `~/.workbuddy/fanchor-state/`，可用
 `CORNER_STATE_DIR` 覆盖。Web 端**不写任何东西**：记忆随请求进出，历史存在浏览器
 的 IndexedDB，服务端连一个数据目录都不需要。**模型 Key 不落盘**，无论是使用者的
 （BYOK）还是部署者的（环境变量）。
@@ -370,7 +370,7 @@ export ANCHOR_LLM_DEADLINE=240
 ## 技能包自检与 PDF 双通道
 
 ```bash
-cd anchor-english                          # 或 anchor-french / anchor-spanish
+cd fanchor-english                          # 或 fanchor-french / fanchor-spanish
 python scripts/corner_config.py           # 加载并校验 assets/*-corner-config.json
 python scripts/corner_bank.py check       # 校验 assets/questions/ 下全部题库
 python scripts/corner_audit.py            # schema / 身份 / 文档 ↔ 配置 / 纯度

@@ -197,7 +197,7 @@ class PdfTest(unittest.TestCase):
             cfg = load_config()
             bank = load_bank(ROOT / "data/fr/assets/questions/apprendre-anglais.json")
             out = render_draft(from_bank(bank), cfg, profile=profile("fr"))
-            with tempfile.TemporaryDirectory(prefix="anchor-test-") as tmp:
+            with tempfile.TemporaryDirectory(prefix="fanchor-test-") as tmp:
                 pdf = render_pdf_text(
                     out.markdown,
                     Path(tmp) / "script.pdf",
@@ -212,7 +212,7 @@ class PdfTest(unittest.TestCase):
         with (
             use(profile("fr")),
             self.assertRaises(PdfError),
-            tempfile.TemporaryDirectory(prefix="anchor-test-") as tmp,
+            tempfile.TemporaryDirectory(prefix="fanchor-test-") as tmp,
         ):
             render_pdf_text("no title", Path(tmp) / "x.pdf", lang="fr", cwd=tmp)
 
@@ -225,7 +225,7 @@ class PdfTest(unittest.TestCase):
         md = "# Foo\\\n\n- **Level:** B1\n\n## Part 1\n\n1. Q? (CEFR B1)\\\n"
         with (
             use(profile("fr")),
-            tempfile.TemporaryDirectory(prefix="anchor-test-") as tmp,
+            tempfile.TemporaryDirectory(prefix="fanchor-test-") as tmp,
         ):
             pdf = render_pdf_text(md, Path(tmp) / "backslash.pdf", lang="fr", cwd=tmp)
             self.assertGreater(pdf.stat().st_size, 10_000)

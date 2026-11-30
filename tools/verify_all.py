@@ -1,4 +1,4 @@
-"""一键闸门：把三个 anchor 语言包的检查按固定顺序跑一遍，最后给一张摘要。
+"""一键闸门：把三个 fanchor 语言包的检查按固定顺序跑一遍，最后给一张摘要。
 
 为什么要有它：闸门有十来组，分散在 SKILL.md、架构文档与工作记录里。漏跑一组
 不会报错，只会让「改完是绿的」变成「我记得跑过」——上一轮就漏跑过三组。
@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PACKAGES = ("anchor-english", "anchor-french", "anchor-spanish")
+PACKAGES = ("fanchor-english", "fanchor-french", "fanchor-spanish")
 MD_SUFFIXES = (
     "SKILL.md",
     "references/corner-architecture.md",
@@ -68,7 +68,7 @@ def _package_steps() -> list[Step]:
 
 
 def _table_files() -> tuple[str, ...]:
-    """要查表格对齐的包内 md。anchor* 的文件集合固定。"""
+    """要查表格对齐的包内 md。fanchor* 的文件集合固定。"""
     return tuple(f"{pkg}/{name}" for pkg in PACKAGES for name in MD_SUFFIXES)
 
 

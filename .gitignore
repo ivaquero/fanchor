@@ -22,9 +22,9 @@ node_modules/
 
 # 技能包本地生成的主持脚本（`docs/<lang>-<topic>.md`）：产物，不入库；
 # 审计也要求它们不出现在包里（见到就说明有人把生成结果提交了）
-anchor-english/docs/
-anchor-french/docs/
-anchor-spanish/docs/
+fanchor-english/docs/
+fanchor-french/docs/
+fanchor-spanish/docs/
 
 # 发布工具写的应用标记（每个工作区一份，不入库）
 .wbapp_*.genie

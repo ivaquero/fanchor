@@ -1,19 +1,19 @@
-# anchor —— 外语角主持台
+# fanchor —— 外语角主持台
 
 为「≤10 人、90 分钟」的平等圆桌生成可直接朗读的主持脚本。同一套引擎、同一份配置结构，
 服务三门语言：
 
-| 形态             | 语言     | 考试体系              | 入口         |
-| ---------------- | -------- | --------------------- | ------------ |
-| `anchor-english` | 英语     | CEFR（B1–C2）         | 技能包 + Web |
-| `anchor-french`  | 法语     | DELF / DALF（B1–C2）  | 技能包 + Web |
-| `anchor-spanish` | 西班牙语 | DELE / SIELE（B1–C2） | 技能包 + Web |
+| 形态              | 语言     | 考试体系              | 入口         |
+| ----------------- | -------- | --------------------- | ------------ |
+| `fanchor-english` | 英语     | CEFR（B1–C2）         | 技能包 + Web |
+| `fanchor-french`  | 法语     | DELF / DALF（B1–C2）  | 技能包 + Web |
+| `fanchor-spanish` | 西班牙语 | DELE / SIELE（B1–C2） | 技能包 + Web |
 
 仓库有两种交付形态：
 
 - **Web 应用**（`server/` + `engine/` + `data/`）：团队共用的在线版，选场地、定语法点、
   挑话题，产出简报，后续接云端模型生成脚本。
-- **技能包**（`anchor-english/`、`anchor-french/`、`anchor-spanish/`）：WorkBuddy 技能形态，
+- **技能包**（`fanchor-english/`、`fanchor-french/`、`fanchor-spanish/`）：WorkBuddy 技能形态，
   整包复制进宿主技能目录 `~/.workbuddy/skills/` 即可用；引擎由 `engine/` 同步过去，
   保持逐字节相同，改完引擎重跑 `tools/sync_core.py` 后再复制一次。
 
@@ -37,9 +37,9 @@ uv run python run.py
 ## 仓库一览
 
 ```text
-anchor/
+fanchor/
 ├── engine/  server/  web/  data/      Web 应用：引擎 · 服务 · 前端 · 语言数据
-├── anchor-english/ anchor-french/ anchor-spanish/
+├── fanchor-english/ fanchor-french/ fanchor-spanish/
 │                                      技能包（引擎由 tools/sync_core.py 同步）
 ├── core/  tools/                      schema 主源与门禁工具
 └── docs/                              设计说明与施工方案

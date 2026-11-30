@@ -32,7 +32,7 @@ const PRESETS = {
 
 function llmCfg() {
   try {
-    const saved = JSON.parse(localStorage.getItem("anchor.llm") || "{}");
+    const saved = JSON.parse(localStorage.getItem("fanchor.llm") || "{}");
     return {
       preset: saved.preset || "deepseek",
       base: saved.base || "",
@@ -51,7 +51,7 @@ function hasKey() {
 
 const state = {
   profiles: [],
-  lang: localStorage.getItem("anchor.lang") || "",
+  lang: localStorage.getItem("fanchor.lang") || "",
   answers: {},
   memory: {},
   payload: [],
@@ -216,7 +216,7 @@ function renderSettings(notice = "") {
       class: "btn ghost",
       type: "button",
       onclick: () => {
-        localStorage.removeItem("anchor.llm");
+        localStorage.removeItem("fanchor.llm");
         renderWho();
         toast("已清除本机的 Key");
         renderSettings();
@@ -259,7 +259,7 @@ function renderSettings(notice = "") {
       return;
     }
     localStorage.setItem(
-      "anchor.llm",
+      "fanchor.llm",
       JSON.stringify({
         preset: preset.value,
         base: base.value.trim(),
@@ -290,7 +290,7 @@ function renderPick() {
   const head = el(
     "div",
     { class: "sheet-head pick-head" },
-    el("p", { class: "eyebrow" }, "ANCHOR"),
+    el("p", { class: "eyebrow" }, "FANCHOR"),
     el("h1", {}, "把一次外语角，准备成一页可朗读的脚本"),
     el(
       "p",
@@ -318,9 +318,9 @@ async function chooseLang(lang, force = false) {
   if (lang === state.lang && state.payload.length && !force) return;
   state.lang = lang;
   state.answers = {};
-  state.memory = JSON.parse(localStorage.getItem(`anchor.memory.${lang}`) || "{}");
+  state.memory = JSON.parse(localStorage.getItem(`fanchor.memory.${lang}`) || "{}");
   state.error = "";
-  localStorage.setItem("anchor.lang", lang);
+  localStorage.setItem("fanchor.lang", lang);
   renderLangs();
   await loadStep([], { initial: true });
 }
@@ -348,7 +348,7 @@ async function loadStep(submits, { initial = false } = {}) {
     state.memory = data.memory;
     state.progress = data.progress;
     state.payload = data.payload;
-    localStorage.setItem(`anchor.memory.${state.lang}`, JSON.stringify(state.memory));
+    localStorage.setItem(`fanchor.memory.${state.lang}`, JSON.stringify(state.memory));
     if (data.done) {
       await showBrief();
     } else {
@@ -1082,7 +1082,7 @@ async function startFlow() {
     }
     renderLangs();
     if (state.lang && state.profiles.some((p) => p.lang === state.lang)) {
-      state.memory = JSON.parse(localStorage.getItem(`anchor.memory.${state.lang}`) || "{}");
+      state.memory = JSON.parse(localStorage.getItem(`fanchor.memory.${state.lang}`) || "{}");
       await loadStep([]);
     } else {
       renderPick();

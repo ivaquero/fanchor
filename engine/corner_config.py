@@ -100,12 +100,12 @@ def assets_dir() -> Path:
 # 源仓库（`export_brief()` 落盘到 cwd 也是同一个理由）。城市 / 场馆的「上次选择」
 # 同样属于运行产物，因此存在用户目录，`assets/` 里不出现任何状态文件。
 
-STATE_DIRNAME = "anchor-state"
+STATE_DIRNAME = "fanchor-state"
 STATE_DIR_ENV = "CORNER_STATE_DIR"
 
 
 def state_dir() -> Path:
-    """记忆目录：`$CORNER_STATE_DIR`（自检 / 测试重定向）否则 `~/.workbuddy/anchor-state`。
+    """记忆目录：`$CORNER_STATE_DIR`（自检 / 测试重定向）否则 `~/.workbuddy/fanchor-state`。
 
     每次都重新读环境变量，不做缓存 —— 自检要能在已经 import 之后把目录改到临时区，
     否则一次自检就会把模拟选择写进真实记忆。

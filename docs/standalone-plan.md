@@ -1,9 +1,9 @@
-# anchor 独立软件化施工方案
+# fanchor 独立软件化施工方案
 
 > 版本 v0.4（2026-11-30）· 状态：**M1–M4 已实现并上线；生成通道暂走服务端可选通道**
-> 目标：把 `anchor-english` / `anchor-french` / `anchor-spanish` 三个 WorkBuddy 技能包，改造成一个可在线发布、
+> 目标：把 `fanchor-english` / `fanchor-french` / `fanchor-spanish` 三个 WorkBuddy 技能包，改造成一个可在线发布、
 > 团队成员共用的 Web 应用；保留现有引擎与闸门，不重写已验证的逻辑。
-> （英语为 2026-11-30 补入的第三门语言：引擎代码 0 行改动，只加了 `data/en/` 与 `anchor-english/`。）
+> （英语为 2026-11-30 补入的第三门语言：引擎代码 0 行改动，只加了 `data/en/` 与 `fanchor-english/`。）
 
 ## 0. 一句话结论
 
@@ -68,7 +68,7 @@ flowchart LR
   end
   subgraph 沙箱 ["发布沙箱 · 单端口"]
     P[FastAPI]
-    E[anchor 引擎]
+    E[fanchor 引擎]
     T[Typst]
   end
   W -->|/api/answer /api/render /api/generate| P
@@ -92,7 +92,7 @@ flowchart LR
 
 三条边界要守住：
 
-- **服务端无状态**：不写 `~/.workbuddy/anchor-state/`，记忆由浏览器从云库带来。
+- **服务端无状态**：不写 `~/.workbuddy/fanchor-state/`，记忆由浏览器从云库带来。
 - **生成在浏览器**：云服务 SDK 的 `publishableKey` 与 Origin 绑定，服务端代调属于绕过设计。
 - **渲染在服务端**：Markdown 版式、DELF/DELE 标签、时间分配表、生词分组全部由代码拼，
   模型只填内容，不碰格式。
@@ -100,7 +100,7 @@ flowchart LR
 ## 4. 仓库改造
 
 ```text
-anchor/
+fanchor/
 ├── engine/                     # 唯一可编辑的引擎副本（由 core 演进而来）
 │   ├── profile.py              # 语言档案（取代模块级 identity 常量）
 │   ├── corner_config.py        # 配置加载与记忆
@@ -120,9 +120,9 @@ anchor/
 │   ├── app.py                  # FastAPI：/api/* + 静态托管
 │   └── web/                    # 前端源码（后迁到 web/src，见文末工具链变更）
 ├── pyproject.toml              # 依赖唯一来源（uv 解析成 uv.lock；沙箱 `pip install .`）
-├── anchor-english/      # V1 保留为镜像（由 data + engine 同步生成）
-├── anchor-french/       # 同上
-├── anchor-spanish/      # 同上
+├── fanchor-english/            # V1 保留为镜像（由 data + engine 同步生成）
+├── fanchor-french/             # 同上
+├── fanchor-spanish/            # 同上
 ├── tools/                      # sync / parity / verify_all（扫描范围扩展）
 └── docs/
 ```
@@ -251,7 +251,7 @@ HTTP 接口（全部无状态）：
    V1 用云库，SQLite 仅作本地开发。
 7. 回滚：发布前打 tag；云库改动走增量 SQL，不删列；发布失败回退上一 tag 重发。
 8. 本地开发：`localhost` 与云服务的 Origin 校验不匹配，云登录与免密钥 LLM 只在发布域名下可用。
-   开发期用 mock 生成器或 `ANCHOR_LLM_API_KEY`，**首次发布后必须补一次云端端到端验收**。
+   开发期用 mock 生成器或 `FANCHOR_LLM_API_KEY`，**首次发布后必须补一次云端端到端验收**。
 
 ## 11. 里程碑
 
@@ -273,12 +273,12 @@ HTTP 接口（全部无状态）：
 M4 的团队能力最终按下面这套落地：
 
 - 访问控制 = **无登录**：平台分享码是唯一的门，应用侧不再有邀请码
-  （`data/team-codes.json`、`ANCHOR_TEAM_CODES`、`ANCHOR_SECRET` 均已废弃并删除）。
-- 身份 = **没有**。原先的浏览器 uid（`server/identity.py` + `X-Anchor-Uid`）在历史搬进
+  （`data/team-codes.json`、`FANCHOR_TEAM_CODES`、`FANCHOR_SECRET` 均已废弃并删除）。
+- 身份 = **没有**。原先的浏览器 uid（`server/identity.py` + `X-Ffanchor-Uid`）在历史搬进
   浏览器之后失去用途：服务端不再有需要隔离的数据，于是整套删除，连会话端点一起。
 - 额度 = **BYOK**：使用者在页面填自己的 Key，随 `/api/generate` 的 `llm` 块传入，
   服务端转手发出、不落盘不记录；环境变量保留为「站方通道」，前端会标明用的是哪种。
-- 历史 = **浏览器 IndexedDB**（`web/src/history.js`，库 `anchor.history`，表 `runs`）。
+- 历史 = **浏览器 IndexedDB**（`web/src/history.js`，库 `fanchor.history`，表 `runs`）。
   服务端零存储：没有数据库、没有数据目录、没有会话表，发布与换沙箱都不会弄丢或带走东西。
 
 线上验收已跑通：intake（en/fr/es）→ 渲染 30 题 → PDF 17.8 KB；
@@ -331,11 +331,11 @@ SDK 明确不暴露调用量、剩余额度与计费，也没有「按访客扣�
 
 ## 15. 待确认的四件事
 
-| #   | 决策                                                      | 建议                                                   |
-| --- | --------------------------------------------------------- | ------------------------------------------------------ |
-| A   | 生成通道：浏览器免密钥 / 服务端自带 Key / 双通道          | 浏览器免密钥，另留 `ANCHOR_LLM_API_KEY` 作本地开发兜底 |
-| B   | 登录范围：WorkBuddy 账号 + 邀请码 / 邮箱验证码 / 共享口令 | 最终改为**无登录**（uid 只归属历史），额度靠 BYOK      |
-| C   | 三个技能包：保留镜像并冻结 / 立即删除                     | V1 保留镜像，Web 稳定一个版本后再删                    |
-| D   | 题库：团队共享一份 / 每人私有草稿                         | 团队共享 + 生成时追加续号，符合现有题库语义            |
+| #   | 决策                                                      | 建议                                                    |
+| --- | --------------------------------------------------------- | ------------------------------------------------------- |
+| A   | 生成通道：浏览器免密钥 / 服务端自带 Key / 双通道          | 浏览器免密钥，另留 `FANCHOR_LLM_API_KEY` 作本地开发兜底 |
+| B   | 登录范围：WorkBuddy 账号 + 邀请码 / 邮箱验证码 / 共享口令 | 最终改为**无登录**（uid 只归属历史），额度靠 BYOK       |
+| C   | 三个技能包：保留镜像并冻结 / 立即删除                     | V1 保留镜像，Web 稳定一个版本后再删                     |
+| D   | 题库：团队共享一份 / 每人私有草稿                         | 团队共享 + 生成时追加续号，符合现有题库语义             |
 
 确认 A–D 之后，从 M0 开始：先出一个能打开的壳，把发布链路跑通，再往里填引擎。

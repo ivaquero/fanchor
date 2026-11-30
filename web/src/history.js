@@ -4,7 +4,7 @@
 // 单独成模块是为了能被测到：`tests/js/history.test.mjs` 注入一个假的 indexedDB
 // 直接跑这里的读写，不依赖浏览器，也不需要 npm 依赖。
 
-const DB_NAME = "anchor.history";
+const DB_NAME = "fanchor.history";
 const DB_VERSION = 1;
 const STORE = "runs";
 

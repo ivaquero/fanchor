@@ -116,7 +116,7 @@ def default_profile() -> Profile:
     )
 
 
-_CURRENT: ContextVar[Profile | None] = ContextVar("anchor_profile", default=None)
+_CURRENT: ContextVar[Profile | None] = ContextVar("fanchor_profile", default=None)
 
 
 def current() -> Profile:

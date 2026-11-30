@@ -1,7 +1,7 @@
 {
   "$schema": "../question-bank.schema.v1.json",
   "meta": {
-    "skill_name": "anchor-spanish",
+    "skill_name": "fanchor-spanish",
     "lang": "es",
     "kind": "corner_script",
     "slug": "viaje",

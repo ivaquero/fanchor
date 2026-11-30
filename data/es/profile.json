@@ -1,6 +1,6 @@
 {
   "lang": "es",
-  "skill_name": "anchor-spanish",
+  "skill_name": "fanchor-spanish",
   "config_name": "es-corner-config.json",
   "exam_tags": "DELE|SIELE",
   "index_heading": "^##+\\s+.*(?:Resumen|Índice).*preguntas?\\s*$",

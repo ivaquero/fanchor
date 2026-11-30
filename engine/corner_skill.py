@@ -276,7 +276,7 @@ class SkillSession:
         「参数收集」与「内容生成」经此文件彻底解耦。
 
         `path=None` 时落盘到**记忆目录**（`$CORNER_STATE_DIR`，默认
-        `~/.workbuddy/anchor-state/`）里的 `meta.brief_filename`。技能包会被整体
+        `~/.workbuddy/fanchor-state/`）里的 `meta.brief_filename`。技能包会被整体
         同步到宿主的技能目录，包内只读 —— 写进 `cwd` 等于「在包根目录执行就写进包」，
         所以默认落点直接放包外；显式给包内路径会报错，不悄悄写进去。
         """

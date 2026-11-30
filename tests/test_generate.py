@@ -90,8 +90,9 @@ class DeadlineTest(unittest.TestCase):
 class MetaKindTest(unittest.TestCase):
     """稿件类型由配置决定，不写死在服务端。
 
-    以前是 `scenario in ("", "table")`：场地类型加一个就得回来改 Python，而且
-    「gallery」这种明明在 `field_visit.applies_to` 里、却被判成圆桌稿。
+    以前是 `scenario in ("", "table")`：除了这两项，**任何**场景都算实地稿。加一个
+    新的室内场地（咖啡馆、读书会）就会静默变成「5 站实地稿」，而场地类型本来写在
+    `field_visit.applies_to` 里。
     """
 
     class _Cfg:
@@ -113,7 +114,8 @@ class MetaKindTest(unittest.TestCase):
         cfg = self._Cfg({"outdoor"})
         self.assertEqual(self._kind(cfg, "table"), "corner_script")
         self.assertEqual(self._kind(cfg, ""), "corner_script")
-        # 配置里没声明的场景也退回圆桌稿，而不是凭 id 猜。
+        # 配置里没声明的场景也退回圆桌稿。旧代码在这里会判成实地稿 ——
+        # 只要场景 id 不叫 table，就默认 5 站。
         self.assertEqual(self._kind(cfg, "rooftop"), "corner_script")
 
     def test_model_meta_wins_if_it_declares_a_kind(self) -> None:

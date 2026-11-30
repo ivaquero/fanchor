@@ -93,7 +93,7 @@ class ChatTest(unittest.TestCase):
         """上游错误体只进日志：它可能带内部主机名，而这个响应会送到浏览器。"""
         with (
             FakeLlm(mode="server_error") as fake,
-            self.assertLogs("anchor.llm", level="WARNING") as logs,
+            self.assertLogs("fanchor.llm", level="WARNING") as logs,
             self.assertRaises(llm.LlmError) as ctx,
         ):
             llm.chat("说明", "问题", settings_override=_cfg(fake))
@@ -412,7 +412,7 @@ class GenerateGuardTest(unittest.TestCase):
         with (
             FakeLlm(mode="server_error") as fake,
             mock.patch.dict(os.environ, {llm.ENV_ALLOW_PRIVATE: "1"}),
-            self.assertLogs("anchor.llm", level="WARNING"),
+            self.assertLogs("fanchor.llm", level="WARNING"),
         ):
             body = {
                 "lang": "fr",

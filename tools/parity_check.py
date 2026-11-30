@@ -2,7 +2,7 @@
 """Fork-parity gate for the language-corner packages.
 
 WHY THIS EXISTS
-    anchor-french/ and anchor-spanish/ are distributed as copy-paste forks so each
+    fanchor-french/ and fanchor-spanish/ are distributed as copy-paste forks so each
     skill stays self-contained on another machine. That is intentional. The cost
     is drift: a fix that lands in one fork silently misses the other, and a flag
     deleted together with its documentation is invisible to either package's own
@@ -43,7 +43,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # 分发形态的技能包目录名（== SKILL.md 的 name == identity.SKILL_NAME）。
-PACKAGES = ("anchor-english", "anchor-french", "anchor-spanish")
+PACKAGES = ("fanchor-english", "fanchor-french", "fanchor-spanish")
 
 
 def _read(rel: str) -> str:
@@ -282,7 +282,7 @@ def _load_config(rel: str) -> dict | None:
 
 
 def check_config_shape(forks: list[str]) -> list[str]:
-    """Compare the anchor forks' config structure, ignoring per-language values.
+    """Compare the fanchor forks' config structure, ignoring per-language values.
 
     Two levels: the global key-path set, and per-question attribute sets keyed by
     the question id (Q1..Qn are stable across the forks). The per-question compare

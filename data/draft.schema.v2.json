@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Anchor draft v2 (script draft)",
+  "title": "Ffanchor draft v2 (script draft)",
   "description": "模型只产出这份结构化草稿；题号、计数与等级前缀由渲染器补。",
   "type": "object",
   "required": [

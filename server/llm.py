@@ -6,7 +6,7 @@
     谁用谁掏。服务端不存 Key 是硬约束：`LlmSettings.api_key` 在 `repr` 里被隐藏，
     也没有任何写文件的路径。
 
-    环境变量 `ANCHOR_LLM_*` 仍然可用，作为站方通道（部署者买单）；它与 BYOK 并存，
+    环境变量 `FANCHOR_LLM_*` 仍然可用，作为站方通道（部署者买单）；它与 BYOK 并存，
     前端会明确显示当前用的是哪一种，不会把「站方的额度」说成「你的」。
 
 为什么校验 base_url
@@ -15,7 +15,7 @@
     （`169.254.169.254`），再把返回内容从错误信息里读回去。所以 `check_base_url`
     只放公网地址，并且先解析 DNS 再判 IP（否则 `127.0.0.1.nip.io` 这类域名能绕过）。
     站方通道不走这一步 —— 那是部署者自己的配置，指向本机 Ollama 是正常用法；
-    BYOK 要这么用得显式打开 `ANCHOR_LLM_ALLOW_PRIVATE`。
+    BYOK 要这么用得显式打开 `FANCHOR_LLM_ALLOW_PRIVATE`。
 
     与之配套的另一半：上游的错误响应体**不回显**给前端，只写服务端日志（且脱敏 Key）。
 
@@ -50,17 +50,17 @@ __all__ = [
     "settings",
 ]
 
-ENV_BASE = "ANCHOR_LLM_BASE_URL"
-ENV_KEY = "ANCHOR_LLM_API_KEY"
-ENV_MODEL = "ANCHOR_LLM_MODEL"
-ENV_TIMEOUT = "ANCHOR_LLM_TIMEOUT"
+ENV_BASE = "FANCHOR_LLM_BASE_URL"
+ENV_KEY = "FANCHOR_LLM_API_KEY"
+ENV_MODEL = "FANCHOR_LLM_MODEL"
+ENV_TIMEOUT = "FANCHOR_LLM_TIMEOUT"
 # 放开「BYOK 只能打公网」这条限制，给本机开发的 Ollama / vLLM 用。默认关。
-ENV_ALLOW_PRIVATE = "ANCHOR_LLM_ALLOW_PRIVATE"
+ENV_ALLOW_PRIVATE = "FANCHOR_LLM_ALLOW_PRIVATE"
 DEFAULT_TIMEOUT = 180.0
 
 FENCE_RE = re.compile(r"^\s*```[A-Za-z0-9_-]*\s*|\s*```\s*$")
 
-_LOG = logging.getLogger("anchor.llm")
+_LOG = logging.getLogger("fanchor.llm")
 
 
 class LlmError(Exception):
@@ -164,7 +164,7 @@ def check_base_url(base: str) -> None:
         if not allow_private and not ip.is_global:
             raise _bad_base_url(
                 f"base_url 指向内网或环回地址（{ip}）：随身 Key 模式只允许公网地址。"
-                "确实要连本机模型，请由部署者设置 ANCHOR_LLM_ALLOW_PRIVATE=1"
+                "确实要连本机模型，请由部署者设置 FANCHOR_LLM_ALLOW_PRIVATE=1"
             )
 
 
@@ -184,7 +184,7 @@ def chat(
     if cfg is None:
         raise LlmError(
             "未配置模型通道：在页面里填自己的 Key，或由部署者设置 "
-            "ANCHOR_LLM_BASE_URL / API_KEY / MODEL",
+            "FANCHOR_LLM_BASE_URL / API_KEY / MODEL",
             code="llm_unavailable",
             status=503,
         )

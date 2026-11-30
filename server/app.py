@@ -1,4 +1,4 @@
-"""anchor Web 服务：intake 题单 + 简报 + 生成 + 渲染 + PDF。
+"""fanchor Web 服务：intake 题单 + 简报 + 生成 + 渲染 + PDF。
 
 服务端**纯计算、零存储**：不存会话、不写记忆、不留历史。答题状态由前端每次带来，
 生成好的脚本存在浏览器的 IndexedDB 里（`web/src/history.js`），所以重新发布、
@@ -6,7 +6,7 @@
 也没有会话表。
 
 模型调用是 **BYOK**：使用者把自己的 Key 随生成请求带上来，转手发给模型服务，
-不存、不记、不落盘（`server/llm.py`）。部署者也可以用 `ANCHOR_LLM_*` 提供一条
+不存、不记、不落盘（`server/llm.py`）。部署者也可以用 `FANCHOR_LLM_*` 提供一条
 站方通道，两者并存，前端会标明当前用的是哪一种。
 
 发布约束（WorkBuddy Sites）：单端口、监听 `$PORT`、静态文件同进程托管。
@@ -194,7 +194,7 @@ def _payload(session: SkillSession) -> list[dict[str, Any]]:
     return session.ask_next()
 
 
-app = FastAPI(title="anchor", version=__version__, docs_url="/api/docs")
+app = FastAPI(title="fanchor", version=__version__, docs_url="/api/docs")
 
 
 @app.exception_handler(ConfigError)
@@ -221,7 +221,7 @@ def _env_int(name: str, default: int, *, low: int, high: int) -> int:
     return min(max(value, low), high)
 
 
-GEN_CONCURRENCY = _env_int("ANCHOR_LLM_CONCURRENCY", 3, low=1, high=16)
+GEN_CONCURRENCY = _env_int("FANCHOR_LLM_CONCURRENCY", 3, low=1, high=16)
 _GEN_SLOTS = threading.BoundedSemaphore(GEN_CONCURRENCY)
 
 
@@ -504,7 +504,7 @@ def pdf(body: PdfIn) -> Response:
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", body.filename or "script")
     if not name.lower().endswith(".pdf"):
         name += ".pdf"
-    with use(profile), tempfile.TemporaryDirectory(prefix="anchor-pdf-") as tmp:
+    with use(profile), tempfile.TemporaryDirectory(prefix="fanchor-pdf-") as tmp:
         try:
             out = render_pdf_text(
                 body.md,

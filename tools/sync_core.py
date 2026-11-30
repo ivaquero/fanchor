@@ -2,7 +2,7 @@
 """把引擎、schema 与语言数据从单一真源同步进每个语言包，并检查副本有没有被绕过。
 
 为什么要有这个工具
-    `anchor-french/`、`anchor-spanish/` 是「整包复制即自包含」的分发形态：每个包必须自带全部脚本
+    `fanchor-french/`、`fanchor-spanish/` 是「整包复制即自包含」的分发形态：每个包必须自带全部脚本
     与 schema，才能在别人机器上被整体拷进技能目录就直接跑。代价是同一份文件在两个
     包里各存一份，改一个包忘了另一个，两边就悄悄分叉了 —— 而各自的审计都还是绿的，
     因为审计只看自己那个包。
@@ -56,7 +56,7 @@ SCRIPTS = "scripts"
 ASSETS = "assets"
 IDENTITY = "identity.py"
 # 分发形态的技能包：目录名 == SKILL.md 的 name == identity.SKILL_NAME。
-PACKAGES = ("anchor-english", "anchor-french", "anchor-spanish")
+PACKAGES = ("fanchor-english", "fanchor-french", "fanchor-spanish")
 # 与引擎一起分发、不含语言身份的新文件。
 ENGINE_EXTRA = ("profile.py",)
 
@@ -105,8 +105,8 @@ def engine_pairs() -> list[tuple[Path, str]]:
 def data_sources() -> dict[str, Path]:
     """包名 -> `data/<lang>/assets`：语言数据的唯一可编辑副本。
 
-    映射来自 `profile.json` 的 `skill_name`（`data/en` → `anchor-english`），不靠目录名
-    猜 —— 目录名是 `en` / `fr` / `es`，包名是 `anchor-<语言>`，两边本来就不一样。
+    映射来自 `profile.json` 的 `skill_name`（`data/en` → `fanchor-english`），不靠目录名
+    猜 —— 目录名是 `en` / `fr` / `es`，包名是 `fanchor-<语言>`，两边本来就不一样。
     """
     out: dict[str, Path] = {}
     for path in sorted(DATA.glob("*/profile.json")):
@@ -282,7 +282,7 @@ def _summary() -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="sync_core",
-        description="anchor 引擎 + schema + 语言数据：主源 -> 各语言包（默认写盘）",
+        description="fanchor 引擎 + schema + 语言数据：主源 -> 各语言包（默认写盘）",
     )
     parser.add_argument(
         "--check", action="store_true", help="只比对不写盘；有漂移退出 1"

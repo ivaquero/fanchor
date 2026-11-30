@@ -1,6 +1,6 @@
 {
   "lang": "fr",
-  "skill_name": "anchor-french",
+  "skill_name": "fanchor-french",
   "config_name": "fr-corner-config.json",
   "exam_tags": "DELF|DALF",
   "index_heading": "^##+\\s+.*(?:Aperçu|Résumé).*questions?\\s*$",

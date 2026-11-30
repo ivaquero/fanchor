@@ -41,7 +41,7 @@ SKIP_DIRS = {
     "dist",
     # `pip install .` 在源码树里留下的 setuptools 副产物（内容是我们文件的副本）
     "build",
-    "anchor.egg-info",
+    "fanchor.egg-info",
 }
 CRLF = b"\r\n"
 

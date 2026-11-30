@@ -291,12 +291,12 @@ class ApiTest(unittest.TestCase):
         self.assertIn("http", bad.json()["detail"])
 
     def test_generate_without_channel(self) -> None:
-        """没配 ANCHOR_LLM_* 时必须明说不可用，而不是悄悄返回样例。"""
+        """没配 FANCHOR_LLM_* 时必须明说不可用，而不是悄悄返回样例。"""
         answers = self._intake("fr")
         env = {
-            "ANCHOR_LLM_BASE_URL": "",
-            "ANCHOR_LLM_API_KEY": "",
-            "ANCHOR_LLM_MODEL": "",
+            "FANCHOR_LLM_BASE_URL": "",
+            "FANCHOR_LLM_API_KEY": "",
+            "FANCHOR_LLM_MODEL": "",
         }
         with mock.patch.dict(os.environ, env):
             res = self.client.post(

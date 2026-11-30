@@ -1,0 +1,330 @@
+{
+  "$schema": "../question-bank.schema.v1.json",
+  "meta": {
+    "skill_name": "fanchor-english",
+    "lang": "en",
+    "kind": "corner_script",
+    "slug": "travel",
+    "topic_id": "travel",
+    "topic_in_pool": true,
+    "topic_label": "Travel",
+    "title": "Travel",
+    "source_doc": "docs/en-travel.md",
+    "source_title": "English Conversation Corner — Travel",
+    "extracted_on": "2026-11-30",
+    "exam_family": "CEFR",
+    "levels": ["CEFR B1", "CEFR B2", "CEFR C1", "CEFR C2"],
+    "level_span": "B1–C2",
+    "cefr_span": "B1–C2",
+    "grammar": ["past simple", "present perfect"],
+    "hint_label": "Keywords",
+    "hint_count_range": [3, 5],
+    "question_count": 31,
+    "part_count": 3
+  },
+  "phases": [
+    { "id": "icebreaker", "label": "Icebreaker", "order": 1, "question_count": 1 },
+    { "id": "discussion", "label": "Discussion", "order": 2, "question_count": 30 }
+  ],
+  "parts": [
+    {
+      "index": 1,
+      "label": "Your own travels",
+      "heading": "Part 1 — Your own travels (past simple, CEFR B1→B2)",
+      "question_ids": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    },
+    {
+      "index": 2,
+      "label": "A trip that stayed with you",
+      "heading": "Part 2 — A trip that stayed with you (past perfect, CEFR B2→C1)",
+      "question_ids": [12, 13, 14, 15, 16, 17, 18, 19, 20, 21]
+    },
+    {
+      "index": 3,
+      "label": "Travel and society",
+      "heading": "Part 3 — Travel and society (conditionals, CEFR B2→C2)",
+      "question_ids": [22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
+    }
+  ],
+  "questions": [
+    {
+      "id": 1,
+      "src_no": 1,
+      "phase": "icebreaker",
+      "part": null,
+      "text": "Where was the last place you travelled to, and who did you go with?",
+      "cefr": "B1",
+      "hints": ["last trip", "travel with", "go abroad"]
+    },
+    {
+      "id": 2,
+      "src_no": 2,
+      "phase": "discussion",
+      "part": 1,
+      "text": "Where did you go on your last trip, and how did you get there?",
+      "cefr": "B1",
+      "hints": ["fly", "take a train", "book a ticket"]
+    },
+    {
+      "id": 3,
+      "src_no": 3,
+      "phase": "discussion",
+      "part": 1,
+      "text": "What did you do on the first day? Walk us through it.",
+      "cefr": "B1",
+      "hints": ["arrive", "check in", "walk around"]
+    },
+    {
+      "id": 4,
+      "src_no": 4,
+      "phase": "discussion",
+      "part": 1,
+      "text": "Tell us about a meal you still remember from a trip. What was it like?",
+      "cefr": "B1",
+      "hints": ["local dish", "try", "taste"]
+    },
+    {
+      "id": 5,
+      "src_no": 5,
+      "phase": "discussion",
+      "part": 1,
+      "text": "What do you always pack, and why?",
+      "cefr": "B1",
+      "hints": ["pack", "suitcase", "essential"]
+    },
+    {
+      "id": 6,
+      "src_no": 6,
+      "phase": "discussion",
+      "part": 1,
+      "text": "Describe a trip where something went wrong. What happened?",
+      "cefr": "B2",
+      "hints": ["miss a flight", "lost luggage", "work out"]
+    },
+    {
+      "id": 7,
+      "src_no": 7,
+      "phase": "discussion",
+      "part": 1,
+      "text": "Which place surprised you more than you expected? Why?",
+      "cefr": "B2",
+      "hints": ["expect", "surprised me", "far from"]
+    },
+    {
+      "id": 8,
+      "src_no": 8,
+      "phase": "discussion",
+      "part": 1,
+      "text": "Have you ever travelled alone? How was it different?",
+      "cefr": "B2",
+      "hints": ["on my own", "make friends", "freedom"]
+    },
+    {
+      "id": 9,
+      "src_no": 9,
+      "phase": "discussion",
+      "part": 1,
+      "text": "What is the best piece of travel advice you have ever been given?",
+      "cefr": "B2",
+      "hints": ["advice", "learn a few words", "off the beaten track"]
+    },
+    {
+      "id": 10,
+      "src_no": 10,
+      "phase": "discussion",
+      "part": 1,
+      "text": "Compare two trips you have taken: which one taught you more?",
+      "cefr": "B2",
+      "hints": ["compared with", "whereas", "learn from"]
+    },
+    {
+      "id": 11,
+      "src_no": 11,
+      "phase": "discussion",
+      "part": 1,
+      "text": "Who is the most interesting person you have met while travelling?",
+      "cefr": "B2",
+      "hints": ["run into", "strike up a conversation", "get on well"]
+    },
+    {
+      "id": 12,
+      "src_no": 12,
+      "phase": "discussion",
+      "part": 2,
+      "text": "Which trip changed the way you see something? What changed?",
+      "cefr": "B2",
+      "hints": ["point of view", "changed my mind", "since then"]
+    },
+    {
+      "id": 13,
+      "src_no": 13,
+      "phase": "discussion",
+      "part": 2,
+      "text": "Tell us about a journey that felt much longer than it was.",
+      "cefr": "B2",
+      "hints": ["delay", "seemed endless", "by the time"]
+    },
+    {
+      "id": 14,
+      "src_no": 14,
+      "phase": "discussion",
+      "part": 2,
+      "text": "What is the strangest place you have ever slept in?",
+      "cefr": "B2",
+      "hints": ["hostel", "night train", "barely slept"]
+    },
+    {
+      "id": 15,
+      "src_no": 15,
+      "phase": "discussion",
+      "part": 2,
+      "text": "Have you ever gone back to a place you loved? Was it the same?",
+      "cefr": "B2",
+      "hints": ["go back", "had changed", "as I remembered"]
+    },
+    {
+      "id": 16,
+      "src_no": 16,
+      "phase": "discussion",
+      "part": 2,
+      "text": "What did a trip teach you about yourself?",
+      "cefr": "C1",
+      "hints": ["realise", "cope with", "out of my comfort zone"]
+    },
+    {
+      "id": 17,
+      "src_no": 17,
+      "phase": "discussion",
+      "part": 2,
+      "text": "If you could relive one day of a trip, which day would you choose?",
+      "cefr": "C1",
+      "hints": ["relive", "if I could", "that very day"]
+    },
+    {
+      "id": 18,
+      "src_no": 18,
+      "phase": "discussion",
+      "part": 2,
+      "text": "Which journey made you understand another culture differently?",
+      "cefr": "C1",
+      "hints": ["assumption", "misunderstand", "see for myself"]
+    },
+    {
+      "id": 19,
+      "src_no": 19,
+      "phase": "discussion",
+      "part": 2,
+      "text": "What would you have done differently on a trip that disappointed you?",
+      "cefr": "C1",
+      "hints": ["would have", "in hindsight", "should have booked"]
+    },
+    {
+      "id": 20,
+      "src_no": 20,
+      "phase": "discussion",
+      "part": 2,
+      "text": "How has the way you travel changed over the years?",
+      "cefr": "C1",
+      "hints": ["used to", "these days", "gradually"]
+    },
+    {
+      "id": 21,
+      "src_no": 21,
+      "phase": "discussion",
+      "part": 2,
+      "text": "What is the difference between being a tourist and being a traveller?",
+      "cefr": "C1",
+      "hints": ["distinction", "argue that", "it depends"]
+    },
+    {
+      "id": 22,
+      "src_no": 22,
+      "phase": "discussion",
+      "part": 3,
+      "text": "How has tourism changed your city in the last ten years?",
+      "cefr": "B1",
+      "hints": ["tourism", "crowded", "grow"]
+    },
+    {
+      "id": 23,
+      "src_no": 23,
+      "phase": "discussion",
+      "part": 3,
+      "text": "What are the costs and benefits of mass tourism?",
+      "cefr": "B2",
+      "hints": ["on the one hand", "income", "damage"]
+    },
+    {
+      "id": 24,
+      "src_no": 24,
+      "phase": "discussion",
+      "part": 3,
+      "text": "Should some places limit the number of visitors? How?",
+      "cefr": "B2",
+      "hints": ["limit", "book in advance", "cap"]
+    },
+    {
+      "id": 25,
+      "src_no": 25,
+      "phase": "discussion",
+      "part": 3,
+      "text": "Do social media make us travel for the photos rather than the place?",
+      "cefr": "B2",
+      "hints": ["post", "show off", "the real thing"]
+    },
+    {
+      "id": 26,
+      "src_no": 26,
+      "phase": "discussion",
+      "part": 3,
+      "text": "Is travelling a luxury or a basic part of education?",
+      "cefr": "B2",
+      "hints": ["luxury", "broaden the mind", "afford"]
+    },
+    {
+      "id": 27,
+      "src_no": 27,
+      "phase": "discussion",
+      "part": 3,
+      "text": "Should we fly less to protect the planet? Argue your case.",
+      "cefr": "C1",
+      "hints": ["carbon footprint", "on balance", "it would be naive"]
+    },
+    {
+      "id": 28,
+      "src_no": 28,
+      "phase": "discussion",
+      "part": 3,
+      "text": "What did the pandemic teach us about travel and distance?",
+      "cefr": "C1",
+      "hints": ["lockdown", "take for granted", "in retrospect"]
+    },
+    {
+      "id": 29,
+      "src_no": 29,
+      "phase": "discussion",
+      "part": 3,
+      "text": "How do travel and migration shape cultural identity?",
+      "cefr": "C2",
+      "hints": ["identity", "belong to", "hybrid"]
+    },
+    {
+      "id": 30,
+      "src_no": 30,
+      "phase": "discussion",
+      "part": 3,
+      "text": "Is it possible to travel without changing the places we visit?",
+      "cefr": "C2",
+      "hints": ["inevitably", "leave a trace", "ethical"]
+    },
+    {
+      "id": 31,
+      "src_no": 31,
+      "phase": "discussion",
+      "part": 3,
+      "text": "What is the real value of travel in an age of virtual tours?",
+      "cefr": "C2",
+      "hints": ["virtual tour", "irreplaceable", "first-hand"]
+    }
+  ]
+}
