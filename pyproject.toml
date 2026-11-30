@@ -1,7 +1,10 @@
 [tool.ruff]
 fix = true
 fix-only = true
-target-version = "py314"
+# 一旦写成 py314，`ruff format` 会按 PEP 758 把 `except (A, B):` 改成 `except A, B:`，
+# 那种写法在 3.14 以下直接语法错误 —— 部署沙箱与多数开发机都不是 3.14。
+# 这里钉住「我们能跑的最低版本」，格式化的产物才不会只在新解释器上是合法的。
+target-version = "py311"
 line-length = 88
 
 [tool.ruff.format]

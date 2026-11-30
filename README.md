@@ -21,6 +21,8 @@
 # 依赖（uv 或 pip 均可）；虚拟环境放仓库外，免得 eolcheck 扫进去
 uv venv D:/venvs/anchor
 uv pip install --python D:/venvs/anchor/Scripts/python.exe -r server/requirements.txt
+# 跑测试再加一份（httpx 是 starlette 的 TestClient 要的，运行时不装也行）
+uv pip install --python D:/venvs/anchor/Scripts/python.exe -r server/requirements-dev.txt
 
 # 启动；浏览器打开 http://127.0.0.1:8000
 D:/venvs/anchor/Scripts/python.exe -m uvicorn server.app:app --host 127.0.0.1 --port 8000
@@ -196,6 +198,11 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 | 历史记录                               | 完成：SQLite 落盘，团队共享 + 回放          |
 | 浏览器侧接云端模型（免密钥）           | 云服务激活被拒，暂缓；调用点已收在一处      |
 | 历史进云数据库                         | 需要云服务；`store.py` 已按可替换写成接口   |
-| 发布（WorkBuddy Sites）                | 待首次发布                                  |
+| 发布（WorkBuddy Sites）                | 已上线：<https://language-corner.app.workbuddy.host>，分享码 `NPQONZA6XA` |
+
+线上站点有两层门：平台层的分享码（`?sharecode=…` 换 `__wb_rsc` cookie）与应用的邀请码
+（`anchor_session`）。两者都要过，前者由 WorkBuddy 管理，后者改 `data/team-codes.json`
+或环境变量即可。**历史库落在沙箱内的 `.data/history.db`，跨发布是否保留取决于平台是否
+复用同一沙箱，不作保证** —— 先按现状用；要长期留存就把 `store.py` 换成云数据库实现。
 
 施工方案与里程碑见 `docs/standalone-plan.md`。

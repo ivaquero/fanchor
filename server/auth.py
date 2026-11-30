@@ -85,7 +85,7 @@ class Team:
             name, _, expiry = payload.rpartition("|")
             if int(expiry) < int(time.time()):
                 return None
-        except ValueError, UnicodeDecodeError:
+        except (ValueError, UnicodeDecodeError):
             return None
         return name or None
 
@@ -117,7 +117,7 @@ def _codes_from_file() -> tuple[str, ...]:
         return ()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except OSError, json.JSONDecodeError:
+    except (OSError, json.JSONDecodeError):
         return ()
     if isinstance(data, dict):
         data = data.get("codes") or []

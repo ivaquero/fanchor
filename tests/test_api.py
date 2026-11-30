@@ -14,7 +14,9 @@ try:
     from fastapi.testclient import TestClient  # ty: ignore[import-not-found]
 
     from server.app import app
-except ImportError:  # pragma: no cover - 纯引擎环境
+except (ImportError, RuntimeError):  # pragma: no cover - 纯引擎环境 / 缺 httpx
+    # RuntimeError：新版 starlette 在没有 httpx 时不是 ImportError 而是直接抛这个，
+    # 不接住的话最小依赖环境会「错误」而不是「跳过」。
     TestClient = None  # type: ignore[assignment]
     app = None  # type: ignore[assignment]
 
