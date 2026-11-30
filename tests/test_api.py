@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 import unittest
 from unittest import mock
@@ -36,20 +37,20 @@ class ApiTest(unittest.TestCase):
         cls.env.start()
         cls.addClassCleanup(cls.env.stop)
         cls.addClassCleanup(cls.tmp.cleanup)
-        cls.client = TestClient(app)  # ty: ignore[not-callable]
+        cls.client = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
         res = cls.client.post("/api/login", json={"code": CODE, "name": MEMBER})
         assert res.status_code == 200, res.text
 
     def test_requires_login(self) -> None:
         """没带 cookie 的客户端拿不到任何业务接口。"""
-        anon = TestClient(app)  # ty: ignore[not-callable]
+        anon = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
         for path in ("/api/profiles", "/api/history", "/api/capabilities"):
             with self.subTest(path=path):
                 self.assertEqual(anon.get(path).status_code, 401)
         self.assertEqual(anon.get("/healthz").status_code, 200)
 
     def test_login_flow(self) -> None:
-        fresh = TestClient(app)  # ty: ignore[not-callable]
+        fresh = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
         self.assertFalse(fresh.get("/api/session").json()["authenticated"])
         bad = fresh.post("/api/login", json={"code": "nope", "name": "x"})
         self.assertEqual(bad.status_code, 401)
@@ -57,6 +58,20 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(ok.status_code, 200)
         self.assertEqual(ok.json()["member"], "团队成员")
         self.assertTrue(fresh.get("/api/session").json()["authenticated"])
+
+    def test_frontend_is_built(self) -> None:
+        """前端产物入库：首页可直接打开，带哈希的 /assets 资源也取得到。"""
+        page = self.client.get("/")
+        self.assertEqual(page.status_code, 200, page.text[:200])
+        self.assertIn("text/html", page.headers.get("content-type", ""))
+        found = re.search(r'<script[^>]+src="(/assets/[^"]+)"', page.text)
+        self.assertIsNotNone(
+            found, "首页没有引用 /assets 下的构建产物，先跑 pnpm build"
+        )
+        assert found is not None  # 上一行是给人看的断言，类型检查认这一行
+        asset = self.client.get(found.group(1))
+        self.assertEqual(asset.status_code, 200)
+        self.assertIn("javascript", asset.headers.get("content-type", ""))
 
     def test_healthz(self) -> None:
         res = self.client.get("/healthz")
@@ -279,7 +294,7 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(got["member"], MEMBER)
         self.assertEqual(got["questions"], 30)
 
-        other = TestClient(app)  # ty: ignore[not-callable]
+        other = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
         other.post("/api/login", json={"code": CODE, "name": "另一个人"})
         self.assertEqual(other.delete(f"/api/history/{run_id}").status_code, 403)
 

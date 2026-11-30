@@ -17,21 +17,32 @@
 
 ## 本地运行
 
+后端依赖由 **uv** 管：`pyproject.toml` 是唯一输入，`uv.lock` 钉死版本，`.venv/` 在仓库内。
+前端由 **pnpm** 管（Vite，源码 `web/src`，产物 `web/dist`）。
+
 ```bash
-# 依赖（uv 或 pip 均可）；虚拟环境放仓库外，免得 eolcheck 扫进去
-uv venv D:/venvs/anchor
-uv pip install --python D:/venvs/anchor/Scripts/python.exe -r server/requirements.txt
-# 跑测试再加一份（httpx 是 starlette 的 TestClient 要的，运行时不装也行）
-uv pip install --python D:/venvs/anchor/Scripts/python.exe -r server/requirements-dev.txt
+uv sync                 # 建 .venv 并装运行 + dev 依赖（Python 版本见 .python-version）
+pnpm install            # 装 Vite；产物已入库，只改后端时不必跑
+pnpm build              # 改过前端就跑，产出 web/dist
 
 # 启动；浏览器打开 http://127.0.0.1:8000
-D:/venvs/anchor/Scripts/python.exe -m uvicorn server.app:app --host 127.0.0.1 --port 8000
+uv run python run.py
 ```
+
+改前端时更顺手的是两个进程：`uv run python run.py`（8000，接口）+
+`pnpm dev`（5173，静态与热更新，`/api` 自动代理到 8000）。
 
 发布环境只有一条约束：**单端口、监听 `$PORT`、绑定 `0.0.0.0`**，`run.py` 已经代劳：
 
 ```bash
 PORT=8000 python run.py        # 等价于 uvicorn … --host 0.0.0.0 --port $PORT
+```
+
+依赖更新后别忘了导出部署用的清单（闸门会拦漂移）：
+
+```bash
+uv add <pkg>            # 或手改 pyproject.toml 后 uv lock
+python tools/reqsync.py # 按 uv.lock 重写 server/requirements.txt
 ```
 
 ## 结构
@@ -55,8 +66,13 @@ anchor/
 │   ├── store.py            历史记录（SQLite，一张表）
 │   ├── llm.py              可选的模型通道（OpenAI 兼容 SSE）
 │   ├── generate.py         三段式生成：骨架 → 逐部分 → 生词表
-│   ├── web/                原生前端（index.html / app.js / style.css）
-│   └── requirements.txt
+│   └── requirements.txt    由 uv.lock 导出，部署给 pip 用（勿手改）
+├── web/                    前端（Vite + 原生 JS）
+│   ├── index.html          Vite 入口
+│   ├── src/                app.js / style.css
+│   └── dist/               构建产物，入库：沙箱只跑 pip，没有 Node
+├── package.json            pnpm 依赖与脚本（dev / build）
+├── vite.config.js          root=web、产物 dist、/api 开发代理
 ├── run.py                  发布入口：读 $PORT、绑 0.0.0.0
 ├── tests/                  引擎回归 + HTTP 冒烟（unittest）
 ├── french/                 技能包（引擎由 sync 同步）
@@ -65,8 +81,13 @@ anchor/
 └── tools/
     ├── sync_core.py        主源 → 各包 scripts/（--check 拦漂移）
     ├── parity_check.py     双生包一致性：字节 / 节骨架 / 配置形状
+    ├── reqsync.py          uv.lock → requirements.txt（--check 拦漂移）
+    ├── dist_check.py       重新构建到临时目录，与 web/dist 逐字节比
     └── verify_all.py       一键闸门：上面这些 + 测试 + ruff / ty / rumdl / 行尾 / 表格
 ```
+
+`pnpm-workspace.yaml` 只放 pnpm 12 的构建脚本白名单（`allowBuilds: esbuild`），
+不声明 workspace —— 前端就一个包，没必要多一层。
 
 ## 单一真源
 
@@ -76,7 +97,7 @@ anchor/
 python tools/sync_core.py            # 主源 → 三个镜像
 python tools/sync_core.py --check    # 只比对，不写盘
 python tools/parity_check.py         # 两包一致性与配置形状
-python tools/verify_all.py           # 全部门禁，末尾给摘要
+python tools/verify_all.py           # 全部门禁，末尾给摘要（uv run python … 亦可）
 ```
 
 语言身份（包名、语言键、配置名、考试家族、PDF 页眉）只允许落在各包的 `scripts/identity.py`；
@@ -193,6 +214,7 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 | 引擎多语言化（单进程 fr/es）           | 完成                                        |
 | intake API + 向导 + 简报               | 完成                                        |
 | 草稿契约 + 提示词 + 渲染 + PDF         | 完成                                        |
+| 前端（Vite + pnpm，产物入库）          | 完成：`pnpm build` 产物即线上静态资源       |
 | 生成通道（OpenAI 兼容，服务端）        | 完成：三段式 + 坏输出回传重试               |
 | 团队邀请码登录                         | 完成：签名 cookie，无第三方登录             |
 | 历史记录                               | 完成：SQLite 落盘，团队共享 + 回放          |

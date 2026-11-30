@@ -82,6 +82,10 @@ def build_steps() -> list[Step]:
         ),
         Step("ruff format", ("ruff", "format", "--check", *LINT_TARGETS)),
         Step("ty check", ("ty", "check", *LINT_TARGETS)),
+        # 依赖与前端都有「两份说法」的问题：pyproject/uv.lock 对 requirements.txt，
+        # src 对 web/dist。两条都靠派生检查兜住，不靠记性。
+        Step("依赖锁", (sys.executable, "tools/reqsync.py", "--check")),
+        Step("前端产物", (sys.executable, "tools/dist_check.py")),
         Step(
             "Web 自检",
             (sys.executable, "-m", "unittest", "discover", "-s", "tests", "-q"),

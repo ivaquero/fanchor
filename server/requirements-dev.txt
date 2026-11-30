@@ -1,5 +1,0 @@
-# 开发/测试依赖：运行时不装也能跑服务，只是 HTTP 冒烟测试会被跳过。
--r requirements.txt
-
-# starlette 的 TestClient 依赖它；不装时 tests/test_api.py 整组 skip。
-httpx>=0.28

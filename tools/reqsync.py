@@ -31,10 +31,11 @@ ARGS = ("export", "--frozen", "--no-dev", "--no-hashes")
 
 
 def _export() -> str | None:
-    if shutil.which("uv") is None:
+    uv = shutil.which("uv")
+    if uv is None:
         return None
     proc = subprocess.run(
-        ["uv", *ARGS],
+        [uv, *ARGS],
         cwd=ROOT,
         check=False,
         capture_output=True,
@@ -62,7 +63,9 @@ def main(argv: list[str]) -> int:
         print(f"{TARGET.relative_to(ROOT)} 与 uv.lock 一致")
         return 0
     if check:
-        print(f"{TARGET.relative_to(ROOT)} 与 uv.lock 不一致 —— 跑 `python tools/reqsync.py`")
+        print(
+            f"{TARGET.relative_to(ROOT)} 与 uv.lock 不一致 —— 跑 `python tools/reqsync.py`"
+        )
         import difflib
 
         diff = difflib.unified_diff(
