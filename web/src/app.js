@@ -134,9 +134,7 @@ async function getJson(path) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const detail = data.detail;
-    const err = new Error(
-      typeof detail === "string" ? detail : `请求失败（${res.status}）`,
-    );
+    const err = new Error(typeof detail === "string" ? detail : `请求失败（${res.status}）`);
     err.status = res.status;
     throw err;
   }
@@ -171,11 +169,7 @@ function renderWho() {
   const box = $("#who");
   if (!box) return;
   box.replaceChildren(
-    el(
-      "button",
-      { class: "who-btn", type: "button", onclick: () => showHistory() },
-      "历史",
-    ),
+    el("button", { class: "who-btn", type: "button", onclick: () => showHistory() }, "历史"),
     el(
       "button",
       {
@@ -186,11 +180,7 @@ function renderWho() {
       },
       hasKey() ? "模型 · 已配" : "模型",
     ),
-    el(
-      "span",
-      { class: "who-name", title: "本机身份，只用于归属历史记录" },
-      shortUid(),
-    ),
+    el("span", { class: "who-name", title: "本机身份，只用于归属历史记录" }, shortUid()),
   );
 }
 
@@ -797,7 +787,12 @@ function renderResult() {
   const chips = el(
     "div",
     { class: "progress" },
-    el("span", { class: "chip", "data-tone": "accent" }, "题数 ", el("b", {}, String(stats.questions ?? "—"))),
+    el(
+      "span",
+      { class: "chip", "data-tone": "accent" },
+      "题数 ",
+      el("b", {}, String(stats.questions ?? "—")),
+    ),
     el("span", { class: "chip" }, "部分 ", el("b", {}, String(stats.parts ?? "—"))),
     el("span", { class: "chip" }, "时长 ", el("b", {}, `${stats.minutes ?? "—"} 分钟`)),
     Object.entries(stats.levels || {}).map(([lv, n]) =>
@@ -816,7 +811,11 @@ function renderResult() {
     "div",
     { class: "actions" },
     el("button", { class: "btn", type: "button", onclick: () => savePdf() }, "下载 PDF"),
-    el("button", { class: "btn ghost", type: "button", onclick: () => saveMarkdown() }, "下载 Markdown"),
+    el(
+      "button",
+      { class: "btn ghost", type: "button", onclick: () => saveMarkdown() },
+      "下载 Markdown",
+    ),
     el(
       "button",
       {
@@ -836,7 +835,11 @@ function renderResult() {
     ),
   );
   const warn = state.warnings.length
-    ? el("ul", { class: "warns" }, state.warnings.map((w) => el("li", {}, w)))
+    ? el(
+        "ul",
+        { class: "warns" },
+        state.warnings.map((w) => el("li", {}, w)),
+      )
     : null;
   $("#app").replaceChildren(
     head,
@@ -936,11 +939,7 @@ function renderHistory(runs) {
     el(
       "div",
       { class: "actions" },
-      el(
-        "button",
-        { class: "btn ghost", type: "button", onclick: () => startFlow() },
-        "回到向导",
-      ),
+      el("button", { class: "btn ghost", type: "button", onclick: () => startFlow() }, "回到向导"),
     ),
   );
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -966,8 +965,18 @@ async function openRun(id) {
   const chips = el(
     "div",
     { class: "progress" },
-    el("span", { class: "chip", "data-tone": "accent" }, "题数 ", el("b", {}, String(stats.questions ?? run.questions ?? "—"))),
-    el("span", { class: "chip" }, "时长 ", el("b", {}, `${stats.minutes ?? run.minutes ?? "—"} 分钟`)),
+    el(
+      "span",
+      { class: "chip", "data-tone": "accent" },
+      "题数 ",
+      el("b", {}, String(stats.questions ?? run.questions ?? "—")),
+    ),
+    el(
+      "span",
+      { class: "chip" },
+      "时长 ",
+      el("b", {}, `${stats.minutes ?? run.minutes ?? "—"} 分钟`),
+    ),
     el("span", { class: "chip" }, `${memberLabel(run.member)} · ${fmtTime(run.created_at)}`),
     run.mock ? el("span", { class: "chip" }, "样例") : null,
   );
@@ -976,10 +985,21 @@ async function openRun(id) {
     "div",
     { class: "actions" },
     el("button", { class: "btn", type: "button", onclick: () => savePdf() }, "下载 PDF"),
-    el("button", { class: "btn ghost", type: "button", onclick: () => saveMarkdown() }, "下载 Markdown"),
     el(
       "button",
-      { class: "btn ghost", type: "button", onclick: async () => { await navigator.clipboard.writeText(state.md); toast("脚本已复制"); } },
+      { class: "btn ghost", type: "button", onclick: () => saveMarkdown() },
+      "下载 Markdown",
+    ),
+    el(
+      "button",
+      {
+        class: "btn ghost",
+        type: "button",
+        onclick: async () => {
+          await navigator.clipboard.writeText(state.md);
+          toast("脚本已复制");
+        },
+      },
       "复制全文",
     ),
     own
@@ -989,11 +1009,7 @@ async function openRun(id) {
           "删除",
         )
       : null,
-    el(
-      "button",
-      { class: "btn ghost", type: "button", onclick: () => showHistory() },
-      "返回历史",
-    ),
+    el("button", { class: "btn ghost", type: "button", onclick: () => showHistory() }, "返回历史"),
   );
   $("#app").replaceChildren(
     el(

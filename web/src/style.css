@@ -33,9 +33,7 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(1200px 500px at 15% -10%, #f3ece0 0%, transparent 60%),
-    var(--paper);
+  background: radial-gradient(1200px 500px at 15% -10%, #f3ece0 0%, transparent 60%), var(--paper);
   color: var(--ink);
   font-family: var(--sans);
   font-size: 16px;
@@ -737,4 +735,3 @@ h1 {
     padding: 24px;
   }
 }
-

@@ -47,9 +47,10 @@ from . import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-# 前端源码在 web/src（Vite 入口是 web/index.html），这里只托管构建产物。
-# 产物入库，所以部署沙箱不需要 Node；改前端必须 `pnpm build`，闸门会拦「没重新构建」。
-DIST = ROOT / "web" / "dist"
+# 前端源码直接托管：web/index.html 引用 /src/app.js 与 /src/style.css。
+# **不走构建**：发布工具上传时会排除构建产物（dist/ 之类），产物在沙箱里根本到不了，
+# 之前用 Vite 出 dist 就是因此线上打不开。改了前端保存即生效，不需要构建步骤。
+WEB = ROOT / "web"
 DATA = ROOT / "data"
 
 
@@ -529,18 +530,17 @@ def pdf(body: PdfIn) -> Response:
 
 @app.get("/")
 def index() -> FileResponse:
-    page = DIST / "index.html"
+    page = WEB / "index.html"
     if not page.is_file():
         raise HTTPException(
             503,
             {
                 "code": "frontend_missing",
-                "message": "前端还没构建：在仓库根目录跑 `pnpm install && pnpm build`",
+                "message": f"找不到前端入口：{page}",
             },
         )
     return FileResponse(page)
 
 
-# Vite 产物固定落在 /assets/ 下（文件名带内容哈希，可以长缓存）。
-if (DIST / "assets").is_dir():
-    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+# 源码直接挂出来。目录名带 src 前缀，避免和将来可能出现的静态资源混淆。
+app.mount("/src", StaticFiles(directory=WEB / "src"), name="src")

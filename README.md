@@ -18,19 +18,17 @@
 ## 本地运行
 
 后端依赖由 **uv** 管：`pyproject.toml` 是唯一输入，`uv.lock` 钉死版本，`.venv/` 在仓库内。
-前端由 **pnpm** 管（Vite，源码 `web/src`，产物 `web/dist`）。
+前端由 **pnpm** 管（Prettier 负责格式），**没有构建步骤**：源码 `web/src` 由 FastAPI 直接托管。
 
 ```bash
 uv sync                 # 建 .venv 并装运行 + dev 依赖（Python 版本见 .python-version）
-pnpm install            # 装 Vite；产物已入库，只改后端时不必跑
-pnpm build              # 改过前端就跑，产出 web/dist
+pnpm install            # 装 Prettier（只用于格式化，不是构建工具）
 
 # 启动；浏览器打开 http://127.0.0.1:8000
 uv run python run.py
 ```
 
-改前端时更顺手的是两个进程：`uv run python run.py`（8000，接口）+
-`pnpm dev`（5173，静态与热更新，`/api` 自动代理到 8000）。
+改前端不用重启、也不用构建：刷新页面即可。保存前跑一次 `pnpm format` 统一风格。
 
 发布环境只有一条约束：**单端口、监听 `$PORT`、绑定 `0.0.0.0`**，`run.py` 已经代劳：
 
@@ -44,7 +42,7 @@ PORT=8000 python run.py        # 等价于 uvicorn … --host 0.0.0.0 --port $PO
 
 > `[tool.setuptools] packages = []` 是刻意的，不要改成自动发现：仓库根有 `engine/`
 > `server/` `tools/` 多个顶层目录，自动发现会报错；即便猜对，把代码装进 site-packages
-> 也会让 `run.py` 的 `Path(__file__).parent.parent` 找不到 `web/dist` 与 `data/`。
+> 也会让 `run.py` 的 `Path(__file__).parent.parent` 找不到 `web/` 与 `data/`。
 
 ```bash
 uv add <pkg>            # 或手改 pyproject.toml 后 uv lock
@@ -69,14 +67,13 @@ anchor/
 │   ├── app.py              FastAPI：intake / 简报 / 生成 / 渲染 / 历史
 │   ├── identity.py         本机 uid（请求头里的随机身份，只用于历史归属）
 │   ├── store.py            历史记录（SQLite，一张表）
-│   ├── llm.py              可选的模型通道（OpenAI 兼容 SSE）
+│   ├── llm.py              模型通道：BYOK + 可选的站方通道（OpenAI 兼容 SSE）
 │   └── generate.py         三段式生成：骨架 → 逐部分 → 生词表
-├── web/                    前端（Vite + 原生 JS）
-│   ├── index.html          Vite 入口
-│   ├── src/                app.js / style.css
-│   └── dist/               构建产物，入库：沙箱只跑 pip，没有 Node
-├── package.json            pnpm 依赖与脚本（dev / build）
-├── vite.config.js          root=web、产物 dist、/api 开发代理
+├── web/                    前端（原生 JS/CSS，源码直出）
+│   ├── index.html          入口，引用 /src/app.js 与 /src/style.css
+│   └── src/                app.js / style.css
+├── package.json            pnpm 依赖与脚本（format / format:check）
+├── .prettierrc.json        前端格式化规则
 ├── run.py                  发布入口：读 $PORT、绑 0.0.0.0
 ├── tests/                  引擎回归 + HTTP 冒烟（unittest）
 ├── french/                 技能包（引擎由 sync 同步）
@@ -86,12 +83,11 @@ anchor/
     ├── sync_core.py        主源 → 各包 scripts/（--check 拦漂移）
     ├── parity_check.py     双生包一致性：字节 / 节骨架 / 配置形状
     ├── deps_check.py       代码 import ↔ pyproject 声明是否对得上
-    ├── dist_check.py       重新构建到临时目录，与 web/dist 逐字节比
     └── verify_all.py       一键闸门：上面这些 + 测试 + ruff / ty / rumdl / 行尾 / 表格
 ```
 
-`pnpm-workspace.yaml` 只放 pnpm 12 的构建脚本白名单（`allowBuilds: esbuild`），
-不声明 workspace —— 前端就一个包，没必要多一层。
+前端没有构建产物、也没有构建工具：`pnpm` 只装 Prettier，`pnpm format` 统一
+`web/` 下三个文件的风格，闸门里对应的那一步是 `format:check`。
 
 ## 单一真源
 
@@ -236,7 +232,7 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 | 引擎多语言化（单进程 fr/es）           | 完成                                        |
 | intake API + 向导 + 简报               | 完成                                        |
 | 草稿契约 + 提示词 + 渲染 + PDF         | 完成                                        |
-| 前端（Vite + pnpm，产物入库）          | 完成：`pnpm build` 产物即线上静态资源       |
+| 前端（原生 JS + pnpm/Prettier）        | 完成：源码直出，无构建步骤                  |
 | 生成通道（OpenAI 兼容，服务端）        | 完成：三段式 + 坏输出回传重试               |
 | BYOK（谁用谁掏额度）                   | 完成：Key 随请求转发，不落盘不记录          |
 | 访问控制                               | 无登录：本机 uid 只用于历史归属             |

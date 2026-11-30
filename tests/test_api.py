@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import os
-import re
 import tempfile
 import unittest
 from unittest import mock
@@ -66,19 +65,18 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(weird.get("/api/session").json()["uid"], "")
         self.assertEqual(weird.get("/api/history").json()["runs"], [])
 
-    def test_frontend_is_built(self) -> None:
-        """前端产物入库：首页可直接打开，带哈希的 /assets 资源也取得到。"""
+    def test_frontend_is_served(self) -> None:
+        """前端源码直接托管：首页、脚本、样式都能取到，且不依赖任何构建产物。"""
         page = self.client.get("/")
         self.assertEqual(page.status_code, 200, page.text[:200])
         self.assertIn("text/html", page.headers.get("content-type", ""))
-        found = re.search(r'<script[^>]+src="(/assets/[^"]+)"', page.text)
-        self.assertIsNotNone(
-            found, "首页没有引用 /assets 下的构建产物，先跑 pnpm build"
-        )
-        assert found is not None  # 上一行是给人看的断言，类型检查认这一行
-        asset = self.client.get(found.group(1))
-        self.assertEqual(asset.status_code, 200)
-        self.assertIn("javascript", asset.headers.get("content-type", ""))
+        self.assertIn("/src/app.js", page.text)
+        self.assertIn("/src/style.css", page.text)
+        for path, kind in (("/src/app.js", "javascript"), ("/src/style.css", "css")):
+            with self.subTest(path=path):
+                res = self.client.get(path)
+                self.assertEqual(res.status_code, 200)
+                self.assertIn(kind, res.headers.get("content-type", ""))
 
     def test_healthz(self) -> None:
         res = self.client.get("/healthz")

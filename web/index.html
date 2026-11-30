@@ -1,35 +1,33 @@
 <!doctype html>
 <html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>anchor · 语言角主持台</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
 
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>anchor · 语言角主持台</title>
-  <link rel="stylesheet" href="/src/style.css" />
-</head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" onclick="return false;">
+        <span class="mark">a</span>
+        <span class="brand-text">anchor<em>语言角主持台</em></span>
+      </a>
+      <div class="topbar-right">
+        <div class="langs" id="langs"></div>
+        <div class="who" id="who"></div>
+      </div>
+    </header>
 
-<body>
-  <header class="topbar">
-    <a class="brand" href="/" onclick="return false">
-      <span class="mark">a</span>
-      <span class="brand-text">anchor<em>语言角主持台</em></span>
-    </a>
-    <div class="topbar-right">
-      <div class="langs" id="langs"></div>
-      <div class="who" id="who"></div>
-    </div>
-  </header>
+    <main id="app" class="app">
+      <section class="loading" id="loading">正在读取语言配置…</section>
+    </main>
 
-  <main id="app" class="app">
-    <section class="loading" id="loading">正在读取语言配置…</section>
-  </main>
+    <footer class="foot">
+      <span>平等圆桌 · ≤10 人 · 90 分钟</span>
+      <span id="footLang"></span>
+    </footer>
 
-  <footer class="foot">
-    <span>平等圆桌 · ≤10 人 · 90 分钟</span>
-    <span id="footLang"></span>
-  </footer>
-
-  <script src="/src/app.js" type="module"></script>
-</body>
-
+    <script src="/src/app.js" type="module"></script>
+  </body>
 </html>

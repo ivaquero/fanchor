@@ -82,10 +82,10 @@ def build_steps() -> list[Step]:
         ),
         Step("ruff format", ("ruff", "format", "--check", *LINT_TARGETS)),
         Step("ty check", ("ty", "check", *LINT_TARGETS)),
-        # 依赖与前端都有「两份说法」的问题：代码 import 对 pyproject 的声明，
-        # src 对 web/dist。两条都靠派生检查兜住，不靠记性。
+        # 依赖只有 pyproject 一个来源，靠「代码 import 反查声明」兜住；
+        # 前端源码直接托管、没有构建产物，改用格式化检查保证两个文件风格一致。
         Step("依赖声明", (sys.executable, "tools/deps_check.py")),
-        Step("前端产物", (sys.executable, "tools/dist_check.py")),
+        Step("前端格式", ("pnpm", "run", "format:check")),
         Step(
             "Web 自检",
             (sys.executable, "-m", "unittest", "discover", "-s", "tests", "-q"),
