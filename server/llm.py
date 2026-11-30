@@ -138,7 +138,10 @@ def chat(
         with urllib.request.urlopen(request, timeout=cfg.timeout) as resp:
             return _collect(resp)
     except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", "replace")[:400]
+        try:
+            body = exc.read().decode("utf-8", "replace")[:400]
+        finally:
+            exc.close()  # 不关就留一个未关闭的响应对象（ResourceWarning）
         # 401/403 在使用者自带 Key 的场景里是高频错误（贴错、没余额、没权限），
         # 单独给一个 code，前端才能说「检查你的 Key」而不是「模型服务坏了」。
         auth = exc.code in (401, 403)
