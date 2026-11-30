@@ -26,10 +26,10 @@ uv pip install --python D:/venvs/anchor/Scripts/python.exe -r server/requirement
 D:/venvs/anchor/Scripts/python.exe -m uvicorn server.app:app --host 127.0.0.1 --port 8000
 ```
 
-发布环境只有一条约束：**单端口、监听 `$PORT`、绑定 `0.0.0.0`**。
+发布环境只有一条约束：**单端口、监听 `$PORT`、绑定 `0.0.0.0`**，`run.py` 已经代劳：
 
 ```bash
-uvicorn server.app:app --host 0.0.0.0 --port "$PORT"
+PORT=8000 python run.py        # 等价于 uvicorn … --host 0.0.0.0 --port $PORT
 ```
 
 ## 结构
@@ -44,12 +44,18 @@ anchor/
 │   └── corner_pdf.py       朗读版 PDF（render_pdf_text 可直接吃字符串）
 ├── data/
 │   ├── draft.schema.v2.json  草稿契约（两语言共用）
+│   ├── team-codes.json     团队邀请码（改这里换码，不必重新发布）
 │   ├── fr/                 profile.json + assets/（配置、题库、schema）
 │   └── es/                 同上
 ├── server/
-│   ├── app.py              FastAPI：intake / 简报 / 提示词 / 渲染 / PDF
+│   ├── app.py              FastAPI：登录 / intake / 简报 / 生成 / 渲染 / 历史
+│   ├── auth.py             邀请码 + HMAC 签名会话（无第三方登录）
+│   ├── store.py            历史记录（SQLite，一张表）
+│   ├── llm.py              可选的模型通道（OpenAI 兼容 SSE）
+│   ├── generate.py         三段式生成：骨架 → 逐部分 → 生词表
 │   ├── web/                原生前端（index.html / app.js / style.css）
 │   └── requirements.txt
+├── run.py                  发布入口：读 $PORT、绑 0.0.0.0
 ├── tests/                  引擎回归 + HTTP 冒烟（unittest）
 ├── french/                 技能包（引擎由 sync 同步）
 ├── spanish/                同上
@@ -76,27 +82,65 @@ Web 端由 `data/<lang>/profile.json` 提供，同一个进程可同时服务多
 
 ## Web 接口
 
-| 方法 | 路径                | 说明                                                        |
-| ---- | ------------------- | ----------------------------------------------------------- |
-| GET  | `/healthz`          | 探活，返回版本与可用语言                                    |
-| GET  | `/api/profiles`     | 语言清单（名称、考试体系、场地）                            |
-| GET  | `/api/capabilities` | 模型通道是否可用；前端据此决定按钮文案                      |
-| POST | `/api/answer`       | 提交同屏多题，返回下一轮题；`submits=[]` 只取题             |
-| POST | `/api/brief`        | intake 完成后返回简报 Markdown                              |
-| GET  | `/api/draft/schema` | 草稿 JSON Schema（结构化输出用）                            |
-| POST | `/api/prompt`       | 取提示词：`stage=outline / part / vocab`                    |
-| POST | `/api/generate`     | 简报 → 模型草稿 → 题库 + Markdown；没配通道时 503           |
-| POST | `/api/render`       | 草稿 → 题库 + Markdown + 统计（出稿前跑题库与 md 双闸门）   |
-| POST | `/api/pdf`          | Markdown → PDF；`typst` 缺失时返回 503 并提示改用浏览器打印 |
-| POST | `/api/mock`         | 联调样例：从已有题库反推草稿，响应带 `mock=true`            |
+除 `/healthz`、`/api/session`、`/api/login`、`/api/logout` 外，`/api/**` 都要带上会话 cookie。
 
-服务端**无状态**：不写记忆、不存会话。记忆由前端带来并回传，这样重启不丢数据、
-多用户不会串。
+| 方法   | 路径                  | 说明                                                        |
+| ------ | --------------------- | ----------------------------------------------------------- |
+| GET    | `/healthz`            | 探活，返回版本与可用语言                                    |
+| GET    | `/api/session`        | 是否已登录、当前称呼、服务端有没有配邀请码                  |
+| POST   | `/api/login`          | 邀请码 + 称呼换一枚 30 天有效的签名 cookie                  |
+| POST   | `/api/logout`         | 清掉 cookie                                                 |
+| GET    | `/api/profiles`       | 语言清单（名称、考试体系、场地）                            |
+| GET    | `/api/capabilities`   | 模型通道是否可用；前端据此决定按钮文案                      |
+| POST   | `/api/answer`         | 提交同屏多题，返回下一轮题；`submits=[]` 只取题             |
+| POST   | `/api/brief`          | intake 完成后返回简报 Markdown                              |
+| GET    | `/api/draft/schema`   | 草稿 JSON Schema（结构化输出用）                            |
+| POST   | `/api/prompt`         | 取提示词：`stage=outline / part / vocab`                    |
+| POST   | `/api/generate`       | 简报 → 模型草稿 → 题库 + Markdown；没配通道时 503           |
+| POST   | `/api/render`         | 草稿 → 题库 + Markdown + 统计（出稿前跑题库与 md 双闸门）   |
+| POST   | `/api/pdf`            | Markdown → PDF；`typst` 缺失时返回 503 并提示改用浏览器打印 |
+| POST   | `/api/mock`           | 联调样例：从已有题库反推草稿，响应带 `mock=true`            |
+| GET    | `/api/history`        | 团队生成记录，按时间倒序（不含正文）                        |
+| POST   | `/api/history`        | 存一条记录；正文、统计、答题参数一起落库                    |
+| GET    | `/api/history/{id}`   | 取全文，用于回放与重新下载                                  |
+| DELETE | `/api/history/{id}`   | 只能删自己保存的那条                                        |
+
+服务端**无状态**：不写记忆、不存会话状态。记忆由前端带来并回传，这样重启不丢数据、
+多用户不会串。唯一落盘的是历史记录与签名密钥。
 
 生成链路的边界很清楚：**模型只产出 `data/draft.schema.v2.json` 那种结构化草稿**
 （题文、CEFR、提示词），题号、计数、等级前缀、时间表与 Markdown 全部由服务端推导。
 所以「模型写歪了」只会体现为字段级错误，`/api/render` 会回 422 并带 `errors[]`，
 前端可以原样丢回模型重试 —— 不会产出一份打不开的稿子。
+
+## 访问控制：团队邀请码
+
+没有账号体系，也没有第三方登录：一个共享邀请码换一枚 HMAC 签名的 cookie，30 天有效。
+
+```bash
+# 方式一：环境变量（逗号分隔，可同时有效，方便轮换）
+export ANCHOR_TEAM_CODES="code-a,code-b"
+
+# 方式二：改 data/team-codes.json（发布后改这个文件即可换码，不必重新发布）
+{"codes": ["anchor-2026-team"]}
+```
+
+- 签名密钥优先取 `ANCHOR_SECRET`；没给就在数据目录生成一份 32 字节随机值（0600）。
+  换密钥 = 所有人重新登录。
+- 同一来源 10 分钟内错 10 次会先被挡一会儿（429），避免拿邀请码当密码撞。
+- **一个码都没配时不会默认放行**：`/api/**` 直接 503，登录页写明原因。
+- 邀请码在仓库里，等于「拿到仓库的人都能进」。对外开放前请先换掉，或用环境变量覆盖。
+
+## 历史记录
+
+生成完会自动存一条，团队共享：`server/store.py` 用标准库 `sqlite3` 建一张表，
+库文件在 `ANCHOR_DATA_DIR`（默认仓库下的 `.data/`）。
+
+- 列表只带元信息（标题、时间、署名、题数、时长），正文按 id 单独取，避免一次拉几 MB。
+- 回放页可以直接重新下载 Markdown / PDF；删除只有作者本人能做。
+- ⚠️ **发布沙箱的文件系统不保证跨发布保留**。要真正长期留存，得换成云数据库 ——
+  云服务激活被拒，所以先落在本地；`store.py` 的接口正是按「可替换」写的，
+  换存储只动这一个文件。
 
 ## 模型通道
 
@@ -137,7 +181,8 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 ## 运行期状态
 
 技能包的「上次选择」写在包外，默认 `~/.workbuddy/anchor-state/`，可用
-`CORNER_STATE_DIR` 覆盖。Web 端不落盘：记忆随请求进出，生成记录将存云数据库。
+`CORNER_STATE_DIR` 覆盖。Web 端不写记忆（随请求进出），只落两样东西到
+`ANCHOR_DATA_DIR`（默认 `.data/`）：历史库 `history.db` 与会话密钥 `secret.key`。
 
 ## 进度
 
@@ -147,8 +192,10 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 | intake API + 向导 + 简报               | 完成                                        |
 | 草稿契约 + 提示词 + 渲染 + PDF         | 完成                                        |
 | 生成通道（OpenAI 兼容，服务端）        | 完成：三段式 + 坏输出回传重试               |
-| 浏览器侧接云端模型（免密钥）           | 待云服务开通后切换；调用点已收在一处        |
-| 登录 / 云库 / 历史 / 分享              | 待接入                                      |
+| 团队邀请码登录                         | 完成：签名 cookie，无第三方登录             |
+| 历史记录                               | 完成：SQLite 落盘，团队共享 + 回放          |
+| 浏览器侧接云端模型（免密钥）           | 云服务激活被拒，暂缓；调用点已收在一处      |
+| 历史进云数据库                         | 需要云服务；`store.py` 已按可替换写成接口   |
 | 发布（WorkBuddy Sites）                | 待首次发布                                  |
 
 施工方案与里程碑见 `docs/standalone-plan.md`。

@@ -1,4 +1,4 @@
-"""HTTP 层冒烟测试：两种语言各走一遍 intake，直到简报。
+"""HTTP 层冒烟测试：登录 → 两种语言各走一遍 intake，直到简报与历史。
 
 依赖 fastapi + httpx；没装时整组跳过，不让纯引擎环境（CI 的最小依赖）失败。
 """
@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -17,12 +18,43 @@ except ImportError:  # pragma: no cover - 纯引擎环境
     TestClient = None  # type: ignore[assignment]
     app = None  # type: ignore[assignment]
 
+CODE = "test-code"
+MEMBER = "测试员"
+
 
 @unittest.skipIf(TestClient is None, "未安装 fastapi / httpx")
 class ApiTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
+        cls.tmp = tempfile.TemporaryDirectory(prefix="anchor-test-")
+        cls.env = mock.patch.dict(
+            os.environ,
+            {"ANCHOR_TEAM_CODES": CODE, "ANCHOR_DATA_DIR": cls.tmp.name},
+        )
+        cls.env.start()
+        cls.addClassCleanup(cls.env.stop)
+        cls.addClassCleanup(cls.tmp.cleanup)
         cls.client = TestClient(app)  # ty: ignore[not-callable]
+        res = cls.client.post("/api/login", json={"code": CODE, "name": MEMBER})
+        assert res.status_code == 200, res.text
+
+    def test_requires_login(self) -> None:
+        """没带 cookie 的客户端拿不到任何业务接口。"""
+        anon = TestClient(app)  # ty: ignore[not-callable]
+        for path in ("/api/profiles", "/api/history", "/api/capabilities"):
+            with self.subTest(path=path):
+                self.assertEqual(anon.get(path).status_code, 401)
+        self.assertEqual(anon.get("/healthz").status_code, 200)
+
+    def test_login_flow(self) -> None:
+        fresh = TestClient(app)  # ty: ignore[not-callable]
+        self.assertFalse(fresh.get("/api/session").json()["authenticated"])
+        bad = fresh.post("/api/login", json={"code": "nope", "name": "x"})
+        self.assertEqual(bad.status_code, 401)
+        ok = fresh.post("/api/login", json={"code": CODE, "name": "  "})
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(ok.json()["member"], "团队成员")
+        self.assertTrue(fresh.get("/api/session").json()["authenticated"])
 
     def test_healthz(self) -> None:
         res = self.client.get("/healthz")
@@ -214,6 +246,43 @@ class ApiTest(unittest.TestCase):
             )
         self.assertEqual(res.status_code, 503, res.text)
         self.assertEqual(res.json()["detail"]["code"], "llm_unavailable")
+
+    def test_history_roundtrip(self) -> None:
+        """存 → 列 → 取 → 别人删不掉 → 自己删掉。"""
+        answers = self._intake("fr")
+        mock_body = self.client.post(
+            "/api/mock", json={"lang": "fr", "answers": answers}
+        ).json()
+        md = self.client.post(
+            "/api/render",
+            json={"lang": "fr", "answers": answers, "draft": mock_body["draft"]},
+        ).json()["md"]
+
+        saved = self.client.post(
+            "/api/history",
+            json={
+                "lang": "fr",
+                "md": md,
+                "stats": {"questions": 30, "minutes": 90},
+                "slug": mock_body["source"],
+            },
+        )
+        self.assertEqual(saved.status_code, 200, saved.text)
+        run_id = saved.json()["id"]
+
+        listing = self.client.get("/api/history").json()
+        self.assertTrue(any(r["id"] == run_id for r in listing["runs"]))
+        got = self.client.get(f"/api/history/{run_id}").json()
+        self.assertEqual(got["md"], md)
+        self.assertEqual(got["member"], MEMBER)
+        self.assertEqual(got["questions"], 30)
+
+        other = TestClient(app)  # ty: ignore[not-callable]
+        other.post("/api/login", json={"code": CODE, "name": "另一个人"})
+        self.assertEqual(other.delete(f"/api/history/{run_id}").status_code, 403)
+
+        self.assertEqual(self.client.delete(f"/api/history/{run_id}").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/history/{run_id}").status_code, 404)
 
 
 if __name__ == "__main__":

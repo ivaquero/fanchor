@@ -13,3 +13,6 @@ reviews
 # Python
 .venv/
 __pycache__/
+
+# Web 运行时数据：历史库、会话密钥（不入库，也不该换机器）
+.data/

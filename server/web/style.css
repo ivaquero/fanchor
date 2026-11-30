@@ -556,3 +556,176 @@ h1 {
   line-height: 1.75;
   max-height: none;
 }
+
+/* ---------------- 登录与顶栏身份 ---------------- */
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.who-name {
+  font-size: 13px;
+  color: var(--muted);
+  max-width: 10ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who-btn {
+  padding: 5px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: 0.15s ease;
+}
+
+.who-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.who-btn.ghost {
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.login-card {
+  max-width: 420px;
+  margin: clamp(24px, 8vh, 90px) auto 0;
+  padding: 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.login-card h1 {
+  font-size: clamp(26px, 5vw, 34px);
+}
+
+.login-card .lede {
+  margin-bottom: 24px;
+}
+
+.field {
+  display: block;
+  margin-bottom: 14px;
+}
+
+.field span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+}
+
+.field input {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+}
+
+.field input:focus {
+  outline: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  border-color: var(--accent);
+}
+
+.login-card .error {
+  min-height: 1.4em;
+  margin: 0 0 12px;
+}
+
+.login-card .btn {
+  width: 100%;
+}
+
+/* ---------------- 历史记录 ---------------- */
+
+.runs {
+  display: grid;
+  gap: 10px;
+}
+
+.run {
+  display: block;
+  width: 100%;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.run:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.run strong {
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.run-meta {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.run-tag {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fbf1d9;
+  color: #8a6412;
+  font-size: 11px;
+  font-style: normal;
+}
+
+.empty {
+  margin: 0;
+  padding: 40px 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.btn.danger {
+  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
+  color: var(--warn);
+}
+
+@media (max-width: 560px) {
+  .who-name {
+    display: none;
+  }
+
+  .login-card {
+    padding: 24px;
+  }
+}
+
