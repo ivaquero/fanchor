@@ -47,7 +47,7 @@ SCRIPTS = "scripts"
 ASSETS = "assets"
 IDENTITY = "identity.py"
 # 分发形态的技能包：目录名 == SKILL.md 的 name == identity.SKILL_NAME。
-PACKAGES = ("french", "spanish")
+PACKAGES = ("english", "french", "spanish")
 # 与引擎一起分发、不含语言身份的新文件。
 ENGINE_EXTRA = ("profile.py",)
 

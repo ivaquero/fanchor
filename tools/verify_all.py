@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PACKAGES = ("french", "spanish")
+PACKAGES = ("english", "french", "spanish")
 MD_SUFFIXES = (
     "SKILL.md",
     "references/corner-architecture.md",

@@ -241,6 +241,9 @@ def profiles() -> list[dict[str, Any]]:
                     "skill": profile.skill_name,
                     "name": cfg.meta.get("display_name", profile.skill_name),
                     "name_en": cfg.meta.get("display_name_en", ""),
+                    # 目标语言的自称（français / español / English）：前端按钮用它，
+                    # 免得每加一门语言就要改一次前端的二元判断。
+                    "native": profile.labels.get("language", lang),
                     "exam": " / ".join(cfg.exam.get("levels", [])[:1]) or "",
                     "scenarios": [s.label for s in cfg.scenarios],
                 }

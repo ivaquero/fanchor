@@ -43,7 +43,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # 分发形态的技能包目录名（== SKILL.md 的 name == identity.SKILL_NAME）。
-PACKAGES = ("french", "spanish")
+PACKAGES = ("english", "french", "spanish")
 
 
 def _read(rel: str) -> str:
@@ -139,7 +139,9 @@ def check_byte_identical(forks: list[str]) -> list[str]:
 # --------------------------------------------------------------------------- #
 # family -> (declared members, expected count). Members are listed by name rather
 # than matched by prefix, because the forks no longer share one.
-DOC_PARITY_FAMILIES: dict[str, tuple[tuple[str, ...], int]] = {"corner": (PACKAGES, 2)}
+DOC_PARITY_FAMILIES: dict[str, tuple[tuple[str, ...], int]] = {
+    "corner": (PACKAGES, len(PACKAGES))
+}
 
 # Headings a fork may legitimately lack, family -> heading text -> why. Everything
 # else in the skeleton is compared; an entry here is reported on every run so it

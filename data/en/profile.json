@@ -1,0 +1,42 @@
+{
+  "lang": "en",
+  "skill_name": "english",
+  "config_name": "en-corner-config.json",
+  "exam_tags": "CEFR",
+  "index_heading": "^##+\\s+.*(?:Overview|Index).*questions?\\s*$",
+  "pdf_kicker": {
+    "en": "ENGLISH CONVERSATION CIRCLE"
+  },
+  "pdf_default_lang": "en",
+  "pdf_kicker_fallback": "ENGLISH CONVERSATION CIRCLE",
+  "memory_enabled": false,
+  "structure": {
+    "corner_parts": 3,
+    "corner_total": 30,
+    "per_part": [
+      8,
+      12
+    ],
+    "stations": 5,
+    "per_station": [
+      2,
+      3
+    ],
+    "corner_tolerance": 2
+  },
+  "labels": {
+    "part": "Part",
+    "station": "Station",
+    "level": "Level",
+    "duration": "Duration",
+    "grammar": "Grammar",
+    "topics": "Topics",
+    "format": "Format",
+    "hint": "Keywords",
+    "time": "Session plan",
+    "stage": "Stage",
+    "minutes": "Duration",
+    "vocab": "Vocabulary",
+    "language": "English"
+  }
+}

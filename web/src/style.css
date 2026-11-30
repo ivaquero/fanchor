@@ -19,6 +19,11 @@ body[data-lang="es"] {
   --accent-soft: #f9ece8;
 }
 
+body[data-lang="en"] {
+  --accent: #2f6b4f;
+  --accent-soft: #eaf3ed;
+}
+
 * {
   box-sizing: border-box;
 }

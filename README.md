@@ -1,10 +1,11 @@
 # anchor —— 语言角主持台
 
-为「≤10 人、90 分钟」的平等圆桌生成可直接朗读的主持脚本。同一套引擎、同一份配置，
-服务两门语言：
+为「≤10 人、90 分钟」的平等圆桌生成可直接朗读的主持脚本。同一套引擎、同一份配置结构，
+服务三门语言：
 
 | 形态      | 语言     | 考试体系              | 入口         |
 | --------- | -------- | --------------------- | ------------ |
+| `english` | 英语     | CEFR（B1–C2）         | 技能包 + Web |
 | `french`  | 法语     | DELF / DALF（B1–C2）  | 技能包 + Web |
 | `spanish` | 西班牙语 | DELE / SIELE（B1–C2） | 技能包 + Web |
 
@@ -12,8 +13,8 @@
 
 - **Web 应用**（`server/` + `engine/` + `data/`）：团队共用的在线版，选场地、定语法点、
   挑话题，产出简报，后续接云端模型生成脚本。
-- **技能包**（`french/`、`spanish/`）：原 WorkBuddy 技能形态，整体复制进宿主
-  技能目录即可用；引擎由 `engine/` 同步过去，保持逐字节相同。
+- **技能包**（`english/`、`french/`、`spanish/`）：原 WorkBuddy 技能形态，整体复制进
+  宿主技能目录即可用；引擎由 `engine/` 同步过去，保持逐字节相同。
 
 ## 本地运行
 
@@ -70,8 +71,9 @@ anchor/
 │   ├── sample.py           联调样例：从题库反推草稿（不调模型）
 │   └── corner_pdf.py       朗读版 PDF（render_pdf_text 可直接吃字符串）
 ├── data/
-│   ├── draft.schema.v2.json  草稿契约（两语言共用）
-│   ├── fr/                 profile.json + assets/（配置、题库、schema）
+│   ├── draft.schema.v2.json  草稿契约（各语言共用）
+│   ├── en/                 profile.json + assets/（配置、题库、schema）
+│   ├── fr/                 同上
 │   └── es/                 同上
 ├── server/
 │   ├── app.py              FastAPI：intake / 简报 / 生成 / 渲染 / PDF（零存储）
@@ -86,7 +88,8 @@ anchor/
 ├── .github/workflows/verify.yml  CI：干净环境重跑闸门（--strict）
 ├── tests/                  引擎回归 + HTTP 冒烟（unittest）
 │   └── js/                 本机历史的 node 测试（node --test，不走 npm）
-├── french/                 技能包（引擎由 sync 同步）
+├── english/                技能包（引擎由 sync 同步）
+├── french/                 同上
 ├── spanish/                同上
 ├── core/                   schema 主源（两份 JSON Schema，没有引擎副本）
 └── tools/
@@ -112,9 +115,9 @@ oxlint 默认只把 findings 记为警告，退出码仍是 0，不这样设闸�
 `core/assets/*.schema.v1.json` 是唯一可编辑的编辑器 schema。改完同步：
 
 ```bash
-python tools/sync_core.py            # 主源 → 两个技能包
+python tools/sync_core.py            # 主源 → 三个技能包
 python tools/sync_core.py --check    # 只比对，不写盘
-python tools/parity_check.py         # 两包一致性与配置形状
+python tools/parity_check.py         # 三包一致性与配置形状
 python tools/verify_all.py           # 全部门禁，末尾给摘要（uv run python … 亦可）
 ```
 
@@ -123,7 +126,7 @@ Web 端由 `data/<lang>/profile.json` 提供，同一个进程可同时服务多
 
 ## 闸门与 CI
 
-`tools/verify_all.py` 是唯一的入口（23 步）：同步、双生包一致性、两个包各自的配置/题库/
+`tools/verify_all.py` 是唯一的入口（27 步）：同步、三包一致性、每个包各自的配置/题库/
 审计/自检、ruff、ty、依赖声明、oxlint、oxfmt、本机历史、单元测试、rumdl、行尾、表格。
 
 本机缺某个工具时那一步标 `—` 跳过、不红灯 —— 但 CI 不能这样：少装一个工具，闸门悄悄
@@ -228,7 +231,7 @@ export ANCHOR_LLM_TIMEOUT=180
 ## 技能包自检
 
 ```bash
-cd french                          # 或 spanish
+cd english                         # 或 french / spanish
 python scripts/corner_config.py           # 加载并校验 assets/*-corner-config.json
 python scripts/corner_bank.py check       # 校验 assets/questions/ 下全部题库
 python scripts/corner_audit.py            # schema / 身份 / 文档 ↔ 配置 / 纯度
@@ -250,7 +253,7 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 
 | 能力                                   | 状态                                        |
 | -------------------------------------- | ------------------------------------------- |
-| 引擎多语言化（单进程 fr/es）           | 完成                                        |
+| 引擎多语言化（单进程 en/fr/es）        | 完成                                        |
 | intake API + 向导 + 简报               | 完成                                        |
 | 草稿契约 + 提示词 + 渲染 + PDF         | 完成                                        |
 | 前端（原生 JS + oxlint/oxfmt）         | 完成：源码直出，无构建、无 npm 依赖         |
@@ -258,7 +261,7 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 | BYOK（谁用谁掏额度）                   | 完成：Key 随请求转发，不落盘不记录          |
 | 访问控制                               | 无登录、无身份：平台分享码是唯一的门        |
 | 历史记录                               | 完成：浏览器 IndexedDB，服务端零存储        |
-| 质量门                                 | 完成：23 步 + GitHub Actions（`--strict`）  |
+| 质量门                                 | 完成：27 步 + GitHub Actions（`--strict`）  |
 | 浏览器侧接云端模型（免密钥）           | 云服务激活被拒，暂缓；调用点已收在一处      |
 | 历史进云数据库                         | 不再需要：服务端已无存储，多设备共享另议    |
 | 发布（WorkBuddy Sites）                | 已上线：<https://language-corner.app.workbuddy.host>，分享码 `NPQONZA6XA` |

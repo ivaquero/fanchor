@@ -1,4 +1,4 @@
-"""HTTP 层冒烟测试：无登录、无身份 → 两种语言各走一遍 intake，直到简报。
+"""HTTP 层冒烟测试：无登录、无身份 → 三种语言各走一遍 intake，直到简报。
 
 依赖 fastapi + httpx；没装时整组跳过，不让纯引擎环境（CI 的最小依赖）失败。
 """
@@ -72,10 +72,18 @@ class ApiTest(unittest.TestCase):
     def test_healthz(self) -> None:
         res = self.client.get("/healthz")
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.json()["langs"], ["es", "fr"])
+        self.assertEqual(res.json()["langs"], ["en", "es", "fr"])
+
+    def test_profiles_report_native_language(self) -> None:
+        """前端按钮写目标语言的自称，来源必须是档案而不是前端写死的二元判断。"""
+        body = self.client.get("/api/profiles").json()
+        native = {item["lang"]: item["native"] for item in body}
+        self.assertEqual(native["en"], "English")
+        self.assertEqual(native["fr"], "français")
+        self.assertEqual(native["es"], "español")
 
     def test_intake_to_brief(self) -> None:
-        for lang in ("fr", "es"):
+        for lang in ("en", "fr", "es"):
             with self.subTest(lang=lang):
                 answers: dict[str, list[str]] = {}
                 memory: dict = {}

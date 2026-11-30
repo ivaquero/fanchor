@@ -589,19 +589,19 @@
     ],
     "time_allocation": [
       {
-        "phase": "acogida",
+        "phase": "accueil",
         "label": "集合与路线讲介",
         "pct": 0.089,
         "minutes": 8
       },
       {
-        "phase": "estacion",
+        "phase": "station",
         "label": "站点走访（5 站）",
         "pct": 0.778,
         "minutes": 70
       },
       {
-        "phase": "cierre",
+        "phase": "cloture",
         "label": "收尾",
         "pct": 0.133,
         "minutes": 12
@@ -610,19 +610,19 @@
   },
   "time_allocation": [
     {
-      "phase": "apertura",
+      "phase": "ouverture",
       "label": "开场",
       "pct": 0.111,
       "minutes": 10
     },
     {
-      "phase": "rompehielos",
+      "phase": "brise_glace",
       "label": "破冰",
       "pct": 0.067,
       "minutes": 6
     },
     {
-      "phase": "tema",
+      "phase": "theme",
       "label": "话题引入",
       "pct": 0.156,
       "minutes": 14
@@ -634,7 +634,7 @@
       "minutes": 50
     },
     {
-      "phase": "cierre",
+      "phase": "cloture",
       "label": "结语",
       "pct": 0.111,
       "minutes": 10
@@ -832,13 +832,13 @@
       "Otros"
     ],
     "phase_labels": {
-      "apertura": "Apertura",
-      "rompehielos": "Rompehielos",
-      "tema": "Tema",
+      "ouverture": "Apertura",
+      "brise_glace": "Rompehielos",
+      "theme": "Tema",
       "discusion": "Discusión",
-      "cierre": "Cierre",
-      "acogida": "Acogida",
-      "estacion": "Estación"
+      "cloture": "Cierre",
+      "accueil": "Acogida",
+      "station": "Estación"
     },
     "section_labels": {
       "time_allocation": "环节时间分配",

@@ -121,6 +121,13 @@ function toast(message) {
 
 /* ---------------- 顶栏 ---------------- */
 
+// 目标语言的自称由服务端 `/api/profiles` 的 `native` 给出（français / español /
+// English）。原先这里写死「fr ? Français : Español」，加第三门语言时按钮会跟着错。
+function langLabel(lang) {
+  const profile = state.profiles.find((p) => p.lang === lang);
+  return profile?.native || profile?.name || lang;
+}
+
 function renderLangs() {
   const box = $("#langs");
   box.replaceChildren();
@@ -133,7 +140,7 @@ function renderLangs() {
           "aria-pressed": String(profile.lang === state.lang),
           onclick: () => chooseLang(profile.lang),
         },
-        profile.lang === "fr" ? "Français" : "Español",
+        langLabel(profile.lang),
       ),
     );
   }
@@ -889,7 +896,7 @@ function renderHistory(runs) {
       el(
         "span",
         { class: "run-meta" },
-        `${fmtTime(run.created_at)} · ${run.lang === "fr" ? "Français" : "Español"} · ${
+        `${fmtTime(run.created_at)} · ${langLabel(run.lang)} · ${
           run.questions
         } 题 / ${run.minutes} 分钟`,
         run.mock ? el("em", { class: "run-tag" }, "样例") : null,
