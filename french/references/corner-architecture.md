@@ -291,7 +291,7 @@ assets/fr-corner-config.json   唯一数据源（可选项 + 提问编排 + 风�
 返回 **`SkillConfig`** 实例，对外暴露稳定查询 API（返回值均为普通 Python 对象）：
 
 | API                                                                       | 返回                                                                            |
-|---------------------------------------------------------------------------|---------------------------------------------------------------------------------|
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `primary_grammar_options()`                                               | `list[Option]` —— 语法点选项（`grammar_primary`）                               |
 | `secondary_grammar_options(primary_ids)`                                  | `list[Option]` —— 二级条目（依赖 `grammar_primary`，去重）                      |
 | `level_options()` / `scale_options()` / `topic_options()`                 | `list[Option]`；`topic_options()` 亦可作为 `source: "topic_dimensions"` 使用    |
@@ -434,7 +434,7 @@ if session.is_intake_done():
 `SkillSession` 公共方法一览：
 
 | 方法                                                  | 说明                                                                                                   |
-|-------------------------------------------------------|--------------------------------------------------------------------------------------------------------|
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `ask_next() -> list[dict]`                            | 返回当前问题**全部分组**负载；`[]` 表示 intake 完成                                                    |
 | `submit(question_id, choices, replace=False) -> None` | 提交某分组答案（value/id 列表）；跨分组去重合并；超 `max_choices` 抛 `ConfigError`；`replace` 为换答案 |
 | `is_intake_done() -> bool`                            | 全部问题已收集返回 `True`（用于 `export_brief` 守卫，与 `ask_next()==[]` 同源）                        |
@@ -507,8 +507,8 @@ python scripts/corner_audit.py                         # 五段：schema → 身
 
 | 项                          | 本包取值                                                                                                                                  |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `meta.skill_name`           | `french`                                                                                                                           |
-| `meta.source_of_truth`      | `skills/french/assets/fr-corner-config.json`（JSON 自身为唯一数据源）                                                              |
+| `meta.skill_name`           | `french`                                                                                                                                  |
+| `meta.source_of_truth`      | `skills/french/assets/fr-corner-config.json`（JSON 自身为唯一数据源）                                                                     |
 | `meta.brief_filename`       | `fr-corner-brief.md`                                                                                                                      |
 | `grammar_points`（一级 id） | `adj_adv` / `indicatif` / `pronoms` / `relatives_conj` / `modes` / `nonfinis_passif` / `fragments`（各含法语二级条目）                    |
 | `exam.levels`               | `DELF B1` / `DELF B2` / `DALF C1` / `DALF C2`                                                                                             |

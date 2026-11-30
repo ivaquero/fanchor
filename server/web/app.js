@@ -14,6 +14,9 @@ const state = {
   stats: null,
   warnings: [],
   mock: false,
+  source: "",
+  llmReady: false,
+  busy: false,
 };
 
 async function api(path, body) {
@@ -29,7 +32,11 @@ async function api(path, body) {
     if (typeof detail === "string") message = detail;
     else if (detail?.errors?.length) message = detail.errors.slice(0, 3).join("；");
     else if (detail?.message) message = detail.message;
-    throw new Error(message);
+    const err = new Error(message);
+    err.status = res.status;
+    err.code = typeof detail === "object" && detail ? detail.code || "" : "";
+    err.detail = detail;
+    throw err;
   }
   return data;
 }
@@ -381,7 +388,7 @@ async function showBrief() {
   }
 }
 
-function renderBrief() {
+function renderBrief(notice = "") {
   const copy = el(
     "button",
     {
@@ -394,11 +401,13 @@ function renderBrief() {
     },
     "复制简报",
   );
-  const build = el(
-    "button",
-    { class: "btn", type: "button", onclick: () => generate(build) },
-    "生成脚本",
-  );
+  const build = state.llmReady
+    ? el("button", { class: "btn", type: "button", onclick: () => generate(build) }, "生成脚本")
+    : el(
+        "button",
+        { class: "btn", type: "button", onclick: () => generate(null, { sample: true }) },
+        "用样例走通",
+      );
   const restart = el(
     "button",
     { class: "btn ghost", type: "button", onclick: () => chooseLang(state.lang, true) },
@@ -412,12 +421,15 @@ function renderBrief() {
     el(
       "p",
       { class: "lede" },
-      "这份简报就是生成主持脚本的输入。当前先用题库里的样例走通渲染与 PDF，接入云端模型后即可按话题现场生成。",
+      state.llmReady
+        ? "这份简报就是生成主持脚本的输入：模型只出题目与提示词，编号、等级前缀、时间表与校验都在服务端完成。"
+        : "服务端没有配置模型通道，现在还只能用题库里的样例走通渲染与 PDF。配上 ANCHOR_LLM_BASE_URL / API_KEY / MODEL 后，这里会按你选的话题现场生成。",
     ),
   );
   $("#app").replaceChildren(
     head,
     progressChips(),
+    notice ? el("ul", { class: "warns" }, el("li", {}, notice)) : null,
     el("pre", { class: "brief" }, state.brief),
     el("div", { class: "actions" }, build, copy, restart),
   );
@@ -426,32 +438,82 @@ function renderBrief() {
 
 /* ---------------- 生成与结果 ---------------- */
 
-async function generate(button) {
+// 三段式生成是 5 次连续调用，前端没有进度可拿，只能按阶段轮播文案。
+const STAGES = ["正在拟骨架…", "正在逐部分出题…", "正在整理生词…"];
+
+function startTicker(button) {
+  let i = 0;
+  return setInterval(() => {
+    i = (i + 1) % STAGES.length;
+    button.textContent = STAGES[i];
+  }, 4500);
+}
+
+async function applyResult(draft, { mock, source } = {}) {
+  const data = await api("/api/render", {
+    lang: state.lang,
+    answers: state.answers,
+    draft,
+  });
+  state.draft = draft;
+  state.md = data.md;
+  state.bank = data.bank;
+  state.stats = data.stats;
+  state.warnings = data.warnings || [];
+  state.mock = Boolean(mock);
+  state.source = source || "";
+  renderResult();
+}
+
+async function generate(button, { sample = false } = {}) {
+  if (state.busy) return;
+  state.busy = true;
+  const label = button?.textContent || "生成脚本";
+  let ticker = null;
   if (button) {
     button.disabled = true;
-    button.textContent = "正在生成…";
+    button.textContent = sample ? "正在取样例…" : STAGES[0];
+    ticker = sample ? null : startTicker(button);
   }
   try {
-    const mock = await api("/api/mock", { lang: state.lang, answers: state.answers });
-    state.draft = mock.draft;
-    state.mock = Boolean(mock.mock);
-    const data = await api("/api/render", {
+    if (sample) {
+      const data = await api("/api/mock", {
+        lang: state.lang,
+        answers: state.answers,
+      });
+      await applyResult(data.draft, { mock: true, source: data.source });
+      return;
+    }
+    const data = await api("/api/generate", {
       lang: state.lang,
       answers: state.answers,
-      draft: mock.draft,
     });
+    state.draft = data.draft;
     state.md = data.md;
+    state.bank = data.bank;
     state.stats = data.stats;
     state.warnings = data.warnings || [];
-    state.bank = data.bank;
-    renderResult(mock.source);
+    state.mock = false;
+    state.source = data.info?.model || "";
+    renderResult();
   } catch (err) {
-    state.error = err.message;
-    if (button) {
-      button.disabled = false;
-      button.textContent = "生成脚本";
+    if (err.code === "llm_unavailable") {
+      state.llmReady = false;
+      renderBrief(err.message);
+      return;
     }
-    toast(err.message);
+    if (err.code === "draft_invalid") {
+      toast(`模型给的草稿有 ${err.detail?.errors?.length || 0} 处不合规，可以再生成一次`);
+    } else {
+      toast(err.message);
+    }
+  } finally {
+    if (ticker) clearInterval(ticker);
+    if (button?.isConnected) {
+      button.disabled = false;
+      button.textContent = label;
+    }
+    state.busy = false;
   }
 }
 
@@ -499,9 +561,12 @@ async function savePdf(button) {
   }
 }
 
-function renderResult(source) {
+function renderResult() {
   const stats = state.stats || {};
   const meta = state.bank?.meta || {};
+  const lede = state.mock
+    ? `这是联调样例（取自题库 ${state.source || "内置题库"}），用来验证渲染与排版；配置模型通道后，同一套规则会按你选的话题出题。`
+    : `已按你的简报生成${state.source ? `（${state.source}）` : ""}；题目编号、等级前缀、时间表与版式全部由服务端推导。`;
   const chips = el(
     "div",
     { class: "progress" },
@@ -517,13 +582,7 @@ function renderResult(source) {
     {},
     el("p", { class: "eyebrow" }, "SCRIPT"),
     el("h1", {}, meta.title || "主持脚本"),
-    el(
-      "p",
-      { class: "lede" },
-      state.mock
-        ? `这是联调样例（取自题库 ${source}），用来验证渲染与排版；接入云端模型后同一套规则会按你选的话题出题。`
-        : "已按题库规则生成，可下载 Markdown 或 PDF。",
-    ),
+    el("p", { class: "lede" }, lede),
     state.mock ? el("span", { class: "badge" }, "样例内容 · 未接模型") : null,
   );
   const actions = el(
@@ -566,9 +625,16 @@ function renderResult(source) {
 
 async function boot() {
   try {
-    const res = await fetch("/api/profiles");
+    const [res, cap] = await Promise.all([
+      fetch("/api/profiles"),
+      fetch("/api/capabilities").catch(() => null),
+    ]);
     if (!res.ok) throw new Error(`语言清单读取失败（${res.status}）`);
     state.profiles = await res.json();
+    if (cap?.ok) {
+      const info = await cap.json();
+      state.llmReady = Boolean(info.llm);
+    }
     renderLangs();
     if (state.lang && state.profiles.some((p) => p.lang === state.lang)) {
       state.memory = JSON.parse(localStorage.getItem(`anchor.memory.${state.lang}`) || "{}");

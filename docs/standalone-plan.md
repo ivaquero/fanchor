@@ -1,32 +1,34 @@
 # anchor 独立软件化施工方案
 
-> 版本 v0.1（2026-11-30）· 状态：**待评审，尚未动工**
+> 版本 v0.2（2026-11-30）· 状态：**M0–M3 已实现；生成通道已打通（服务端可选）**
 > 目标：把 `french` / `spanish` 两个 WorkBuddy 技能包，改造成一个可在线发布、
 > 团队成员共用的 Web 应用；保留现有引擎与闸门，不重写已验证的逻辑。
 
 ## 0. 一句话结论
 
 **Python 引擎留在服务端做「题单、校验、渲染、PDF」，对话式 intake 搬到 Web，
-内容生成交给云端免密钥大模型，应用以单端口 FastAPI 发布，记录落云数据库。**
+内容生成交给大模型（模型只出结构化草稿），应用以单端口 FastAPI 发布，记录落云数据库。**
 
 四条基线决策：
 
 1. 不把 5.5k 行 Python 引擎重写成 TypeScript —— 重写等于把审计闸门和硬约束全部重做一遍。
 2. 不让大模型直接写 Markdown —— 它只输出**结构化 JSON**，Markdown 与 PDF 由服务端渲染，
    题文 / 等级 / 提示词从同一份数据出，天然通过现有 `corner_bank verify`。
-3. 大模型调用放在**浏览器**（WorkBuddy 云服务 SDK，免密钥），服务端只做纯计算、不存会话。
+3. 大模型调用原计划放在**浏览器**（WorkBuddy 云服务 SDK，免密钥）；该环境未开通，
+   改为**服务端可选通道**（OpenAI 兼容，Key 只从部署环境变量读）。调用点收在
+   `server/llm.py` 一处，云服务开通后换回浏览器直连，`/api/generate` 契约不变。
 4. 前端**零构建**（原生 HTML/CSS/JS），由同一个 FastAPI 进程托管，部署只有一个端口。
 
 ## 1. 现状盘点
 
-| 资产                                        | 现在的角色                   | 改造动作                                        |
-| ------------------------------------------- | ---------------------------- | ----------------------------------------------- |
-| `core/scripts/`（5 个引擎 + 审计，5.5k 行） | 技能包唯一真源               | 参数化语言身份、拆出纯函数、暴露 HTTP 层        |
-| `assets/*-corner-config.json`               | 选项与取值的唯一数据源       | 原样迁入 `data/<lang>/`，补 `structure` 段      |
-| `assets/questions/*.json`                   | 题库（8 份）                 | 作为初始题库导入云库，继续走 verify             |
-| `SKILL.md`（510 行）                        | 方法论 + 审计比对基准        | 拆成「运行时 prompt 模板」与「维护文档」        |
-| `tools/sync_core.py` 等                     | 防漂移、双包一致性、一键闸门 | 保留，扫描范围扩到 `data/` 与 `server/`         |
-| 两个技能包目录                              | WorkBuddy 聊天入口           | V1 冻结为镜像（仍可同步），Web 稳定后再决定去留 |
+| 资产                                             | 现在的角色                   | 改造动作                                        |
+| ------------------------------------------------ | ---------------------------- | ----------------------------------------------- |
+| `engine/`（5 个引擎 + 审计 + 草稿管线，5.5k 行） | 技能包唯一真源               | 参数化语言身份、拆出纯函数、暴露 HTTP 层        |
+| `assets/*-corner-config.json`                    | 选项与取值的唯一数据源       | 原样迁入 `data/<lang>/`，补 `structure` 段      |
+| `assets/questions/*.json`                        | 题库（8 份）                 | 作为初始题库导入云库，继续走 verify             |
+| `SKILL.md`（510 行）                             | 方法论 + 审计比对基准        | 拆成「运行时 prompt 模板」与「维护文档」        |
+| `tools/sync_core.py` 等                          | 防漂移、双包一致性、一键闸门 | 保留，扫描范围扩到 `data/` 与 `server/`         |
+| 两个技能包目录                                   | WorkBuddy 聊天入口           | V1 冻结为镜像（仍可同步），Web 稳定后再决定去留 |
 
 可直接复用的部分比想象中多：`ask_next()` 返回的就是**已排好序、带 `recommended` 标记的
 问题负载**，前端可以通用渲染，不必重写「推荐置顶 / 分组 / 依赖题」的逻辑。
@@ -66,13 +68,13 @@ flowchart LR
     E[anchor 引擎]
     T[Typst]
   end
-  W -->|/api/answer /api/render| P
+  W -->|/api/answer /api/render /api/generate| P
   P --> E
   E --> T
+  P -->|可选：OpenAI 兼容通道| L
   S --> A
   S --> D
   S --> F
-  W -->|生成请求| L
 ```
 
 请求怎么走：
@@ -96,16 +98,17 @@ flowchart LR
 
 ```text
 anchor/
-├── engine/                     # 由 core 演进，可 import
-│   └── engine/
-│       ├── profile.py          # 语言档案（取代模块级 identity 常量）
-│       ├── config.py           # 原 corner_config
-│       ├── session.py          # 原 corner_skill（记忆改为注入）
-│       ├── bank.py             # 原 corner_bank（校验拆成纯函数）
-│       ├── render.py           # 新增：JSON draft → bank + Markdown
-│       ├── prompt.py           # 新增：配置 + 模板 → system/user prompt
-│       ├── pdf.py              # 原 corner_pdf（暴露 render_pdf）
-│       └── audit.py            # 原 corner_audit（可 import）
+├── engine/                     # 唯一可编辑的引擎副本（由 core 演进而来）
+│   ├── profile.py              # 语言档案（取代模块级 identity 常量）
+│   ├── corner_config.py        # 配置加载与记忆
+│   ├── corner_skill.py         # intake 状态机（记忆改为注入）
+│   ├── corner_bank.py          # 题库校验 / 渲染（校验拆成纯函数）
+│   ├── corner_audit.py         # 审计（可 import）
+│   ├── corner_pdf.py           # 朗读版 PDF（暴露 render_pdf_text）
+│   ├── draft.py                # 草稿契约（JSON → 校验 → 归一化）
+│   ├── prompt.py               # 配置 + 模板 → 三段提示词
+│   ├── render.py               # 草稿 → 题库 + Markdown
+│   └── sample.py               # 联调样例：题库反推草稿
 ├── data/
 │   ├── fr/{corner-config.json, questions/, prompts/, references/}
 │   └── es/{同上}
@@ -253,6 +256,11 @@ HTTP 接口（全部无状态）：
 
 合计约 **20 人日**（单人 4 周）。若要更快的 V1 闭环，可砍 M4 的历史与分享（省 2–3 天），
 先做「生成 → 下载」，登录沿用邀请码。
+
+**当前进度（2026-11-30）**：M1–M3 已完成并通过 `verify_all`；生成通道已打通
+（`/api/generate`，三段式 + 坏输出回传重试），但走的是服务端环境变量，不是浏览器免密钥 ——
+云服务开通被拒，M0 的环境与 M4 的登录 / 云库都还空着。下一步要么重新开通云服务，
+要么先按服务端通道发布，把登录换成团队邀请码。
 
 ## 12. 质量门与回归
 

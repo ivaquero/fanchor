@@ -5,7 +5,9 @@
 
 from __future__ import annotations
 
+import os
 import unittest
+from unittest import mock
 
 try:
     from fastapi.testclient import TestClient  # ty: ignore[import-not-found]
@@ -190,6 +192,28 @@ class ApiTest(unittest.TestCase):
     def test_unknown_lang(self) -> None:
         res = self.client.post("/api/answer", json={"lang": "de", "answers": {}})
         self.assertEqual(res.status_code, 404)
+
+    def test_capabilities_reports_llm(self) -> None:
+        res = self.client.get("/api/capabilities")
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertIsInstance(body["llm"], bool)
+        self.assertTrue(body["mock"])
+
+    def test_generate_without_channel(self) -> None:
+        """没配 ANCHOR_LLM_* 时必须明说不可用，而不是悄悄返回样例。"""
+        answers = self._intake("fr")
+        env = {
+            "ANCHOR_LLM_BASE_URL": "",
+            "ANCHOR_LLM_API_KEY": "",
+            "ANCHOR_LLM_MODEL": "",
+        }
+        with mock.patch.dict(os.environ, env):
+            res = self.client.post(
+                "/api/generate", json={"lang": "fr", "answers": answers}
+            )
+        self.assertEqual(res.status_code, 503, res.text)
+        self.assertEqual(res.json()["detail"]["code"], "llm_unavailable")
 
 
 if __name__ == "__main__":

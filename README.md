@@ -3,9 +3,9 @@
 为「≤10 人、90 分钟」的平等圆桌生成可直接朗读的主持脚本。同一套引擎、同一份配置，
 服务两门语言：
 
-| 形态 | 语言 | 考试体系 | 入口 |
-| --- | --- | --- | --- |
-| `french` | 法语 | DELF / DALF（B1–C2） | 技能包 + Web |
+| 形态      | 语言     | 考试体系              | 入口         |
+| --------- | -------- | --------------------- | ------------ |
+| `french`  | 法语     | DELF / DALF（B1–C2）  | 技能包 + Web |
 | `spanish` | 西班牙语 | DELE / SIELE（B1–C2） | 技能包 + Web |
 
 仓库现在有两种交付形态：
@@ -18,12 +18,12 @@
 ## 本地运行
 
 ```bash
-# 依赖（uv 或 pip 均可）
-uv venv .venv
-uv pip install --python .venv/Scripts/python.exe -r server/requirements.txt
+# 依赖（uv 或 pip 均可）；虚拟环境放仓库外，免得 eolcheck 扫进去
+uv venv D:/venvs/anchor
+uv pip install --python D:/venvs/anchor/Scripts/python.exe -r server/requirements.txt
 
 # 启动；浏览器打开 http://127.0.0.1:8000
-.venv/Scripts/python.exe -m uvicorn server.app:app --host 127.0.0.1 --port 8000
+D:/venvs/anchor/Scripts/python.exe -m uvicorn server.app:app --host 127.0.0.1 --port 8000
 ```
 
 发布环境只有一条约束：**单端口、监听 `$PORT`、绑定 `0.0.0.0`**。
@@ -51,9 +51,9 @@ anchor/
 │   ├── web/                原生前端（index.html / app.js / style.css）
 │   └── requirements.txt
 ├── tests/                  引擎回归 + HTTP 冒烟（unittest）
-├── french/          技能包（引擎由 sync 同步）
-├── spanish/
-├── core/            旧路径镜像（引擎 + schema 主源）
+├── french/                 技能包（引擎由 sync 同步）
+├── spanish/                同上
+├── core/                   旧路径镜像（引擎 + schema 主源）
 └── tools/
     ├── sync_core.py        主源 → 各包 scripts/（--check 拦漂移）
     ├── parity_check.py     双生包一致性：字节 / 节骨架 / 配置形状
@@ -76,25 +76,49 @@ Web 端由 `data/<lang>/profile.json` 提供，同一个进程可同时服务多
 
 ## Web 接口
 
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| GET | `/healthz` | 探活，返回版本与可用语言 |
-| GET | `/api/profiles` | 语言清单（名称、考试体系、场地） |
-| POST | `/api/answer` | 提交同屏多题，返回下一轮题；`submits=[]` 只取题 |
-| POST | `/api/brief` | intake 完成后返回简报 Markdown |
-| GET | `/api/draft/schema` | 草稿 JSON Schema（结构化输出用） |
-| POST | `/api/prompt` | 取提示词：`stage=outline / part / vocab` |
-| POST | `/api/render` | 草稿 → 题库 + Markdown + 统计（出稿前跑题库与 md 双闸门） |
-| POST | `/api/pdf` | Markdown → PDF；`typst` 缺失时返回 503 并提示改用浏览器打印 |
-| POST | `/api/mock` | 联调样例：从已有题库反推草稿，响应带 `mock=true` |
+| 方法 | 路径                | 说明                                                        |
+| ---- | ------------------- | ----------------------------------------------------------- |
+| GET  | `/healthz`          | 探活，返回版本与可用语言                                    |
+| GET  | `/api/profiles`     | 语言清单（名称、考试体系、场地）                            |
+| GET  | `/api/capabilities` | 模型通道是否可用；前端据此决定按钮文案                      |
+| POST | `/api/answer`       | 提交同屏多题，返回下一轮题；`submits=[]` 只取题             |
+| POST | `/api/brief`        | intake 完成后返回简报 Markdown                              |
+| GET  | `/api/draft/schema` | 草稿 JSON Schema（结构化输出用）                            |
+| POST | `/api/prompt`       | 取提示词：`stage=outline / part / vocab`                    |
+| POST | `/api/generate`     | 简报 → 模型草稿 → 题库 + Markdown；没配通道时 503           |
+| POST | `/api/render`       | 草稿 → 题库 + Markdown + 统计（出稿前跑题库与 md 双闸门）   |
+| POST | `/api/pdf`          | Markdown → PDF；`typst` 缺失时返回 503 并提示改用浏览器打印 |
+| POST | `/api/mock`         | 联调样例：从已有题库反推草稿，响应带 `mock=true`            |
 
-服务端**无状态**：不写记忆、不存会话、不调模型。记忆由前端带来并回传，
-这样重启不丢数据、多用户不会串。
+服务端**无状态**：不写记忆、不存会话。记忆由前端带来并回传，这样重启不丢数据、
+多用户不会串。
 
 生成链路的边界很清楚：**模型只产出 `data/draft.schema.v2.json` 那种结构化草稿**
 （题文、CEFR、提示词），题号、计数、等级前缀、时间表与 Markdown 全部由服务端推导。
 所以「模型写歪了」只会体现为字段级错误，`/api/render` 会回 422 并带 `errors[]`，
 前端可以原样丢回模型重试 —— 不会产出一份打不开的稿子。
+
+## 模型通道
+
+`/api/generate` 走三段式提示词（骨架 → 逐部分题目 → 生词表），每段最多问两次：
+首次输出不合格就把坏输出和错误一起回传，第二次仍失败才放弃。通道是 OpenAI 兼容的
+`/chat/completions`，由三个环境变量开关：
+
+```bash
+export ANCHOR_LLM_BASE_URL=https://api.example.com/v1
+export ANCHOR_LLM_API_KEY=sk-...
+export ANCHOR_LLM_MODEL=some-model
+# 可选，默认 180 秒
+export ANCHOR_LLM_TIMEOUT=180
+```
+
+三项缺一项就当作没配：`/api/generate` 返回 503 `llm_unavailable`，前端明说「当前只能
+用样例走通」并给按钮 —— 不会静默换成样例糊弄过去。Key 只从进程环境读，不进仓库、
+不进前端、不落盘。
+
+原方案是浏览器直连云服务（免密钥），但云服务环境未开通，浏览器侧没有可用的模型入口。
+现在调用点收在 `server/llm.py` 一处；开通后把它换成浏览器直连即可，`/api/generate`
+的契约不变。
 
 ## 技能包自检
 
@@ -117,13 +141,14 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 
 ## 进度
 
-| 能力 | 状态 |
-| --- | --- |
-| 引擎多语言化（单进程 fr/es） | 完成 |
-| intake API + 向导 + 简报 | 完成 |
-| 草稿契约 + 提示词 + 渲染 + PDF | 完成 |
-| 浏览器侧接云端模型（免密钥） | 待接入（先用 `/api/mock` 联调） |
-| 登录 / 云库 / 历史 / 分享 | 待接入 |
-| 发布（WorkBuddy Sites） | 待首次发布 |
+| 能力                                   | 状态                                        |
+| -------------------------------------- | ------------------------------------------- |
+| 引擎多语言化（单进程 fr/es）           | 完成                                        |
+| intake API + 向导 + 简报               | 完成                                        |
+| 草稿契约 + 提示词 + 渲染 + PDF         | 完成                                        |
+| 生成通道（OpenAI 兼容，服务端）        | 完成：三段式 + 坏输出回传重试               |
+| 浏览器侧接云端模型（免密钥）           | 待云服务开通后切换；调用点已收在一处        |
+| 登录 / 云库 / 历史 / 分享              | 待接入                                      |
+| 发布（WorkBuddy Sites）                | 待首次发布                                  |
 
 施工方案与里程碑见 `docs/standalone-plan.md`。

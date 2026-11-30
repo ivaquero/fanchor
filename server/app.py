@@ -1,7 +1,11 @@
-"""anchor Web 服务：intake 题单 + 简报 + 产物渲染。
+"""anchor Web 服务：intake 题单 + 简报 + 生成 + 渲染。
 
-服务端只做**纯计算**：不存会话、不写记忆、不调用大模型。记忆由前端带来，
-生成结果由前端保存；这样同一个进程可以同时服务多门语言，重启也不丢数据。
+服务端**无状态**：不存会话、不写记忆；记忆由前端带来，生成结果由前端保存。
+同一个进程可以同时服务多门语言，重启也不丢数据。
+
+模型调用是可选的：配置了 `ANCHOR_LLM_*` 环境变量就走 `/api/generate` 真生成，
+没配置就返回 503，前端明确提示并允许退回 `/api/mock` 的样例稿。Key 不落盘、
+不进前端，只从进程环境读。
 
 发布约束（WorkBuddy Sites）：单端口、监听 `$PORT`、静态文件同进程托管。
 """
@@ -30,6 +34,11 @@ from engine.corner_pdf import PdfError, render_pdf_text
 from engine.corner_skill import SkillSession
 from engine.draft import DraftError
 from engine.profile import Profile, load_profile, use
+
+from . import (
+    generate as generate_mod,
+    llm,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "server" / "web"
@@ -102,6 +111,14 @@ class DraftIn(BaseModel):
 class MockIn(BaseModel):
     lang: str
     answers: dict[str, list[str]] = Field(default_factory=dict)
+
+
+class GenerateIn(BaseModel):
+    """真生成：服务端拿简报跑三段提示词，模型只出草稿，渲染仍在服务端。"""
+
+    lang: str
+    answers: dict[str, list[str]] = Field(default_factory=dict)
+    temperature: float = Field(default=0.8, ge=0.0, le=1.5)
 
 
 class PdfIn(BaseModel):
@@ -291,6 +308,57 @@ def mock(body: MockIn) -> dict[str, Any]:
     source = (draft.get("_mock") or {}).get("source")
     draft.pop("_mock", None)
     return {"mock": True, "source": source, "draft": draft}
+
+
+@app.get("/api/capabilities")
+def capabilities() -> dict[str, Any]:
+    """前端据此决定按钮文案：没配模型通道时不假装能生成。"""
+    cfg = llm.settings()
+    return {
+        "llm": cfg is not None,
+        "model": cfg.model if cfg else "",
+        "mock": True,
+    }
+
+
+@app.post("/api/generate")
+def generate_script(body: GenerateIn) -> dict[str, Any]:
+    """简报 → 模型草稿 → 题库 + Markdown。模型只出内容，排版全部由渲染器推导。"""
+    profile = _profile(body.lang)
+    try:
+        with use(profile):
+            cfg = load_config()
+            if not body.answers:
+                raise HTTPException(409, "intake 尚未完成：没有可用的答题参数")
+            draft, info = generate_mod.generate_draft(
+                cfg, body.answers, profile=profile, temperature=body.temperature
+            )
+            out = render_mod.render_draft(
+                draft, cfg, answers=body.answers, profile=profile
+            )
+            return {
+                "draft": draft,
+                "info": info,
+                "md": out.markdown,
+                "bank": out.bank,
+                "stats": out.stats,
+                "warnings": out.warnings,
+            }
+    except llm.LlmError as exc:
+        raise HTTPException(
+            exc.status, {"code": exc.code, "message": str(exc), **exc.detail}
+        ) from None
+    except DraftError as exc:
+        raise HTTPException(
+            422, {"code": "draft_invalid", "errors": exc.errors}
+        ) from None
+    except render_mod.RenderError as exc:
+        raise HTTPException(
+            422,
+            {"code": "render_failed", "errors": exc.errors, "warnings": exc.warnings},
+        ) from None
+    except ConfigError as exc:
+        raise HTTPException(400, str(exc)) from None
 
 
 @app.post("/api/pdf")
