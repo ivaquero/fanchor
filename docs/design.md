@@ -388,14 +388,14 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 
 ## 门禁与 CI
 
-`tools/verify_all.py` 是唯一的入口（27 步）：
+`tools/verify_all.py` 是唯一的入口（28 步）：
 
 ```mermaid
 flowchart TB
     G["uv run python tools/verify_all.py"]
     G --> A["同步与一致性（引擎 · schema · 语言数据）<br/>sync_core --check · parity_check"]
     G --> B["三包 × 4<br/>配置 · 题库 · 审计 · 自检"]
-    G --> C["代码质量<br/>ruff check · ruff format · ty"]
+    G --> C["代码质量<br/>执行位 · ruff check · ruff format · ty"]
     G --> D["依赖与前端<br/>deps_check · oxlint · oxfmt"]
     G --> E["测试与文档<br/>Web 自检 · 本机历史 · rumdl · 行尾 · 表格"]
     A --> R{"任一失败?"}
@@ -404,7 +404,7 @@ flowchart TB
     D --> R
     E --> R
     R -->|"是"| RED["红灯：摘要列出失败步骤"]
-    R -->|"否"| GREEN["绿灯：27/27"]
+    R -->|"否"| GREEN["绿灯：28/28"]
     CI["GitHub Actions<br/>verify.yml --strict"] -.->|"缺工具也算失败"| G
 ```
 
@@ -415,11 +415,17 @@ flowchart TB
 `--strict` 有个盲区值得记住：它拦「跳过」，拦不到「没被加进步骤表」。行尾与两个表格
 步骤原先挂在 `.workbuddy/tools/`（gitignore），CI 里那些文件不存在，于是整个步骤根本
 没被构造出来 —— 闸门在 CI 上悄悄只有 24 步，还报绿。现在 `eolcheck.py` / `tablecheck.py`
-已纳入 `tools/`，三步无条件加入，本地与 CI 都是 27 步。
+已纳入 `tools/`，三个文档类步骤无条件加入，本地与 CI 都是 28 步。
 
 这一步的意义只有一条：拦住「本机绿、线上炸」。上次 `target-version` 写成 `py314`
 就是这样漏过去的 —— Windows 上看不见的问题（文件执行位、行尾差异、PEP 758 语法压缩），
 只有 Linux 跑一遍才现形。
+
+执行位是其中唯一已经「补上本地检查」的一类。ruff 的 EXE001 只在 Linux 报，Windows 上
+`git status` 也看不见模式变化，于是 `git add -A` 抹掉执行位这件事连着发生两次，每次都靠
+CI 才发现。现在 `tools/execbit.py` 直接读索引模式（`git ls-files -s`），两个平台结论一致；
+`--fix` 走 `git update-index --chmod=+x`，只改索引、不动 blob，提交出来是纯模式变更。
+行尾差异没有这个待遇，仍只能靠 Linux 暴露。
 
 ## 工程约定：依赖、版本与发布
 

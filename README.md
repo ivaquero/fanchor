@@ -57,7 +57,7 @@ fanchor/
 | BYOK（谁用谁掏额度）            | 完成：Key 随请求转发，不落盘不记录                                        |
 | 访问控制                        | 无登录、无身份：平台分享码是唯一的门                                      |
 | 历史记录                        | 完成：浏览器 IndexedDB，服务端零存储                                      |
-| 质量门                          | 完成：27 步 + GitHub Actions（`--strict`）                                |
+| 质量门                          | 完成：28 步 + GitHub Actions（`--strict`）                                |
 | 浏览器侧接云端模型（免密钥）    | 云服务激活被拒，暂缓；调用点已收在一处                                    |
 | 历史进云数据库                  | 不再需要：服务端已无存储，多设备共享另议                                  |
 | 发布（WorkBuddy Sites）         | 已上线：<https://language-corner.app.workbuddy.host>，分享码 `NPQONZA6XA` |

@@ -16,7 +16,7 @@
 
 行尾与表格两步曾挂在 `.workbuddy/tools/`（工作区私有、被 gitignore），于是 CI 里
 它们根本不「存在」——`--strict` 只拦「跳过」，拦不到「没被加入」。两个脚本现在移进
-`tools/` 纳入版本库，27 步在本地与 CI 完全一致；`--strict` 仍用来拦「工具没装成」
+`tools/` 纳入版本库，28 步在本地与 CI 完全一致；`--strict` 仍用来拦「工具没装成」
 （例如 CI 里 ruff 没装上），否则闸门会悄悄变短却仍报绿。
 """
 
@@ -77,6 +77,10 @@ def build_steps() -> list[Step]:
         Step("引擎同步", (sys.executable, "tools/sync_core.py", "--check")),
         Step("双生包一致性", (sys.executable, "tools/parity_check.py")),
         *_package_steps(),
+        # 执行位单列一步，不把这件事交给 ruff 的 EXE001：那条规则只在 Linux 报，
+        # Windows 上本地闸门永远绿（`git add -A` 抹位已经发生两次）。这里直接查
+        # 索引模式，两个平台结论一致，报错时也直接指到根因。
+        Step("执行位", (sys.executable, "tools/execbit.py")),
         # `ruff check` 必须带 --no-fix-only：根 pyproject 同时设了 fix 与 fix-only，
         # 只写 --no-fix 仍会静默改文件（见 memory 里的踩坑记录）。
         Step(
