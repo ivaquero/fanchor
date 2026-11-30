@@ -1,3 +1,24 @@
+[project]
+name = "anchor"
+version = "2.0.0a1"
+description = "语言角主持台：为 ≤10 人、90 分钟平等圆桌生成可直接朗读的主持脚本"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115",
+  "pydantic>=2.7",
+  "typst>=0.13",
+  "uvicorn[standard]>=0.30",
+]
+
+[dependency-groups]
+dev = ["httpx>=0.28"]
+
+[tool.uv]
+# 不是一个要被打包导入的库：`python run.py` 与 `python -m unittest` 直接从仓库根跑，
+# 所以只让 uv 管依赖与环境，不做 wheel 构建（也不需要 build backend）。
+package = false
+
 [tool.ruff]
 fix = true
 fix-only = true

@@ -52,7 +52,9 @@ from . import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-WEB = ROOT / "server" / "web"
+# 前端源码在 web/src（Vite 入口是 web/index.html），这里只托管构建产物。
+# 产物入库，所以部署沙箱不需要 Node；改前端必须 `pnpm build`，闸门会拦「没重新构建」。
+DIST = ROOT / "web" / "dist"
 DATA = ROOT / "data"
 
 # 不需要登录就能访问的路径：探活、会话查询、登录本身。
@@ -595,7 +597,18 @@ def pdf(body: PdfIn) -> Response:
 
 @app.get("/")
 def index() -> FileResponse:
-    return FileResponse(WEB / "index.html")
+    page = DIST / "index.html"
+    if not page.is_file():
+        raise HTTPException(
+            503,
+            {
+                "code": "frontend_missing",
+                "message": "前端还没构建：在仓库根目录跑 `pnpm install && pnpm build`",
+            },
+        )
+    return FileResponse(page)
 
 
-app.mount("/static", StaticFiles(directory=WEB), name="static")
+# Vite 产物固定落在 /assets/ 下（文件名带内容哈希，可以长缓存）。
+if (DIST / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")

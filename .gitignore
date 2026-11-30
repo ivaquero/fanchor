@@ -14,6 +14,9 @@ reviews
 .venv/
 __pycache__/
 
+# 前端依赖（产物 web/dist 要入库，见 vite.config.js 的说明）
+node_modules/
+
 # Web 运行时数据：历史库、会话密钥（不入库，也不该换机器）
 .data/
 

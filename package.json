@@ -1,0 +1,14 @@
+{
+  "name": "anchor",
+  "private": true,
+  "type": "module",
+  "description": "语言角主持台前端：原生 JS + Vite，产物由 FastAPI 同端口托管",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^7.1.0"
+  }
+}
