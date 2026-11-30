@@ -78,6 +78,15 @@ def esc(s: str) -> str:
     return SPECIAL.sub(r"\\\1", s)
 
 
+def typst_str(s: str) -> str:
+    """放进 Typst **字符串字面量**（`"…"`）里的转义。
+
+    目前只用于 `#set document(title: "…")`。反斜杠必须先转义：`# Foo\\` 会把结尾
+    的引号一起吃掉，整份文件编译不过 —— 这是实测出来的，不是理论问题。
+    """
+    return s.replace("\\", "\\\\").replace('"', '\\"')
+
+
 def rich(s: str) -> str:
     """行内标记转换：**粗体** -> *粗体*，*斜体* -> _斜体_，其余字符转义。"""
     out: list[str] = []
@@ -417,7 +426,15 @@ def guess_lang(stem: str) -> str:
 
 
 class PdfError(Exception):
-    """PDF 起不来：md 缺标题、typst 缺失或编译失败。"""
+    """PDF 起不来：md 缺标题，或 typst 编译不过这份 md。"""
+
+
+class PdfUnavailable(PdfError):
+    """两条 typst 通道都不可用 —— 环境缺失，不是输入有问题。
+
+    和 `PdfError` 分开，是为了让调用方能给出对的建议：环境缺失可以「改用浏览器
+    打印」，稿件编译不过则要回去改 md。混成一句「PDF 不可用」会把人引向错的方向。
+    """
 
 
 def _compile(typ: Path, pdf: Path, workdir: Path) -> None:
@@ -425,8 +442,12 @@ def _compile(typ: Path, pdf: Path, workdir: Path) -> None:
 
     云端沙箱不一定装了 CLI，但 `pip install typst` 自带二进制；反过来本机开发
     常常只有 scoop 装的 CLI。两条都试，谁可用用谁，都不可用才报错。
+
+    失败要分成两类：编译器**报错**（输入的问题 → `PdfError`）与编译器**根本不存在**
+    （环境的问题 → `PdfUnavailable`）。
     """
-    problems: list[str] = []
+    missing: list[str] = []
+    failed: list[str] = []
     try:
         import typst  # ty: ignore[import-not-found]
     except ImportError:
@@ -436,7 +457,9 @@ def _compile(typ: Path, pdf: Path, workdir: Path) -> None:
             typst.compile(str(typ), output=str(pdf), root=str(workdir))
             return
         except Exception as exc:  # noqa: BLE001 —— 第三方异常类型不稳定
-            problems.append(f"typst 包编译失败：{exc}")
+            failed.append(f"typst 包编译失败：{exc}")
+    else:
+        missing.append("没有 typst 包")
     # CLI 由 PATH 提供，安装位置随机器而异；包内禁止写死本机绝对路径，
     # 故按名称调用，就地抑制 S607（不是放宽全仓规则）。
     try:
@@ -448,13 +471,17 @@ def _compile(typ: Path, pdf: Path, workdir: Path) -> None:
             check=False,
         )
     except FileNotFoundError:
-        problems.append("找不到 typst（pip install typst 或安装 CLI）")
+        missing.append("PATH 上没有 typst CLI")
     else:
         if r.returncode == 0:
             return
-        problems.append((r.stderr or "").strip() or "typst 编译失败")
+        failed.append((r.stderr or "").strip() or "typst CLI 编译失败")
     typ.unlink(missing_ok=True)
-    raise PdfError("；".join(p for p in problems if p))
+    if failed:
+        raise PdfError("；".join(failed))
+    raise PdfUnavailable(
+        "；".join([*missing, "装一个即可：pip install typst，或用 scoop / brew 装 CLI"])
+    )
 
 
 def render_pdf_text(
@@ -472,7 +499,8 @@ def render_pdf_text(
     """Markdown 文本 → 朗读版 PDF；返回成品的绝对路径。
 
     `cwd` 决定 md 里相对路径（图片等）的解析根；Web 端传临时目录。
-    typst 走 PATH，缺失时抛 `PdfError` 让调用方决定降级（浏览器打印）。
+    typst 两条通道都不可用时抛 `PdfUnavailable`（`PdfError` 的子类），让调用方
+    决定降级（浏览器打印）；稿件本身编译不过则抛 `PdfError`。
     """
     pdf_path = Path(pdf)
     if not pdf_path.is_absolute():
@@ -503,7 +531,7 @@ def render_pdf_text(
         meta_lines.append(f"#meta-row[{rich(k)}][{rich(v)}]")
 
     pre = (
-        PREAMBLE.replace("__DOCTITLE__", short.replace('"', '\\"'))
+        PREAMBLE.replace("__DOCTITLE__", typst_str(short))
         .replace("__LANG__", lang)
         .replace("__FONT__", fonts)
         .replace("__KICKER__", kicker)

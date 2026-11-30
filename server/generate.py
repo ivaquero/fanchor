@@ -30,6 +30,11 @@ __all__ = ["generate_draft", "part_sizes"]
 # 再多就是在拿额度换运气，而且用户等的是一份能用的稿子，不是最完美的那份。
 ATTEMPTS = 2
 
+# 只有「模型把内容写歪了」值得重问一次。通道类错误（Key 无效、连不上、超时、
+# 上游 5xx）换一次请求也是同一个结果，重试只是让用户多等一倍（超时最长 180 s，
+# 翻倍就是 6 分钟）并多烧一次额度 —— 所以直接抛。
+RETRYABLE = frozenset({"llm_bad_json", "llm_truncated", "llm_empty"})
+
 
 def part_sizes(total: int, parts: int) -> list[int]:
     """把总题数摊到各部分：留 1 道破冰，余数从前往后各加一。"""
@@ -60,7 +65,7 @@ def _ask(
             )
             return llm.extract_json(text)
         except llm.LlmError as exc:
-            if exc.code == "llm_unavailable":
+            if exc.code not in RETRYABLE:
                 raise
             last = exc
             history = [

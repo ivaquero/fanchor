@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 from server import llm
-from tests.fake_llm import FakeLlm
+from tests.fake_llm import ERROR_MARKER, FakeLlm
 
 try:
     from fastapi.testclient import TestClient  # ty: ignore[import-not-found]
@@ -67,6 +67,20 @@ class ChatTest(unittest.TestCase):
             llm.chat("说明", "问题", settings_override=_cfg(fake, timeout=0.4))
         self.assertEqual(ctx.exception.code, "llm_timeout")
 
+    def test_upstream_error_body_is_not_echoed(self) -> None:
+        """上游错误体只进日志：它可能带内部主机名，而这个响应会送到浏览器。"""
+        with (
+            FakeLlm(mode="server_error") as fake,
+            self.assertLogs("anchor.llm", level="WARNING") as logs,
+            self.assertRaises(llm.LlmError) as ctx,
+        ):
+            llm.chat("说明", "问题", settings_override=_cfg(fake))
+        self.assertEqual(ctx.exception.code, "llm_http_error")
+        self.assertEqual(ctx.exception.detail["upstream_status"], 500)
+        self.assertNotIn(ERROR_MARKER, str(ctx.exception))
+        # 不回显 ≠ 丢掉：排障还得靠日志。
+        self.assertIn(ERROR_MARKER, "\n".join(logs.output))
+
     def test_no_channel_at_all(self) -> None:
         with self.assertRaises(llm.LlmError) as ctx:
             llm.chat("说明", "问题")
@@ -77,6 +91,13 @@ class ChatTest(unittest.TestCase):
         """一次 print 或异常回溯就会把 Key 写进日志，repr 必须藏。"""
         shown = repr(llm.LlmSettings(base_url="http://x/v1", api_key=KEY, model="m"))
         self.assertNotIn(KEY, shown)
+
+    def test_redaction_leaves_short_strings_alone(self) -> None:
+        """测试夹具的 Key 可能只有一个字符，全局替换会把日志改得看不懂。"""
+        self.assertEqual(llm._redact("invalid api key", "k"), "invalid api key")
+        self.assertEqual(
+            llm._redact("token sk-abcdefgh123", "sk-abcdefgh123"), "token ***"
+        )
 
 
 def _answers(client, lang: str = "fr") -> dict[str, list[str]]:
@@ -130,6 +151,9 @@ class GenerateByokTest(unittest.TestCase):
         for name in (llm.ENV_BASE, llm.ENV_KEY, llm.ENV_MODEL):
             os.environ.pop(name, None)
         cls.addClassCleanup(cls.env.stop)
+        # 假上游就住在 127.0.0.1：BYOK 的「只许公网」这道门要显式打开。守卫本身由
+        # `BaseUrlGuardTest` 覆盖（那里把它关掉）。
+        os.environ[llm.ENV_ALLOW_PRIVATE] = "1"
         cls.client = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
         cls.answers = _answers(cls.client)
 
@@ -162,6 +186,18 @@ class GenerateByokTest(unittest.TestCase):
         self.assertEqual(res.json()["detail"]["code"], "llm_auth")
         self.assertNotIn(KEY, res.text)
 
+    def test_channel_errors_are_not_retried(self) -> None:
+        """401 重试是同因同果：只多烧一次额度、多等一轮（超时翻倍就是 6 分钟）。"""
+        with FakeLlm(mode="auth") as fake:
+            self.client.post("/api/generate", json=self._body(fake))
+            self.assertEqual(len(fake.seen), 1)
+
+    def test_bad_output_is_retried_once(self) -> None:
+        """内容类错误才回传重试 —— 这里一次请求打两次上游是预期行为。"""
+        with FakeLlm("这不是 JSON") as fake:
+            self.client.post("/api/generate", json=self._body(fake))
+            self.assertEqual(len(fake.seen), 2)
+
     def test_incomplete_llm_block_is_rejected(self) -> None:
         """三项缺一就 400，别拿半套配置去请求上游。"""
         res = self.client.post(
@@ -177,3 +213,123 @@ class GenerateByokTest(unittest.TestCase):
             },
         )
         self.assertEqual(res.status_code, 400)
+
+
+def _sockaddr(ip: str, port: int = 443):
+    return [(2, 1, 6, "", (ip, port))]
+
+
+class BaseUrlGuardTest(unittest.TestCase):
+    """BYOK 的 `base_url` 是一条出站通道：不能拿来打内网。
+
+    判定看解析后的 IP，所以「像是公网」的域名也挡得住。这里的 DNS 全部 mock 掉：
+    测试不该依赖网络，也不该因为某天台积网络策略变了就红。
+    """
+
+    def _assert_rejected(self, url: str, fragment: str) -> None:
+        with self.assertRaises(llm.LlmError) as ctx:
+            llm.check_base_url(url)
+        self.assertEqual(ctx.exception.code, "llm_bad_base_url")
+        self.assertEqual(ctx.exception.status, 400)
+        self.assertIn(fragment, str(ctx.exception))
+
+    def test_loopback_and_private_are_rejected(self) -> None:
+        for url in (
+            "http://127.0.0.1:8080/v1",
+            "http://localhost:11434/v1",
+            "http://10.0.0.5/v1",
+            "http://192.168.1.20:8000/v1",
+            "http://[::1]:8000/v1",
+            "http://0.0.0.0:8000/v1",
+        ):
+            with self.subTest(url=url):
+                self._assert_rejected(url, "只允许公网")
+
+    def test_link_local_is_rejected_even_when_private_is_allowed(self) -> None:
+        """云元数据端点没有正当用途，开关打开也不放。"""
+        with mock.patch.dict(os.environ, {llm.ENV_ALLOW_PRIVATE: "1"}):
+            self._assert_rejected(
+                "http://169.254.169.254/latest/meta-data/", "链路本地"
+            )
+
+    def test_private_allowed_by_opt_in(self) -> None:
+        """本机 Ollama 是正当用法：显式打开开关就放行。"""
+        with mock.patch.dict(os.environ, {llm.ENV_ALLOW_PRIVATE: "1"}):
+            llm.check_base_url("http://127.0.0.1:11434/v1")
+
+    def test_public_host_passes(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {llm.ENV_ALLOW_PRIVATE: ""}),
+            mock.patch(
+                "server.llm.socket.getaddrinfo",
+                return_value=_sockaddr("93.184.216.34"),
+            ),
+        ):
+            llm.check_base_url("https://api.example.com/v1")
+
+    def test_domain_pointing_at_loopback_is_rejected(self) -> None:
+        """`127.0.0.1.nip.io` 这类域名长得像公网，解析出来还是环回。"""
+        with (
+            mock.patch.dict(os.environ, {llm.ENV_ALLOW_PRIVATE: ""}),
+            mock.patch(
+                "server.llm.socket.getaddrinfo",
+                return_value=_sockaddr("127.0.0.1"),
+            ),
+        ):
+            self._assert_rejected("https://127.0.0.1.nip.io/v1", "只允许公网")
+
+    def test_unknown_host_is_a_client_error(self) -> None:
+        import socket as socket_mod
+
+        with (
+            mock.patch.dict(os.environ, {llm.ENV_ALLOW_PRIVATE: ""}),
+            mock.patch(
+                "server.llm.socket.getaddrinfo",
+                side_effect=socket_mod.gaierror(-2, "Name or service not known"),
+            ),
+        ):
+            self._assert_rejected("https://nope.invalid/v1", "解析不了")
+
+    def test_missing_host_is_rejected(self) -> None:
+        self._assert_rejected("http:///v1", "缺少主机名")
+
+
+@unittest.skipIf(TestClient is None, "未安装 fastapi / httpx")
+class GenerateGuardTest(unittest.TestCase):
+    """守卫接在 `/api/generate` 上，而不只是躺在函数里。"""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.client = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
+        cls.answers = _answers(cls.client)
+
+    def test_private_base_url_never_reaches_the_network(self) -> None:
+        body = {
+            "lang": "fr",
+            "answers": self.answers,
+            "llm": {
+                "base_url": "http://169.254.169.254/latest/meta-data/",
+                "api_key": "k",
+                "model": "m",
+            },
+        }
+        with mock.patch.dict(os.environ, {llm.ENV_ALLOW_PRIVATE: ""}):
+            res = self.client.post("/api/generate", json=body)
+        self.assertEqual(res.status_code, 400, res.text)
+        self.assertEqual(res.json()["detail"]["code"], "llm_bad_base_url")
+
+    def test_upstream_error_body_never_reaches_the_browser(self) -> None:
+        with (
+            FakeLlm(mode="server_error") as fake,
+            mock.patch.dict(os.environ, {llm.ENV_ALLOW_PRIVATE: "1"}),
+            self.assertLogs("anchor.llm", level="WARNING"),
+        ):
+            body = {
+                "lang": "fr",
+                "answers": self.answers,
+                "llm": {"base_url": fake.base_url, "api_key": KEY, "model": "m"},
+            }
+            res = self.client.post("/api/generate", json=body)
+        self.assertEqual(res.status_code, 502, res.text)
+        self.assertEqual(res.json()["detail"]["code"], "llm_http_error")
+        self.assertNotIn(ERROR_MARKER, res.text)

@@ -752,11 +752,15 @@ async function savePdf(button) {
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      throw new Error(data.detail?.message || `PDF 生成失败（${res.status}）`);
+      // 建议由服务端给：编不出来该改稿子（422），装不上 typst 才该去打印（503）。
+      // 原来这里对所有失败都说「可先用浏览器打印」，等于把人往错方向指。
+      const detail = data.detail || {};
+      const hint = detail.hint ? `；${detail.hint}` : "";
+      throw new Error(`${detail.message || `PDF 生成失败（${res.status}）`}${hint}`);
     }
     download(await res.blob(), mdName().replace(/\.md$/, ".pdf"));
   } catch (err) {
-    toast(`${err.message}；可先用浏览器打印`);
+    toast(err.message);
   } finally {
     if (button) {
       button.disabled = false;

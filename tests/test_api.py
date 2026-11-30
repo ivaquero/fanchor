@@ -218,6 +218,14 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(pdf.status_code, 200, pdf.text)
             self.assertTrue(pdf.content.startswith(b"%PDF"))
 
+    def test_pdf_bad_markdown_is_a_client_error(self) -> None:
+        """稿件本身编不出来 → 422（改稿子）；只有 typst 缺席才是 503（改环境）。"""
+        res = self.client.post(
+            "/api/pdf", json={"lang": "fr", "md": "no title here", "filename": "x"}
+        )
+        self.assertEqual(res.status_code, 422, res.text)
+        self.assertEqual(res.json()["detail"]["code"], "pdf_invalid")
+
     def test_render_rejects_bad_draft(self) -> None:
         answers = self._intake("fr")
         draft = self.client.post(

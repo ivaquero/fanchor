@@ -9,6 +9,16 @@
     环境变量 `ANCHOR_LLM_*` 仍然可用，作为站方通道（部署者买单）；它与 BYOK 并存，
     前端会明确显示当前用的是哪一种，不会把「站方的额度」说成「你的」。
 
+为什么校验 base_url
+    BYOK 的地址是**使用者给的**，而请求是**服务端发的**：它是一条出站通道。若不加限
+    制，任何拿到分享链接的人都能让服务端去打 `127.0.0.1`、内网管理端口或云元数据
+    （`169.254.169.254`），再把返回内容从错误信息里读回去。所以 `check_base_url`
+    只放公网地址，并且先解析 DNS 再判 IP（否则 `127.0.0.1.nip.io` 这类域名能绕过）。
+    站方通道不走这一步 —— 那是部署者自己的配置，指向本机 Ollama 是正常用法；
+    BYOK 要这么用得显式打开 `ANCHOR_LLM_ALLOW_PRIVATE`。
+
+    与之配套的另一半：上游的错误响应体**不回显**给前端，只写服务端日志（且脱敏 Key）。
+
 为什么自己解析 SSE
     只用一个 POST，不需要额外 SDK 依赖；云端沙箱装得越少越稳。请求体固定带
     `stream: true`，再按 `data:` 帧累计 `delta.content`，`[DONE]` 收尾。
@@ -16,20 +26,26 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
+import logging
 import os
 import re
+import socket
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any
 
 __all__ = [
+    "ENV_ALLOW_PRIVATE",
     "ENV_KEY",
     "ENV_MODEL",
     "LlmError",
     "LlmSettings",
     "chat",
+    "check_base_url",
     "extract_json",
     "settings",
 ]
@@ -38,9 +54,13 @@ ENV_BASE = "ANCHOR_LLM_BASE_URL"
 ENV_KEY = "ANCHOR_LLM_API_KEY"
 ENV_MODEL = "ANCHOR_LLM_MODEL"
 ENV_TIMEOUT = "ANCHOR_LLM_TIMEOUT"
+# 放开「BYOK 只能打公网」这条限制，给本机开发的 Ollama / vLLM 用。默认关。
+ENV_ALLOW_PRIVATE = "ANCHOR_LLM_ALLOW_PRIVATE"
 DEFAULT_TIMEOUT = 180.0
 
 FENCE_RE = re.compile(r"^\s*```[A-Za-z0-9_-]*\s*|\s*```\s*$")
+
+_LOG = logging.getLogger("anchor.llm")
 
 
 class LlmError(Exception):
@@ -95,6 +115,59 @@ def settings() -> LlmSettings | None:
     return LlmSettings(base_url=base, api_key=key, model=model, timeout=timeout)
 
 
+def _allow_private() -> bool:
+    return os.environ.get(ENV_ALLOW_PRIVATE, "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
+def _bad_base_url(message: str) -> LlmError:
+    return LlmError(message, code="llm_bad_base_url", status=400)
+
+
+def check_base_url(base: str) -> None:
+    """只放行公网地址；不合格抛 `LlmError`（400）。
+
+    判定看**解析后的 IP** 而不是域名：`127.0.0.1.nip.io` 这类域名长得像公网，
+    解析出来还是环回。链路本地（`169.254.0.0/16`，云元数据）在任何模式下都拒绝
+    —— 没有模型服务住在那儿，它只可能是打偏了的探测。
+    """
+    try:
+        parsed = urllib.parse.urlsplit(base)
+        host = parsed.hostname
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    except ValueError as exc:
+        raise _bad_base_url(f"base_url 不是合法 URL：{exc}") from None
+    if not host:
+        raise _bad_base_url("base_url 缺少主机名")
+
+    try:
+        infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    except socket.gaierror as exc:
+        raise _bad_base_url(
+            f"base_url 的域名解析不了：{host}（{exc.strerror}）"
+        ) from exc
+
+    allow_private = _allow_private()
+    for info in infos:
+        # IPv6 的 sockaddr 可能带 `%scope` 后缀（fe80::1%eth0），先摘掉再判。
+        addr = str(info[4][0]).split("%", 1)[0]
+        try:
+            ip = ipaddress.ip_address(addr)
+        except ValueError:
+            continue
+        if ip.is_link_local:
+            raise _bad_base_url(f"base_url 指向链路本地地址（{ip}），拒绝")
+        if not allow_private and not ip.is_global:
+            raise _bad_base_url(
+                f"base_url 指向内网或环回地址（{ip}）：随身 Key 模式只允许公网地址。"
+                "确实要连本机模型，请由部署者设置 ANCHOR_LLM_ALLOW_PRIVATE=1"
+            )
+
+
 def chat(
     system: str,
     user: str,
@@ -142,11 +215,21 @@ def chat(
             body = exc.read().decode("utf-8", "replace")[:400]
         finally:
             exc.close()  # 不关就留一个未关闭的响应对象（ResourceWarning）
+        # 正文只进服务端日志：错误体常常带上游的内部主机名、堆栈甚至回显的请求头，
+        # 而这个响应会原样送到浏览器。日志里也要先抹掉 Key。
+        _LOG.warning(
+            "模型服务返回 %s：%s", exc.code, _redact(_error_line(body), cfg.api_key)
+        )
         # 401/403 在使用者自带 Key 的场景里是高频错误（贴错、没余额、没权限），
         # 单独给一个 code，前端才能说「检查你的 Key」而不是「模型服务坏了」。
         auth = exc.code in (401, 403)
         raise LlmError(
-            f"模型服务返回 {exc.code}：{_error_line(body)}",
+            f"模型服务返回 {exc.code}："
+            + (
+                "Key 无效、没余额或没有该模型权限"
+                if auth
+                else "上游拒绝了这次请求（检查 endpoint、模型名与账户额度）"
+            ),
             code="llm_auth" if auth else "llm_http_error",
             status=502,
             detail={"upstream_status": exc.code},
@@ -184,7 +267,10 @@ def _collect(resp) -> str:
 
 
 def _error_line(body: str) -> str:
-    """上游错误体通常是 JSON；取 message，取不到就给一段原文。"""
+    """上游错误体通常是 JSON；取 message 做日志摘要，取不到就用原文。
+
+    只喂给日志，**不**进响应：正文里可能有上游的内部主机名或堆栈。
+    """
     try:
         data = json.loads(body)
     except json.JSONDecodeError:
@@ -193,6 +279,15 @@ def _error_line(body: str) -> str:
     if isinstance(err, dict) and err.get("message"):
         return str(err["message"])
     return body.strip()
+
+
+def _redact(text: str, secret: str) -> str:
+    """日志里也不许出现 Key：上游回显请求体时会把 Authorization 一起带回来。
+
+    太短的「Key」不替换：`replace("k", "***")` 会把 `invalid api key` 改成
+    `invalid api ***ey`，日志反而看不懂了。真 Key 都远长于这个阈值。
+    """
+    return text.replace(secret, "***") if len(secret) >= 8 else text
 
 
 def extract_json(text: str) -> dict[str, Any]:

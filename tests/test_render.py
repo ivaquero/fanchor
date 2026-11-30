@@ -207,14 +207,28 @@ class PdfTest(unittest.TestCase):
                 self.assertTrue(pdf.is_file())
                 self.assertGreater(pdf.stat().st_size, 20_000)
 
-    @unittest.skipUnless(shutil.which("typst"), "未安装 typst")
     def test_pdf_rejects_markdown_without_title(self) -> None:
+        """缺一级标题在动编译器之前就该失败 —— 这条不依赖 typst。"""
         with (
             use(profile("fr")),
             self.assertRaises(PdfError),
             tempfile.TemporaryDirectory(prefix="anchor-test-") as tmp,
         ):
             render_pdf_text("no title", Path(tmp) / "x.pdf", lang="fr", cwd=tmp)
+
+    @unittest.skipUnless(shutil.which("typst"), "未安装 typst")
+    def test_pdf_survives_backslash_in_title(self) -> None:
+        """标题里的反斜杠曾把 `document(title: "…")` 的字符串撑破，整份编译失败。
+
+        md 的题目行尾本来就带反斜杠，模型或人手写标题时很容易带进去一个。
+        """
+        md = "# Foo\\\n\n- **Level:** B1\n\n## Part 1\n\n1. Q? (CEFR B1)\\\n"
+        with (
+            use(profile("fr")),
+            tempfile.TemporaryDirectory(prefix="anchor-test-") as tmp,
+        ):
+            pdf = render_pdf_text(md, Path(tmp) / "backslash.pdf", lang="fr", cwd=tmp)
+            self.assertGreater(pdf.stat().st_size, 10_000)
 
 
 if __name__ == "__main__":

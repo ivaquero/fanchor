@@ -209,7 +209,15 @@ POST /api/generate
   **不落盘、不写日志、不进响应**（`LlmSettings.api_key` 的 `repr` 被关掉，防止异常回溯
   把它打出来）。
 - 三项缺一项、或 `base_url` 不是 http(s)，当场 400，不拿半套去请求。
+- `base_url` 只许**公网**地址。请求是服务端发的，它等于一条出站通道：环回、私网、
+  链路本地（`169.254.169.254` 云元数据）一律 400 `llm_bad_base_url`，判定看**解析后的 IP**，
+  所以 `127.0.0.1.nip.io` 这类解析到内网的域名一样过不去。要连本机的 Ollama / vLLM，
+  由部署者设 `ANCHOR_LLM_ALLOW_PRIVATE=1`（链路本地仍然拒绝）。
+- 上游的**错误响应体不回显**给浏览器，只写服务端日志（并先抹掉 Key）：那段文本里常常
+  带着上游的内部主机名，而错误信息是原样送到前端的。
 - 服务商回 401/403 → `llm_auth`，前端提示「检查 Key、余额与模型名」，不会说成服务故障。
+- 通道类错误（401、连不上、超时、上游 5xx）**不重试**；只有模型输出不合格（坏 JSON、
+  截断）才回传重试一次 —— 否则一次 401 要打两遍上游，超时还得等两倍。
 - 浏览器直连也能用（实测 DeepSeek / Moonshot / OpenRouter 的预检都放行），但三段式
   编排、题型校验与重试都在服务端，所以走服务端转发一份，逻辑只有一处。
 
@@ -223,6 +231,8 @@ export ANCHOR_LLM_API_KEY=sk-...
 export ANCHOR_LLM_MODEL=some-model
 # 可选，默认 180 秒
 export ANCHOR_LLM_TIMEOUT=180
+# 可选：允许「自带 Key」指向内网（本机 Ollama 之类），默认只放公网
+export ANCHOR_LLM_ALLOW_PRIVATE=1
 ```
 
 两条都没有时 `/api/generate` 返回 503 `llm_unavailable`，前端明说「当前只能用样例走通」
@@ -240,8 +250,9 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 ```
 
 `corner_pdf.py` 的朗读版 PDF 走两条通道：PyPI `typst` 包（自带二进制，已写进
-`pyproject.toml` 的依赖）优先，PATH 上的 `typst` CLI 兜底；两者都没有时只影响 PDF，
-不影响 md，前端会提示改用浏览器打印。
+`pyproject.toml` 的依赖）优先，PATH 上的 `typst` CLI 兜底。失败分两种：**两条通道都缺**
+→ 503 `pdf_unavailable`（能力缺失，前端提示改用浏览器打印）；**稿件自己编不出来** →
+422 `pdf_invalid`（要改的是 md，不是环境，提示也就不会指错方向）。两种都不影响 md。
 
 ## 运行期状态
 

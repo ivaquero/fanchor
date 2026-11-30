@@ -7,7 +7,9 @@
 
     - `ok`    回一段 SSE 正文（默认 `{}`，可以换成任意 JSON 文本）；
     - `auth`  回 401，验「贴错 Key」被映射成 `llm_auth`；
-    - `hang`  不回，等调用方超时，验超时映射。
+    - `hang`  不回，等调用方超时，验超时映射；
+    - `server_error` 回 500，正文带着 `ERROR_MARKER` —— 用来断言上游的错误体
+      不会被回显给浏览器（那里可能藏着内网主机名）。
 
     `seen` 记下收到的每个请求（含 headers 与 payload），用来断言 Key 真的被转发过、
     以及请求体是不是 `stream: true`。
@@ -22,7 +24,10 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Self
 
-__all__ = ["FakeLlm", "Seen"]
+__all__ = ["ERROR_MARKER", "FakeLlm", "Seen"]
+
+# 形状刻意做成「一眼看出是内网地址」：测试断言它不出现在响应体里。
+ERROR_MARKER = "INTERNAL-ONLY-169.254.169.254-iam-credentials"
 
 
 @dataclass(frozen=True)
@@ -64,6 +69,9 @@ class _Handler(BaseHTTPRequestHandler):
         )
         if fake.mode == "auth":
             self._json(401, {"error": {"message": "invalid api key"}})
+            return
+        if fake.mode == "server_error":
+            self._json(500, {"error": {"message": ERROR_MARKER}})
             return
         if fake.mode == "hang":
             # 等调用方超时；`closed` 一置位就立刻收手，否则夹具拆解时会漏一个 socket。

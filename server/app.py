@@ -35,7 +35,7 @@ from engine import (
     sample as sample_mod,
 )
 from engine.corner_config import ConfigError, SkillMemory, load_config
-from engine.corner_pdf import PdfError, render_pdf_text
+from engine.corner_pdf import PdfError, PdfUnavailable, render_pdf_text
 from engine.corner_skill import SkillSession
 from engine.draft import DraftError
 from engine.profile import Profile, load_profile, use
@@ -389,6 +389,9 @@ def _llm_settings(body: GenerateIn) -> llm.LlmSettings | None:
         )
     if not base.startswith(("https://", "http://")):
         raise HTTPException(400, "base_url 要以 http:// 或 https:// 开头")
+    # 这条地址由使用者给、由服务端去请求，等于一条出站通道：先挡住内网与环回。
+    # 不合格会抛 LlmError(400)，由 `generate_script` 的统一分支转成 JSON。
+    llm.check_base_url(base)
     return llm.LlmSettings(base_url=base, api_key=key, model=model)
 
 
@@ -399,8 +402,10 @@ def generate_script(body: GenerateIn) -> dict[str, Any]:
     模型调用用请求里带来的 Key；没带才用部署环境那份。Key 只在这次请求的内存里。
     """
     profile = _profile(body.lang)
-    settings = _llm_settings(body)
     try:
+        # 放在 try 里：`_llm_settings` 会校验 base_url，它抛的 LlmError 也要走统一映射，
+        # 而不是漏成 500。
+        settings = _llm_settings(body)
         with use(profile):
             cfg = load_config()
             if not body.answers:
@@ -455,7 +460,7 @@ def pdf(body: PdfIn) -> Response:
                 cwd=tmp,
                 stem=Path(name).stem,
             )
-        except PdfError as exc:
+        except PdfUnavailable as exc:
             raise HTTPException(
                 503,
                 {
@@ -463,6 +468,17 @@ def pdf(body: PdfIn) -> Response:
                     "message": str(exc),
                     "fallback": "print",
                     "hint": "可以先用浏览器打印为 PDF；Markdown 不受影响",
+                },
+            ) from None
+        except PdfError as exc:
+            # 编译不过说明这份 md 有问题，不是「PDF 能力缺失」。报 503 会把人指去
+            # 查环境（装 typst），而真正要改的是稿子。
+            raise HTTPException(
+                422,
+                {
+                    "code": "pdf_invalid",
+                    "message": str(exc)[:240],
+                    "hint": "检查这份 Markdown 的一级标题与表格结构",
                 },
             ) from None
         payload = out.read_bytes()
