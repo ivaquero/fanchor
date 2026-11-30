@@ -38,11 +38,17 @@ uv run python run.py
 PORT=8000 python run.py        # 等价于 uvicorn … --host 0.0.0.0 --port $PORT
 ```
 
-依赖更新后别忘了导出部署用的清单（闸门会拦漂移）：
+依赖只有 `pyproject.toml` 一个来源（`uv.lock` 是它的解析结果），**没有 `requirements.txt`**。
+发布沙箱里只跑 pip，所以部署命令是 `pip install .` —— 项目按 PEP 517 构建一个不含代码的
+空 wheel，`Requires-Dist` 带走全部依赖，代码仍从仓库目录直接跑（`python run.py`）。
+
+> `[tool.setuptools] packages = []` 是刻意的，不要改成自动发现：仓库根有 `engine/`
+> `server/` `tools/` 多个顶层目录，自动发现会报错；即便猜对，把代码装进 site-packages
+> 也会让 `run.py` 的 `Path(__file__).parent.parent` 找不到 `web/dist` 与 `data/`。
 
 ```bash
 uv add <pkg>            # 或手改 pyproject.toml 后 uv lock
-python tools/reqsync.py # 按 uv.lock 重写 server/requirements.txt
+uv run python tools/deps_check.py   # 代码 import 与声明表是否对得上（闸门也会跑）
 ```
 
 ## 结构
@@ -65,8 +71,7 @@ anchor/
 │   ├── auth.py             邀请码 + HMAC 签名会话（无第三方登录）
 │   ├── store.py            历史记录（SQLite，一张表）
 │   ├── llm.py              可选的模型通道（OpenAI 兼容 SSE）
-│   ├── generate.py         三段式生成：骨架 → 逐部分 → 生词表
-│   └── requirements.txt    由 uv.lock 导出，部署给 pip 用（勿手改）
+│   └── generate.py         三段式生成：骨架 → 逐部分 → 生词表
 ├── web/                    前端（Vite + 原生 JS）
 │   ├── index.html          Vite 入口
 │   ├── src/                app.js / style.css
@@ -81,7 +86,7 @@ anchor/
 └── tools/
     ├── sync_core.py        主源 → 各包 scripts/（--check 拦漂移）
     ├── parity_check.py     双生包一致性：字节 / 节骨架 / 配置形状
-    ├── reqsync.py          uv.lock → requirements.txt（--check 拦漂移）
+    ├── deps_check.py       代码 import ↔ pyproject 声明是否对得上
     ├── dist_check.py       重新构建到临时目录，与 web/dist 逐字节比
     └── verify_all.py       一键闸门：上面这些 + 测试 + ruff / ty / rumdl / 行尾 / 表格
 ```
@@ -197,8 +202,8 @@ python scripts/corner_audit.py            # schema / 身份 / 文档 ↔ 配置 
 python scripts/corner_skill.py selftest   # intake 状态机自检
 ```
 
-`corner_pdf.py` 的朗读版 PDF 走两条通道：PyPI `typst` 包（自带二进制，已在
-`server/requirements.txt`）优先，PATH 上的 `typst` CLI 兜底；两者都没有时只影响 PDF，
+`corner_pdf.py` 的朗读版 PDF 走两条通道：PyPI `typst` 包（自带二进制，已写进
+`pyproject.toml` 的依赖）优先，PATH 上的 `typst` CLI 兜底；两者都没有时只影响 PDF，
 不影响 md，前端会提示改用浏览器打印。
 
 ## 运行期状态

@@ -14,17 +14,19 @@ dependencies = [
 [dependency-groups]
 dev = ["httpx>=0.28"]
 
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = []
+
 [tool.uv]
-# 不是一个要被打包导入的库：`python run.py` 与 `python -m unittest` 直接从仓库根跑，
-# 所以只让 uv 管依赖与环境，不做 wheel 构建（也不需要 build backend）。
 package = false
 
 [tool.ruff]
 fix = true
 fix-only = true
-# 一旦写成 py314，`ruff format` 会按 PEP 758 把 `except (A, B):` 改成 `except A, B:`，
-# 那种写法在 3.14 以下直接语法错误 —— 部署沙箱与多数开发机都不是 3.14。
-# 这里钉住「我们能跑的最低版本」，格式化的产物才不会只在新解释器上是合法的。
 target-version = "py311"
 line-length = 88
 

@@ -115,8 +115,8 @@ anchor/
 │   └── es/{同上}
 ├── server/
 │   ├── app.py                  # FastAPI：/api/* + 静态托管
-│   ├── web/                    # 原生前端（index.html / wizard.js / cloud.config.json）
-│   └── requirements.txt
+│   └── web/                    # 前端源码（后迁到 web/src，见文末工具链变更）
+├── pyproject.toml              # 依赖唯一来源（uv 解析成 uv.lock；沙箱 `pip install .`）
 ├── french/              # V1 保留为镜像（由 data + engine 同步生成）
 ├── spanish/
 ├── tools/                      # sync / parity / verify_all（扫描范围扩展）
@@ -231,7 +231,9 @@ HTTP 接口（全部无状态）：
 
 ## 10. 部署与发布
 
-1. `requirements.txt`：`fastapi`、`uvicorn[standard]`、`pydantic`、`typst`（可选但建议）。
+1. 依赖：只写在 `pyproject.toml`（`fastapi`、`uvicorn[standard]`、`pydantic`、`typst`），
+   沙箱装依赖用 `pip install .` —— 按 PEP 517 构建一个不含代码的空 wheel，
+   依赖随 `Requires-Dist` 装上，代码仍从仓库目录跑。
 2. 启动：`uvicorn server.app:app --host 0.0.0.0 --port $PORT`，静态目录同进程托管。
 3. 健康检查：`/healthz` 必须 200，发布工具据此判定启动成功。
 4. 云服务：`workbuddy_cloud_service` 先 `inspect` 再 `activate`（UI 弹窗确认，不代用户决策），
@@ -321,13 +323,17 @@ HTTP 接口（全部无状态）：
 原方案打算「前端零构建，原生 HTML/CSS/JS 直接托管」。实际落地时改成两件标准的包管理，
 理由与代价一并记在这里：
 
-| 项             | 之前                              | 现在                                                                                                                |
-| -------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Python 依赖    | 手写 `server/requirements.txt`    | `pyproject.toml` + `uv.lock`，`uv sync` 建仓库内 `.venv`；`requirements.txt` 由 `tools/reqsync.py` 导出给沙箱的 pip |
-| 前端           | 源码在 `server/web/`，直接托管    | 源码 `web/src`，Vite 构建到 `web/dist`，由 FastAPI 托管                                                             |
-| 部署           | `pip install` + `python run.py`   | 不变（**产物入库，沙箱不需要 Node/pnpm**）                                                                          |
-| 新增闸门       | —                                 | 「依赖锁」（requirements 与 uv.lock 一致）、「前端产物」（临时目录重建后与 `web/dist` 逐字节比）                    |
+| 项           | 之前                            | 现在                                                                                       |
+| ------------ | ------------------------------- | ------------------------------------------------------------------------------------------ |
+| Python 依赖  | 手写 `server/requirements.txt`  | 只在 `pyproject.toml`；`uv sync` 建仓库内 `.venv`，沙箱 `pip install .`（空 wheel 带依赖） |
+| 前端         | 源码在 `server/web/`，直接托管  | 源码 `web/src`，Vite 构建到 `web/dist`，由 FastAPI 托管                                    |
+| 部署         | `pip install` + `python run.py` | 不变（**产物入库，沙箱不需要 Node/pnpm**）                                                 |
+| 新增闸门     | —                               | 「依赖声明」（代码 import ↔ pyproject）、「前端产物」（临时目录重建后逐字节比）            |
 
 为什么不部署时构建：沙箱只保证一个 HTTP 端口和 pip，前端构建失败会让人站点直接打不开。
 产物入库把失败点挪到本地闸门，代价是「改了前端忘了 build」——`dist_check.py` 就是为此存在，
 它比 `git status` 可靠：只跟构建内容有关，不受未提交状态干扰。
+
+`requirements.txt` 曾在中间版本存在过（`tools/reqsync.py` 从 `uv.lock` 导出给沙箱的 pip），
+后来去掉了：多这一份文件就多一处漂移。现在 `pip install .` 直接读 `pyproject.toml`，
+而「代码 import 了没声明」的风险由 `tools/deps_check.py` 反向检查兜住。
