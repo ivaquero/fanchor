@@ -1,0 +1,11 @@
+# General
+.DS_Store
+
+# Thumbnails
+._*
+
+.workbuddy
+articles
+performance
+reviews
+*.pyc
