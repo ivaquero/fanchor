@@ -74,18 +74,17 @@ anchor/
 │   ├── fr/                 profile.json + assets/（配置、题库、schema）
 │   └── es/                 同上
 ├── server/
-│   ├── app.py              FastAPI：intake / 简报 / 生成 / 渲染 / 历史
-│   ├── identity.py         本机 uid（请求头里的随机身份，只用于历史归属）
-│   ├── store.py            历史记录（SQLite，一张表）
+│   ├── app.py              FastAPI：intake / 简报 / 生成 / 渲染 / PDF（零存储）
 │   ├── llm.py              模型通道：BYOK + 可选的站方通道（OpenAI 兼容 SSE）
 │   └── generate.py         三段式生成：骨架 → 逐部分 → 生词表
 ├── web/                    前端（原生 JS/CSS，源码直出）
 │   ├── index.html          入口，引用 /src/app.js 与 /src/style.css
-│   └── src/                app.js / style.css
+│   └── src/                app.js / style.css / history.js（本机历史：IndexedDB）
 ├── .oxfmtrc.json           前端格式化规则（oxfmt 读）
 ├── .oxlintrc.json          前端静态检查规则（oxlint 读）
 ├── run.py                  发布入口：读 $PORT、绑 0.0.0.0
 ├── tests/                  引擎回归 + HTTP 冒烟（unittest）
+│   └── js/                 本机历史的 node 测试（node --test，不走 npm）
 ├── french/                 技能包（引擎由 sync 同步）
 ├── spanish/                同上
 ├── core/                   schema 主源（两份 JSON Schema，没有引擎副本）
@@ -96,11 +95,15 @@ anchor/
     └── verify_all.py       一键闸门：上面这些 + 测试 + ruff / ty / oxlint / oxfmt / rumdl / 行尾 / 表格
 ```
 
-前端没有构建产物、也没有 npm 依赖：`oxfmt` 统一 `web/` 下三个文件的风格，
+前端没有构建产物、也没有 npm 依赖：`oxfmt` 统一 `web/` 下四个文件的风格，
 `oxlint` 查静态问题。两个都是**系统级工具**（不在仓库里装），闸门里对应两步：
 「前端静态检查」与「前端格式」；本机没装时那两步标 `—` 跳过，不会误报成失败。
 `.oxlintrc.json` 把 correctness 提成 error 并配 `--deny-warnings` ——
 oxlint 默认只把 findings 记为警告，退出码仍是 0，不这样设闸门等于没设。
+
+本机历史（IndexedDB）那段逻辑不靠浏览器验：`tests/js/` 用一个假 `indexedDB`
+直接跑真模块，命令是 `node --test tests/js/history.test.mjs`，闸门里是「本机历史」
+一步。它同样不需要 npm —— 用系统 node，缺了就跳过。
 
 ## 单一真源
 
@@ -119,13 +122,12 @@ Web 端由 `data/<lang>/profile.json` 提供，同一个进程可同时服务多
 
 ## Web 接口
 
-没有登录，接口也不设门。历史相关接口要带 `X-Anchor-Uid` 头（前端自动加，值是浏览器
-本地生成的随机 id）；不带就存不了、也读不到记录，其余接口照常可用。
+没有登录，接口也不设门，**也没有身份**：服务端不认识人，每个请求都是匿名的。
+历史记录不进服务端，存在浏览器的 IndexedDB 里。
 
 | 方法   | 路径                  | 说明                                                        |
 | ------ | --------------------- | ----------------------------------------------------------- |
 | GET    | `/healthz`            | 探活，返回版本与可用语言                                    |
-| GET    | `/api/session`        | 当前 uid 与短码；`byok=true` 表示支持自带 Key               |
 | GET    | `/api/profiles`       | 语言清单（名称、考试体系、场地）                            |
 | GET    | `/api/capabilities`   | 站方有没有配通道、是否支持 BYOK；前端据此决定按钮文案       |
 | POST   | `/api/answer`         | 提交同屏多题，返回下一轮题；`submits=[]` 只取题             |
@@ -136,13 +138,9 @@ Web 端由 `data/<lang>/profile.json` 提供，同一个进程可同时服务多
 | POST   | `/api/render`         | 草稿 → 题库 + Markdown + 统计（出稿前跑题库与 md 双闸门）   |
 | POST   | `/api/pdf`            | Markdown → PDF；`typst` 缺失时返回 503 并提示改用浏览器打印 |
 | POST   | `/api/mock`           | 联调样例：从已有题库反推草稿，响应带 `mock=true`            |
-| GET    | `/api/history`        | 本机生成记录，按时间倒序（不含正文）                        |
-| POST   | `/api/history`        | 存一条记录；正文、统计、答题参数一起落库                    |
-| GET    | `/api/history/{id}`   | 取全文，用于回放与重新下载                                  |
-| DELETE | `/api/history/{id}`   | 只能删自己保存的那条                                        |
 
-服务端**无状态**：不存会话、不写记忆。记忆由前端带来并回传，重启不丢数据、多用户不串。
-唯一落盘的是历史记录；**Key 不落盘**，只在一次生成请求的内存里过一遍。
+服务端**纯计算、零存储**：不存会话、不写记忆、不留历史。答题状态由前端每次带来，
+生成的脚本由前端存进 IndexedDB；**Key 也不落盘**，只在一次生成请求的内存里过一遍。
 
 生成链路的边界很清楚：**模型只产出 `data/draft.schema.v2.json` 那种结构化草稿**
 （题文、CEFR、提示词），题号、计数、等级前缀、时间表与 Markdown 全部由服务端推导。
@@ -154,27 +152,25 @@ Web 端由 `data/<lang>/profile.json` 提供，同一个进程可同时服务多
 没有账号、没有邀请码、没有第三方登录。拿到链接就能用；平台层的分享码
 （`?sharecode=…`）是唯一的门，由 WorkBuddy 管，代码里关不掉也不该关。
 
-身份只做一件事 —— 给历史记录归属：浏览器首次打开生成 16 字节随机 id，存在
-`localStorage["anchor.uid"]`，每次请求带 `X-Anchor-Uid`。服务端只按字符串比对，
-不签发、不验证、不落盘。
+身份这个概念已经从服务端删掉了：没有 uid、没有会话表、没有 `Set-Cookie`。之前那套
+「浏览器生成随机 id、服务端按字符串比对」的弱身份，随着历史搬进浏览器一起废弃 ——
+既然没有服务端数据需要隔离，身份就没有存在的理由。
 
-- 按 id 取别人记录一律返回 404（不透露「有这条但你不能看」）。
-- ⚠️ 这是**弱身份**：拿到别人的 uid 就能读他的记录，换浏览器 / 清缓存就等于换个人。
-  内部工具够用，不要当权限边界；真要分权限，得把云服务登录接回来。
-- 老的邀请码已废弃：`data/team-codes.json`、`ANCHOR_TEAM_CODES`、`ANCHOR_SECRET`
+- 谁拿到链接谁就能用，用多少算自己填的 Key 的账。
+- 老的邀请码早删了：`data/team-codes.json`、`ANCHOR_TEAM_CODES`、`ANCHOR_SECRET`
   都不再读取。
 
-## 历史记录
+## 历史记录：只在这台浏览器里
 
-生成完会自动存一条，**按本机 uid 隔离**：`server/store.py` 用标准库 `sqlite3` 建一张表，
-库文件在 `ANCHOR_DATA_DIR`（默认仓库下的 `.data/`）。
+生成完自动存一条，落在 **IndexedDB**（库 `anchor.history`，表 `runs`），读写都在
+`web/src/history.js` 里。服务端不参与，因此也不存在「发布之后历史没了」这回事。
 
-- 列表只带元信息（标题、时间、uid 短码、题数、时长），正文按 id 单独取，避免一次拉几 MB。
-- 回放页可以直接重新下载 Markdown / PDF；删除只有同一个 uid 能做。
-- 换浏览器 / 清 localStorage 等于换了身份，旧记录不再出现在列表里（库里还在）。
-- ⚠️ **发布沙箱的文件系统不保证跨发布保留**。要真正长期留存，得换成云数据库 ——
-  云服务激活被拒，所以先落在本地；`store.py` 的接口正是按「可替换」写的，
-  换存储只动这一个文件。
+- 列表只带元信息（标题、时间、题数、时长），正文按 id 单独取，避免一次读几十 MB。
+- 回放页可以直接重新下载 Markdown / PDF；PDF 仍走 `POST /api/pdf`（本地 md 发给服务端排版）。
+- 换浏览器 / 清站点数据 = 换个人，旧记录不会跟过来。这是「服务端零存储」的代价，
+  界面上写明了。
+- 浏览器不给存储（隐私模式、配额用尽）时，提示是「历史没存上：…」，答题与生成照常。
+- 想多设备共享，需要另加同步层（云库或导出文件）；现在没有，也不假装有。
 
 ## 模型通道
 
@@ -235,9 +231,9 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 ## 运行期状态
 
 技能包的「上次选择」写在包外，默认 `~/.workbuddy/anchor-state/`，可用
-`CORNER_STATE_DIR` 覆盖。Web 端不写记忆（随请求进出），只落一样东西到
-`ANCHOR_DATA_DIR`（默认 `.data/`）：历史库 `history.db`。**模型 Key 不在其中**，
-无论是使用者的（BYOK）还是部署者的（环境变量）。
+`CORNER_STATE_DIR` 覆盖。Web 端**不写任何东西**：记忆随请求进出，历史存在浏览器
+的 IndexedDB，服务端连一个数据目录都不需要。**模型 Key 不落盘**，无论是使用者的
+（BYOK）还是部署者的（环境变量）。
 
 ## 进度
 
@@ -249,15 +245,14 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 | 前端（原生 JS + oxlint/oxfmt）         | 完成：源码直出，无构建、无 npm 依赖         |
 | 生成通道（OpenAI 兼容，服务端）        | 完成：三段式 + 坏输出回传重试               |
 | BYOK（谁用谁掏额度）                   | 完成：Key 随请求转发，不落盘不记录          |
-| 访问控制                               | 无登录：本机 uid 只用于历史归属             |
-| 历史记录                               | 完成：SQLite 落盘，按 uid 隔离 + 回放       |
+| 访问控制                               | 无登录、无身份：平台分享码是唯一的门        |
+| 历史记录                               | 完成：浏览器 IndexedDB，服务端零存储        |
 | 浏览器侧接云端模型（免密钥）           | 云服务激活被拒，暂缓；调用点已收在一处      |
-| 历史进云数据库                         | 需要云服务；`store.py` 已按可替换写成接口   |
+| 历史进云数据库                         | 不再需要：服务端已无存储，多设备共享另议    |
 | 发布（WorkBuddy Sites）                | 已上线：<https://language-corner.app.workbuddy.host>，分享码 `NPQONZA6XA` |
 
 线上只剩平台层一道门：分享码（`?sharecode=…` 换 `__wb_rsc` cookie），由 WorkBuddy 管。
 应用侧不再有邀请码，**拿到带分享码的链接就能用**；生成的额度算使用者自己的 Key。
-**历史库落在沙箱内的 `.data/history.db`，跨发布是否保留取决于平台是否复用同一沙箱，
-不作保证** —— 先按现状用；要长期留存就把 `store.py` 换成云数据库实现。
+**历史只在各自浏览器里**，服务端不存，也就不再受「沙箱跨发布保留与否」影响。
 
 施工方案与里程碑见 `docs/standalone-plan.md`。

@@ -20,8 +20,5 @@ __pycache__/
 # 前端没有 npm 依赖（oxlint/oxfmt 走系统环境）；留着这条只为防有人误跑 npm
 node_modules/
 
-# Web 运行时数据：历史库、会话密钥（不入库，也不该换机器）
-.data/
-
 # 发布工具写的应用标记（每个工作区一份，不入库）
 .wbapp_*.genie

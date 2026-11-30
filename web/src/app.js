@@ -1,20 +1,12 @@
+import * as db from "./history.js";
+
 const $ = (sel, root = document) => root.querySelector(sel);
 
 /* ---------------- 本机身份 ---------------- */
 
-// 没有登录：首次打开生成一个随机 id 存在本机，之后每次请求带着它。
-// 服务端只拿它给历史记录归属，不验证、不签发。换浏览器就是另一个人。
-function makeUid() {
-  let value = localStorage.getItem("anchor.uid");
-  if (/^[0-9a-f]{16,64}$/.test(value || "")) return value;
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  value = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-  localStorage.setItem("anchor.uid", value);
-  return value;
-}
-
-const UID = makeUid();
-const shortUid = () => `访客 ${UID.slice(0, 6)}`;
+// 没有登录，也没有 uid：历史记录只存在这台浏览器里（IndexedDB），服务端不认识人。
+// 换浏览器、清站点数据，就等于换了一个人 —— 这是「服务端无状态」的代价，写在界面上。
+const DEVICE = "本机";
 
 /* ---------------- 自带 Key（BYOK） ---------------- */
 
@@ -81,7 +73,7 @@ const state = {
 async function api(path, body) {
   const res = await fetch(path, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-anchor-uid": UID },
+    headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
@@ -129,18 +121,6 @@ function toast(message) {
 
 /* ---------------- 顶栏 ---------------- */
 
-async function getJson(path) {
-  const res = await fetch(path, { headers: { "x-anchor-uid": UID } });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const detail = data.detail;
-    const err = new Error(typeof detail === "string" ? detail : `请求失败（${res.status}）`);
-    err.status = res.status;
-    throw err;
-  }
-  return data;
-}
-
 function renderLangs() {
   const box = $("#langs");
   box.replaceChildren();
@@ -180,7 +160,7 @@ function renderWho() {
       },
       hasKey() ? "模型 · 已配" : "模型",
     ),
-    el("span", { class: "who-name", title: "本机身份，只用于归属历史记录" }, shortUid()),
+    el("span", { class: "who-name", title: "历史记录只存在这台浏览器里" }, DEVICE),
   );
 }
 
@@ -760,7 +740,7 @@ async function savePdf(button) {
   try {
     const res = await fetch("/api/pdf", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-anchor-uid": UID },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({ lang: state.lang, md: state.md, filename: mdName() }),
     });
     if (!res.ok) {
@@ -853,11 +833,6 @@ function renderResult() {
 
 /* ---------------- 历史记录 ---------------- */
 
-function memberLabel(value) {
-  const uid = String(value || "");
-  return /^[0-9a-f]{16,64}$/.test(uid) ? `访客 ${uid.slice(0, 6)}` : uid || "访客";
-}
-
 function fmtTime(iso) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso || "";
@@ -869,10 +844,11 @@ function fmtTime(iso) {
   });
 }
 
+// 只写本机：服务端已经没有任何存储，发布、重启、换沙箱都碰不到这份数据。
 async function saveRun() {
   if (!state.md || state.md === state.savedMd) return;
   try {
-    const data = await api("/api/history", {
+    const data = await db.saveRun({
       lang: state.lang,
       md: state.md,
       stats: state.stats || {},
@@ -882,7 +858,7 @@ async function saveRun() {
       mock: state.mock,
     });
     state.savedMd = state.md;
-    toast(`已存入历史 · ${data.id}`);
+    toast(`已存到本机 · ${data.id}`);
   } catch (err) {
     toast(`历史没存上：${err.message}`);
   }
@@ -891,8 +867,7 @@ async function saveRun() {
 async function showHistory() {
   $("#app").replaceChildren(el("section", { class: "loading" }, "正在读取历史…"));
   try {
-    const data = await getJson("/api/history?limit=80");
-    renderHistory(data.runs || []);
+    renderHistory(await db.listRuns(80));
   } catch (err) {
     $("#app").replaceChildren(
       el("p", { class: "error" }, err.message),
@@ -914,9 +889,9 @@ function renderHistory(runs) {
       el(
         "span",
         { class: "run-meta" },
-        `${fmtTime(run.created_at)} · ${memberLabel(run.member)} · ${
-          run.lang === "fr" ? "Français" : "Español"
-        } · ${run.questions} 题 / ${run.minutes} 分钟`,
+        `${fmtTime(run.created_at)} · ${run.lang === "fr" ? "Français" : "Español"} · ${
+          run.questions
+        } 题 / ${run.minutes} 分钟`,
         run.mock ? el("em", { class: "run-tag" }, "样例") : null,
       ),
     ),
@@ -931,8 +906,8 @@ function renderHistory(runs) {
         "p",
         { class: "lede" },
         runs.length
-          ? `共 ${runs.length} 条，只属于这台设备（${shortUid()}）。打开哪一条都能重新下载 Markdown 与 PDF。`
-          : "这台设备还没有记录：生成一份脚本后会自动存进来。换浏览器或清缓存等于换了个身份。",
+          ? `共 ${runs.length} 条，只存在这台浏览器里（IndexedDB），服务端不保存副本。打开哪一条都能重新下载 Markdown 与 PDF。`
+          : "这台浏览器还没有记录：生成一份脚本后会自动存进来。换浏览器或清站点数据等于换了个身份，旧记录不会跟过来。",
       ),
     ),
     el("div", { class: "runs" }, rows.length ? rows : el("p", { class: "empty" }, "暂无记录")),
@@ -949,9 +924,14 @@ async function openRun(id) {
   $("#app").replaceChildren(el("section", { class: "loading" }, "正在打开…"));
   let run;
   try {
-    run = await getJson(`/api/history/${id}`);
+    run = await db.getRun(id);
   } catch (err) {
     toast(err.message);
+    await showHistory();
+    return;
+  }
+  if (!run) {
+    toast("这条记录已经不在这台浏览器里了");
     await showHistory();
     return;
   }
@@ -977,10 +957,9 @@ async function openRun(id) {
       "时长 ",
       el("b", {}, `${stats.minutes ?? run.minutes ?? "—"} 分钟`),
     ),
-    el("span", { class: "chip" }, `${memberLabel(run.member)} · ${fmtTime(run.created_at)}`),
+    el("span", { class: "chip" }, `${fmtTime(run.created_at)} · ${DEVICE}`),
     run.mock ? el("span", { class: "chip" }, "样例") : null,
   );
-  const own = run.member === UID;
   const actions = el(
     "div",
     { class: "actions" },
@@ -1002,13 +981,11 @@ async function openRun(id) {
       },
       "复制全文",
     ),
-    own
-      ? el(
-          "button",
-          { class: "btn ghost danger", type: "button", onclick: () => removeRun(run) },
-          "删除",
-        )
-      : null,
+    el(
+      "button",
+      { class: "btn ghost danger", type: "button", onclick: () => removeRun(run) },
+      "删除",
+    ),
     el("button", { class: "btn ghost", type: "button", onclick: () => showHistory() }, "返回历史"),
   );
   $("#app").replaceChildren(
@@ -1029,12 +1006,7 @@ async function openRun(id) {
 async function removeRun(run) {
   if (!confirm(`删除「${run.title}」这条记录？删除后不可恢复。`)) return;
   try {
-    await fetch(`/api/history/${run.id}`, {
-      method: "DELETE",
-      headers: { "x-anchor-uid": UID },
-    }).then((res) => {
-      if (!res.ok) throw new Error(`删除失败（${res.status}）`);
-    });
+    await db.deleteRun(run.id);
     toast("已删除");
     await showHistory();
   } catch (err) {

@@ -1,8 +1,9 @@
-"""anchor Web 服务：intake 题单 + 简报 + 生成 + 渲染 + 历史。
+"""anchor Web 服务：intake 题单 + 简报 + 生成 + 渲染 + PDF。
 
-服务端**无状态**：不存会话、不写记忆；记忆由前端带来，重启也不丢数据。唯一落盘的是
-历史记录（`server/store.py`）。没有登录：身份是浏览器本地生成的随机 uid
-（`server/identity.py`），请求带 `X-Anchor-Uid` 头，服务端只做字符串比对。
+服务端**纯计算、零存储**：不存会话、不写记忆、不留历史。答题状态由前端每次带来，
+生成好的脚本存在浏览器的 IndexedDB 里（`web/src/history.js`），所以重新发布、
+换沙箱都不会丢数据，也不会多出任何需要备份的东西。服务端不认识人，没有 uid，
+也没有会话表。
 
 模型调用是 **BYOK**：使用者把自己的 Key 随生成请求带上来，转手发给模型服务，
 不存、不记、不落盘（`server/llm.py`）。部署者也可以用 `ANCHOR_LLM_*` 提供一条
@@ -41,9 +42,7 @@ from engine.profile import Profile, load_profile, use
 
 from . import (
     generate as generate_mod,
-    identity,
     llm,
-    store,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -148,18 +147,6 @@ class PdfIn(BaseModel):
     filename: str | None = None
 
 
-class HistoryIn(BaseModel):
-    """一条生成记录。正文由服务端渲染好之后原样存，回放时不重新渲染。"""
-
-    lang: str
-    md: str
-    stats: dict[str, Any] = Field(default_factory=dict)
-    answers: dict[str, list[str]] = Field(default_factory=dict)
-    title: str = ""
-    slug: str = ""
-    mock: bool = False
-
-
 class SessionOut(BaseModel):
     answers: dict[str, list[str]]
     memory: dict[str, Any]
@@ -204,22 +191,7 @@ def _payload(session: SkillSession) -> list[dict[str, Any]]:
     return session.ask_next()
 
 
-def _uid(request: Request) -> str:
-    return str(getattr(request.state, "uid", "") or "")
-
-
 app = FastAPI(title="anchor", version=__version__, docs_url="/api/docs")
-
-
-@app.middleware("http")
-async def attach_uid(request: Request, call_next):
-    """把 `X-Anchor-Uid` 解析进 state。
-
-    不设门槛：答题与渲染本来就不需要身份，只有历史记录才用得到。没有 uid 的请求
-    照常服务，只是存不了、也读不到记录 —— 这比 401 更符合「链接即入口」的定位。
-    """
-    request.state.uid = identity.uid_of(request)
-    return await call_next(request)
 
 
 # 用户自带 Key 存在浏览器的 localStorage 里，站点里任何一处注入都等于 Key 被读走。
@@ -250,66 +222,6 @@ async def security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers.update(SECURITY_HEADERS)
     return response
-
-
-@app.get("/api/session")
-def session(request: Request) -> dict[str, Any]:
-    """给前端自查用：当前身份是谁、走的是不是自带 Key。"""
-    uid = _uid(request)
-    return {"uid": uid, "member": identity.short(uid), "byok": True}
-
-
-@app.get("/api/history")
-def history_list(request: Request, limit: int = 60) -> dict[str, Any]:
-    """只列**本机**生成的记录，按时间倒序；正文不含在列表里。"""
-    uid = _uid(request)
-    if not uid:
-        return {"runs": [], "total": 0}
-    runs = store.list_runs(member=uid, limit=limit)
-    return {"runs": runs, "total": len(runs)}
-
-
-@app.post("/api/history")
-def history_save(body: HistoryIn, request: Request) -> dict[str, Any]:
-    uid = _uid(request)
-    if not uid:
-        raise HTTPException(400, "缺少本机身份：前端要带 X-Anchor-Uid 头")
-    _profile(body.lang)
-    if not body.md.strip():
-        raise HTTPException(400, "空脚本不入库")
-    if len(body.md) > 200_000:
-        raise HTTPException(413, "脚本过长，超出记录上限")
-    head = next(
-        (line[2:].strip() for line in body.md.splitlines() if line.startswith("# ")), ""
-    )
-    return store.save(
-        member=uid,
-        lang=body.lang,
-        md=body.md,
-        stats=body.stats,
-        answers=body.answers,
-        title=body.title or head or "主持脚本",
-        slug=body.slug,
-        mock=body.mock,
-    )
-
-
-@app.get("/api/history/{run_id}")
-def history_get(run_id: str, request: Request) -> dict[str, Any]:
-    found = store.get(run_id)
-    # 别人的记录一律当作不存在，不透露「有这条但你不能看」
-    if found is None or found["member"] != _uid(request):
-        raise HTTPException(404, "记录不存在")
-    return found
-
-
-@app.delete("/api/history/{run_id}")
-def history_delete(run_id: str, request: Request) -> dict[str, Any]:
-    found = store.get(run_id)
-    if found is None or found["member"] != _uid(request):
-        raise HTTPException(404, "记录不存在")
-    store.delete(run_id)
-    return {"ok": True}
 
 
 @app.get("/healthz")

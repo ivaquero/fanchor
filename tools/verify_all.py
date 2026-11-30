@@ -10,11 +10,13 @@
     python tools/verify_all.py --list       # 只列步骤，不执行
     python tools/verify_all.py -k ruff      # 只跑名字含 ruff 的步骤
     python tools/verify_all.py --fail-fast  # 第一处失败就停
+    python tools/verify_all.py --strict     # 有步骤被跳过也算失败（CI 用）
 
-退出码：`0` 全通过；`1` 有失败；`2` 用法错。
+退出码：`0` 全通过；`1` 有失败（`--strict` 时跳过也算）；`2` 用法错。
 
 `.workbuddy/tools/` 下的 eolcheck / tablecheck 属工作区私有工具，缺席时这两步
-自动跳过而不是报错 —— 仓库克隆出去不该因为少一个本地脚本就红灯。
+自动跳过而不是报错 —— 仓库克隆出去不该因为少一个本地脚本就红灯。CI 里要求
+「一个都不能少」，所以要加 `--strict`：否则少装一个工具，闸门会悄悄变短却仍报绿。
 """
 
 from __future__ import annotations
@@ -88,6 +90,8 @@ def build_steps() -> list[Step]:
         Step("依赖声明", (sys.executable, "tools/deps_check.py")),
         Step("前端静态检查", ("oxlint", "--deny-warnings", "web")),
         Step("前端格式", ("oxfmt", "--check", "web")),
+        # 本机历史（IndexedDB）是纯前端逻辑，用 node 直接跑：不需要浏览器、不带 npm 依赖。
+        Step("本机历史", ("node", "--test", "tests/js/history.test.mjs")),
         Step(
             "Web 自检",
             (sys.executable, "-m", "unittest", "discover", "-s", "tests", "-q"),
@@ -137,6 +141,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--list", action="store_true", help="只列步骤")
     parser.add_argument("-k", dest="pattern", help="只跑名字含该子串的步骤")
     parser.add_argument("--fail-fast", action="store_true", help="第一处失败就停")
+    parser.add_argument(
+        "--strict", action="store_true", help="有步骤被跳过也算失败（CI 用）"
+    )
     ns = parser.parse_args(argv)
 
     steps = build_steps()
@@ -173,6 +180,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     if failed:
         print("失败：" + "、".join(s.name for s, _, _ in failed))
+        return 1
+    if ns.strict and skipped:
+        print(
+            "严格模式：这些步骤没跑成（多半是缺工具）："
+            + "、".join(f"{s.name}（{d}）" for s, _, d in skipped)
+        )
         return 1
     return 0
 

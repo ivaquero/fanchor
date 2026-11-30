@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import os
-import tempfile
 import unittest
 from unittest import mock
 
@@ -126,19 +125,12 @@ class GenerateByokTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.tmp = tempfile.TemporaryDirectory(prefix="anchor-byok-")
-        cls.env = mock.patch.dict(
-            os.environ, {"ANCHOR_DATA_DIR": cls.tmp.name}, clear=False
-        )
+        cls.env = mock.patch.dict(os.environ, {}, clear=False)
         cls.env.start()
         for name in (llm.ENV_BASE, llm.ENV_KEY, llm.ENV_MODEL):
             os.environ.pop(name, None)
         cls.addClassCleanup(cls.env.stop)
-        cls.addClassCleanup(cls.tmp.cleanup)
-        cls.client = TestClient(  # ty: ignore[not-callable]
-            app,  # ty: ignore[invalid-argument-type]
-            headers={"x-anchor-uid": "0123456789abcdef0123456789abcdef"},
-        )
+        cls.client = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
         cls.answers = _answers(cls.client)
 
     def _body(self, fake: FakeLlm) -> dict:

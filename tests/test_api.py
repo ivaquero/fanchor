@@ -1,4 +1,4 @@
-"""HTTP 层冒烟测试：无登录 → 两种语言各走一遍 intake，直到简报与历史。
+"""HTTP 层冒烟测试：无登录、无身份 → 两种语言各走一遍 intake，直到简报。
 
 依赖 fastapi + httpx；没装时整组跳过，不让纯引擎环境（CI 的最小依赖）失败。
 """
@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import os
-import tempfile
 import unittest
 from unittest import mock
 
@@ -20,45 +19,22 @@ except (ImportError, RuntimeError):  # pragma: no cover - 纯引擎环境 / 缺 
     TestClient = None  # type: ignore[assignment]
     app = None  # type: ignore[assignment]
 
-# 现在没有登录：身份是浏览器生成的 uid，走请求头。两个值用来验隔离。
-UID = "0123456789abcdef0123456789abcdef"
-OTHER = "fedcba9876543210fedcba9876543210"
-
 
 @unittest.skipIf(TestClient is None, "未安装 fastapi / httpx")
 class ApiTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.tmp = tempfile.TemporaryDirectory(prefix="anchor-test-")
-        cls.env = mock.patch.dict(os.environ, {"ANCHOR_DATA_DIR": cls.tmp.name})
-        cls.env.start()
-        cls.addClassCleanup(cls.env.stop)
-        cls.addClassCleanup(cls.tmp.cleanup)
-        cls.client = TestClient(  # ty: ignore[not-callable]
-            app,  # ty: ignore[invalid-argument-type]
-            headers={"x-anchor-uid": UID},
-        )
+        cls.client = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
 
-    def test_anonymous_can_use_but_not_save(self) -> None:
-        """不带 uid 也能答题、渲染；只是历史是空的、也存不进去。"""
-        anon = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
-        for path in ("/api/profiles", "/api/capabilities"):
+    def test_no_storage_endpoints(self) -> None:
+        """服务端零存储：历史与会话端点都已删除，别处再冒出「存一下」就是回归。"""
+        for path in ("/api/history", "/api/history/x", "/api/session"):
             with self.subTest(path=path):
-                self.assertEqual(anon.get(path).status_code, 200)
-        self.assertEqual(anon.get("/api/history").json()["runs"], [])
-        res = anon.post("/api/history", json={"lang": "fr", "md": "# x\n\n正文"})
-        self.assertEqual(res.status_code, 400)
-        self.assertIn("X-Anchor-Uid", res.json()["detail"])
-
-    def test_session_reports_local_uid(self) -> None:
-        body = self.client.get("/api/session").json()
-        self.assertEqual(body["uid"], UID)
-        self.assertEqual(body["member"], f"访客 {UID[:6]}")
-        self.assertTrue(body["byok"])
+                self.assertEqual(self.client.get(path).status_code, 404)
 
     def test_security_headers_on_html_and_api(self) -> None:
         """Key 在 localStorage 里，站点被注入就等于 Key 被读走 —— 头必须每处都在。"""
-        for path in ("/", "/api/profiles", "/api/session"):
+        for path in ("/", "/api/profiles", "/healthz"):
             with self.subTest(path=path):
                 res = self.client.get(path)
                 self.assertEqual(res.headers.get("x-content-type-options"), "nosniff")
@@ -75,15 +51,6 @@ class ApiTest(unittest.TestCase):
         self.assertNotIn("onclick=", html)
         self.assertNotIn("<script>", html)
 
-    def test_bad_uid_is_ignored(self) -> None:
-        """畸形头不当身份用，更不该被当成别人的 uid。"""
-        weird = TestClient(  # ty: ignore[not-callable]
-            app,  # ty: ignore[invalid-argument-type]
-            headers={"x-anchor-uid": "../../etc/passwd"},
-        )
-        self.assertEqual(weird.get("/api/session").json()["uid"], "")
-        self.assertEqual(weird.get("/api/history").json()["runs"], [])
-
     def test_frontend_is_served(self) -> None:
         """前端源码直接托管：首页、脚本、样式都能取到，且不依赖任何构建产物。"""
         page = self.client.get("/")
@@ -91,7 +58,12 @@ class ApiTest(unittest.TestCase):
         self.assertIn("text/html", page.headers.get("content-type", ""))
         self.assertIn("/src/app.js", page.text)
         self.assertIn("/src/style.css", page.text)
-        for path, kind in (("/src/app.js", "javascript"), ("/src/style.css", "css")):
+        # app.js 里 `import * as db from "./history.js"`：少托管一个文件，整页白屏。
+        for path, kind in (
+            ("/src/app.js", "javascript"),
+            ("/src/history.js", "javascript"),
+            ("/src/style.css", "css"),
+        ):
             with self.subTest(path=path):
                 res = self.client.get(path)
                 self.assertEqual(res.status_code, 200)
@@ -316,50 +288,6 @@ class ApiTest(unittest.TestCase):
             )
         self.assertEqual(res.status_code, 503, res.text)
         self.assertEqual(res.json()["detail"]["code"], "llm_unavailable")
-
-    def test_history_roundtrip(self) -> None:
-        """存 → 列 → 取 → 别人删不掉 → 自己删掉。"""
-        answers = self._intake("fr")
-        mock_body = self.client.post(
-            "/api/mock", json={"lang": "fr", "answers": answers}
-        ).json()
-        md = self.client.post(
-            "/api/render",
-            json={"lang": "fr", "answers": answers, "draft": mock_body["draft"]},
-        ).json()["md"]
-
-        saved = self.client.post(
-            "/api/history",
-            json={
-                "lang": "fr",
-                "md": md,
-                "stats": {"questions": 30, "minutes": 90},
-                "slug": mock_body["source"],
-            },
-        )
-        self.assertEqual(saved.status_code, 200, saved.text)
-        run_id = saved.json()["id"]
-
-        listing = self.client.get("/api/history").json()
-        self.assertTrue(any(r["id"] == run_id for r in listing["runs"]))
-        got = self.client.get(f"/api/history/{run_id}").json()
-        self.assertEqual(got["md"], md)
-        self.assertEqual(got["questions"], 30)
-
-        self.assertEqual(got["member"], UID)
-
-        # 换一个 uid：列表里看不到，按 id 也取不到（一律当不存在，不透露有这条）
-        other = TestClient(  # ty: ignore[not-callable]
-            app,  # ty: ignore[invalid-argument-type]
-            headers={"x-anchor-uid": OTHER},
-        )
-        self.assertEqual(other.get("/api/history").json()["runs"], [])
-        self.assertEqual(other.get(f"/api/history/{run_id}").status_code, 404)
-        self.assertEqual(other.delete(f"/api/history/{run_id}").status_code, 404)
-        self.assertEqual(self.client.get(f"/api/history/{run_id}").status_code, 200)
-
-        self.assertEqual(self.client.delete(f"/api/history/{run_id}").status_code, 200)
-        self.assertEqual(self.client.get(f"/api/history/{run_id}").status_code, 404)
 
 
 if __name__ == "__main__":
