@@ -25,13 +25,15 @@ import re
 import shutil
 import sys
 from datetime import date, datetime
+from functools import lru_cache
 from pathlib import Path
 
-from corner_config import LANG, SKILL_NAME, assets_dir, load_config, state_dir
-from identity import (
-    EXAM_TAGS,
-    INDEX_HEADING as INDEX_HEADING_PATTERN,
-)
+try:  # 作为包导入（Web 端）
+    from .corner_config import assets_dir, load_config, state_dir
+    from .profile import current
+except ImportError:  # 作为技能包脚本直接执行
+    from corner_config import assets_dir, load_config, state_dir
+    from profile import current
 
 __all__ = [
     "BankError",
@@ -49,11 +51,17 @@ QUESTIONS_DIRNAME = "questions"
 KINDS = frozenset({"corner_script", "drill", "field_script"})
 RANK = {"B1": 1, "B2": 2, "C1": 3, "C2": 4}
 LEVEL_BANDS = re.compile(r"[A-C][12]")
-# 等级标签里的考试家族（DELF / DELE / …）是与语言绑定的，取自 `identity.py`：
-# 引擎里写死一份，第三个语言包要么漏认、要么被逼着改一份「逐字节相同」的文件。
-LEVEL_TAG = re.compile(
-    rf"[（(]\s*((?:{EXAM_TAGS})\s+[A-C][12](?:\s*(?:→|->)\s*[A-C][12])?)\s*[）)]"
-)
+# 等级标签里的考试家族（DELF / DELE / …）与语言绑定。Web 端同一进程服务多门语言，
+# 不能再在 import 时编译成常量：按当前档案的 `exam_tags` 惰性编译并缓存。
+@lru_cache(maxsize=8)
+def _level_tag(tags: str) -> re.Pattern[str]:
+    return re.compile(
+        rf"[（(]\s*((?:{tags})\s+[A-C][12](?:\s*(?:→|->)\s*[A-C][12])?)\s*[）)]"
+    )
+
+
+def level_tag() -> re.Pattern[str]:
+    return _level_tag(current().exam_tags)
 CJK = re.compile(
     r"[\u2e80-\u2fff\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]"
 )
@@ -63,9 +71,14 @@ QUOTE_LINE = re.compile(r"^>\s+(.*?)\s*$")
 FENCE = re.compile(r"^\s*(?:```|~~~)")
 
 # 文档里「问题总览」小节的标题：其后是纯题文索引，不该参与逐条比对。
-# 同样是语言相关的 —— 正则取自 `identity.py`；没有这种小节的语言给一个永不匹配的
-# 正则（`(?!)`），调用方不必再判 None。
-INDEX_HEADING = re.compile(INDEX_HEADING_PATTERN, re.IGNORECASE)
+# 同样是语言相关的 —— 没有这种小节的语言给一个永不匹配的正则（`(?!)`）。
+@lru_cache(maxsize=8)
+def _index_heading(pattern: str) -> re.Pattern[str]:
+    return re.compile(pattern, re.IGNORECASE)
+
+
+def index_heading() -> re.Pattern[str]:
+    return _index_heading(current().index_heading)
 # 站点 / 章节标题行：回查 md 时用来判断「这一题落在哪一站」。
 SECTION_HEAD = re.compile(r"^#{2,6}\s+(.+?)\s*$")
 
@@ -221,12 +234,12 @@ def _validate_meta(meta: dict, path: Path, doc: dict, cfg, fails: list[str]) -> 
     missing = [k for k in META_KEYS if k not in meta]
     if missing:
         fails.append(f"{tag} meta 缺键: {', '.join(missing)}")
-    if meta.get("skill_name") != SKILL_NAME:
+    if meta.get("skill_name") != current().skill_name:
         fails.append(
-            f"{tag} meta.skill_name={meta.get('skill_name')!r} 应为 {SKILL_NAME!r}"
+            f"{tag} meta.skill_name={meta.get('skill_name')!r} 应为 {current().skill_name!r}"
         )
-    if meta.get("lang") != LANG:
-        fails.append(f"{tag} meta.lang={meta.get('lang')!r} 应为 {LANG!r}")
+    if meta.get("lang") != current().lang:
+        fails.append(f"{tag} meta.lang={meta.get('lang')!r} 应为 {current().lang!r}")
     if meta.get("kind") not in KINDS:
         fails.append(f"{tag} meta.kind={meta.get('kind')!r} 不在 {sorted(KINDS)}")
     if meta.get("slug") != path.stem:
@@ -246,7 +259,7 @@ def _validate_meta(meta: dict, path: Path, doc: dict, cfg, fails: list[str]) -> 
         f.strip() for f in str(meta.get("exam_family", "")).split("/") if f.strip()
     }
     for lv in meta.get("levels") or []:
-        if not LEVEL_TAG.fullmatch(f"({lv})"):
+        if not level_tag().fullmatch(f"({lv})"):
             fails.append(f"{tag} meta.levels 的 {lv!r} 不是等级标签")
         elif families and str(lv).split()[0] not in families:
             fails.append(
@@ -616,16 +629,16 @@ def build_skeleton(
     return {
         "$schema": "./question-bank.schema.v1.json",
         "meta": {
-            "skill_name": SKILL_NAME,
-            "lang": LANG,
+            "skill_name": current().skill_name,
+            "lang": current().lang,
             "kind": kind,
             "slug": slug,
             "topic_id": topic_id,
             "topic_in_pool": topic_id is not None,
             "topic_label": label,
             "title": label,
-            "source_doc": f"docs/{LANG}-{slug}.md",
-            "source_title": f"{SKILL_NAME} — {label}",
+            "source_doc": f"docs/{current().lang}-{slug}.md",
+            "source_title": f"{current().skill_name} — {label}",
             "extracted_on": date.today().isoformat(),  # noqa: DTZ011 —— 抄录日期按本地日历记
             "exam_family": "/".join(families),
             "levels": levels,
@@ -714,7 +727,7 @@ def _backup_bank(target: Path) -> Path:
     备份落包外（`$CORNER_STATE_DIR/<skill>-bank-backup/`）：包是会被整体同步到宿主
     技能目录的只读副本，往里塞备份文件既是污染也保不住。写不进去让调用方放弃覆盖。
     """
-    dest_dir = state_dir() / f"{SKILL_NAME}-bank-backup"
+    dest_dir = state_dir() / f"{current().skill_name}-bank-backup"
     dest_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")  # noqa: DTZ005 —— 备份名按本地时钟
     dest = dest_dir / f"{target.stem}.{stamp}{target.suffix}"
@@ -771,7 +784,7 @@ def _parse_md_questions(md: str, hint_label: str | None) -> list[dict]:
 
     跳过代码块与「问题总览」索引段；破冰题允许写成引用块（无编号）。
     """
-    stop = INDEX_HEADING
+    stop = index_heading()
     items: list[dict] = []
     lines = md.splitlines()
     in_fence = False
@@ -798,14 +811,14 @@ def _parse_md_questions(md: str, hint_label: str | None) -> list[dict]:
         body = None
         if numbered:
             body = numbered.group(2)
-        elif quoted and LEVEL_TAG.search(quoted.group(1)):
+        elif quoted and level_tag().search(quoted.group(1)):
             body = quoted.group(1)
         if body is None:
             i += 1
             continue
-        tag = LEVEL_TAG.search(body)
+        tag = level_tag().search(body)
         level = re.sub(r"\s*(?:→|->)\s*", " → ", tag.group(1)) if tag else None
-        text = LEVEL_TAG.sub("", body).replace("`", "")
+        text = level_tag().sub("", body).replace("`", "")
         hints: list[str] = []
         j = i + 1
         while j < len(lines) and lines[j].strip():
@@ -943,7 +956,7 @@ def _report(fails: list[str], ok_line: str, *, code: int | None = None) -> int:
         head = f"{len(fails)} 处不一致"
     else:
         head = ok_line
-    print(f"[{SKILL_NAME}/{LANG}] {head}")
+    print(f"[{current().skill_name}/{current().lang}] {head}")
     for f in fails:
         print(f"  ✗ {f}")
     return code
@@ -1009,7 +1022,7 @@ def main(argv: list[str] | None = None) -> int:
         ).replace("\n", "\r\n")
         target.write_bytes((payload + "\r\n").encode("utf-8"))
         print(
-            f"[{SKILL_NAME}/{LANG}] {target.name} 追加 {len(ids)} 题"
+            f"[{current().skill_name}/{current().lang}] {target.name} 追加 {len(ids)} 题"
             f"（#{ids[0]}–#{ids[-1]}），已同步题数与站点归属"
         )
         print("  题干留空：填完 text / hints 再跑 check，它会逐条点名。")
@@ -1059,7 +1072,7 @@ def main(argv: list[str] | None = None) -> int:
         target.parent.mkdir(parents=True, exist_ok=True)
         payload = json.dumps(bank, ensure_ascii=False, indent=2).replace("\n", "\r\n")
         target.write_bytes((payload + "\r\n").encode("utf-8"))
-        print(f"[{SKILL_NAME}/{LANG}] 已生成 {target.as_posix()}")
+        print(f"[{current().skill_name}/{current().lang}] 已生成 {target.as_posix()}")
         if backup is not None:
             print(f"  原文件已备份：{backup.as_posix()}")
         print("  下一步：写 questions[]（每题的 part 指向对应站点），再跑 check。")

@@ -7,16 +7,17 @@
     一份，改一个包忘了另一个，两边就悄悄分叉了 —— 而各自的审计都还是绿的，因为
     审计只看自己那个包。
 
-    所以可共享的文件改在 `anchor_core/` 下，那是唯一可编辑的副本：
+    所以可共享的文件改在 `engine/anchor_engine/` 下，那是唯一可编辑的副本：
 
         python tools/sync_core.py            # 主源 -> 每个 anchor-* 包
         python tools/sync_core.py --check    # 只比不写，有漂移退出 1
 
     同步两组文件：
 
-    - `anchor_core/scripts/corner_*.py` → `<包>/scripts/`（引擎，逐字节相同）；
+    - `engine/anchor_engine/corner_*.py` 与 `profile.py` → `<包>/scripts/`
+      （引擎，逐字节相同）；
     - `anchor_core/assets/*.schema.v1.json` → `<包>/assets/`（编辑器 schema，
-      同样逐字节相同）。
+      同样逐字节相同；schema 的主源暂时仍留在 anchor_core/）。
 
     语言差异只允许落在各包自己的 `scripts/identity.py`（包名 / 语言键 / 配置名 /
     PDF 页眉表），引擎文件本身逐字节相同。`tools/parity_check.py` 另有一道同源比对，
@@ -40,11 +41,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MASTER = ROOT / "anchor_core" / "scripts"
+MASTER = ROOT / "engine" / "anchor_engine"
 MASTER_ASSETS = ROOT / "anchor_core" / "assets"
 SCRIPTS = "scripts"
 ASSETS = "assets"
 IDENTITY = "identity.py"
+# 与引擎一起分发、不含语言身份的新文件。
+ENGINE_EXTRA = ("profile.py",)
 
 # 与引擎一起分发、且必须在各包间逐字节相同的 schema。
 SCHEMAS = ("corner-config.schema.v1.json", "question-bank.schema.v1.json")
@@ -67,8 +70,10 @@ class SyncError(Exception):
 
 def engine_files() -> list[Path]:
     files = sorted(p for p in MASTER.glob("corner_*.py") if p.is_file())
-    if not files:
-        raise SyncError(f"主源为空或不存在：{MASTER}（应有 corner_*.py）")
+    files += [MASTER / name for name in ENGINE_EXTRA]
+    missing = [p.name for p in files if not p.is_file()]
+    if missing or not files:
+        raise SyncError(f"主源为空或缺少文件：{MASTER}（缺 {missing}）")
     return files
 
 
@@ -88,6 +93,10 @@ def pairs() -> list[tuple[Path, str]]:
 
 def forks() -> list[Path]:
     found = sorted(d for d in ROOT.glob("anchor-*") if (d / SCRIPTS).is_dir())
+    # anchor_core 暂时作为旧路径的镜像一起同步，避免它悄悄停在旧版本。
+    core = ROOT / "anchor_core"
+    if (core / SCRIPTS).is_dir():
+        found = [core, *found]
     if not found:
         raise SyncError(f"{ROOT} 下没有找到任何 anchor-*/scripts/，无从同步")
     return found
@@ -186,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
                 for line in problems:
                     print(f"✗ {line}")
                 print(
-                    f"\n{len(problems)} 处漂移：改 anchor_core/ 后跑 "
+                    f"\n{len(problems)} 处漂移：改 engine/ 后跑 "
                     f"python tools/sync_core.py 同步。"
                 )
                 return 1

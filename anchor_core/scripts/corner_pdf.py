@@ -35,9 +35,13 @@ import argparse
 import re
 import subprocess
 import sys
+from functools import lru_cache
 from pathlib import Path
 
-from identity import EXAM_TAGS, PDF_DEFAULT_LANG, PDF_KICKER, PDF_KICKER_FALLBACK
+try:  # 作为包导入（Web 端）
+    from .profile import current
+except ImportError:  # 作为技能包脚本直接执行
+    from profile import current
 
 # ── 词法 ──────────────────────────────────────────────────────
 
@@ -47,14 +51,21 @@ IDX_RE = re.compile(r"^(\d+)\.\s+(.+)$")  # 索引：无行尾反斜杠
 HINT_RE = re.compile(
     r"^\s+([^:\s][^:]*?)(\s*:)\s*(.+)$"
 )  # 缩进续行：标签 + 冒号 + 内容
-# 考试家族与语言绑定（DELF/DALF、DELE/SIELE、…），取自 `identity.py`；
+# 考试家族与语言绑定（DELF/DALF、DELE/SIELE、…），按当前档案惰性编译；
 # 裸数字保留给「问题总览」里不带家族的索引条目。
-LVL_RE = re.compile(rf"\s*\(\s*(?:(?:{EXAM_TAGS})\s+)?([ABC][12]|\d)\s*\)\s*$")
+@lru_cache(maxsize=8)
+def _lvl_re(tags: str) -> re.Pattern[str]:
+    return re.compile(rf"\s*\(\s*(?:(?:{tags})\s+)?([ABC][12]|\d)\s*\)\s*$")
+
+
+def lvl_re() -> re.Pattern[str]:
+    return _lvl_re(current().exam_tags)
 TABLE_SEP = re.compile(r":?-{3,}:?")
 INLINE_RE = re.compile(r"\*\*(.+?)\*\*|\*([^*]+)\*")
 META_BOLD = re.compile(r"^\*\*(.+?)\*\*\s*:?\s*(.*)$")
 
-LANGS = set(PDF_KICKER)
+def langs() -> set[str]:
+    return set(current().pdf_kicker)
 
 
 def esc(s: str) -> str:
@@ -119,7 +130,7 @@ def parse(lines: list[str]):
                     hints = mh.group(3).strip()
                     i += 1
             lvl = None
-            ml = LVL_RE.search(body)
+            ml = lvl_re().search(body)
             if ml:
                 lvl = ml.group(1)
                 body = body[: ml.start()].rstrip()
@@ -395,9 +406,9 @@ def render(blocks) -> str:
 
 def guess_lang(stem: str) -> str:
     for tok in stem.split("-"):
-        if tok in LANGS:
+        if tok in langs():
             return tok
-    return PDF_DEFAULT_LANG
+    return current().pdf_default_lang
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -426,7 +437,7 @@ def main(argv: list[str] | None = None) -> int:
     drop_typ = not a.keep_typ and a.typ_out is None
 
     lang = a.lang or guess_lang(src.stem)
-    kicker = a.kicker or PDF_KICKER.get(lang, PDF_KICKER_FALLBACK)
+    kicker = a.kicker or current().pdf_kicker.get(lang, current().pdf_kicker_fallback)
     fonts = ", ".join(f'"{f.strip()}"' for f in a.font.split(","))
 
     head, blocks = parse(src.read_text(encoding="utf-8").splitlines())

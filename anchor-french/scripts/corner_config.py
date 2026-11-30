@@ -1,8 +1,8 @@
 """本包解析层：JSON → `SkillConfig` + 查询 API（仅标准库）。
 
 这一层只做「读 JSON → 校验 → 归一化为 dataclass」，不硬编码任何面向人的文案，
-也不调用 LLM。身份常量（`SKILL_NAME` / `LANG` / `DEFAULT_CONFIG_NAME`）在
-`identity.py`，那里是同族语言包之间**唯一允许的差异**。
+也不调用 LLM。语言身份与路径由 `profile.current()` 提供：技能包模式下沿用
+`identity.py`，Web 端由调用方显式设置。
 
 退出码（`python scripts/corner_config.py [配置路径]`，演示入口）：
 `0` 加载并打印成功；`2` 包布局不对或配置读不了。作为库被 `corner_audit.py` /
@@ -22,23 +22,22 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
 
-from identity import DEFAULT_CONFIG_NAME, LANG, SKILL_NAME
+try:  # 作为包导入（Web 端）
+    from .profile import current
+except ImportError:  # 作为技能包脚本直接执行
+    from profile import current  # type: ignore[no-redef]
 
 # AskUserQuestion 规范要求 header ≤ 12 字符（与宿主 UI 渲染一致）；
 # 提为常量便于将来调整一处即可。
 HEADER_MAX_LEN = 12
 
-# ─────────────────── 本技能包身份（语言专属） ───────────────────
-# 身份常量住在 `identity.py`：那是本技能包与同族其它语言包**唯一允许的差异**，
-# 也是开发期守卫比对时的归一化锚点。本模块只做转出，好让既有调用方继续
-# `from corner_config import LANG` —— 引擎文件因此可以逐字节相同。
+# 身份（包名 / 语言键 / 配置名）不再驻留模块级常量：Web 端同一进程服务多门语言，
+# 取值从 `profile.current()` 现取；技能包里的 CLI 行为由 `profile.default_profile()`
+# 按 `scripts/` 布局还原，与改造前一致。
 
 __all__ = [
-    "DEFAULT_CONFIG_NAME",
     "HEADER_MAX_LEN",
-    "LANG",
     "RANDOM_SENTINEL",
-    "SKILL_NAME",
     "STATE_DIR_ENV",
     "ConfigError",
     "Constraint",
@@ -76,33 +75,24 @@ RANDOM_SENTINEL = "__random__"
 #   <skill>/SKILL.md         工作流正文
 #   <skill>/scripts/         本包脚本（本模块等）
 #   <skill>/references/      按需加载的规范文档（corner-architecture.md）
-#   <skill>/assets/          非上下文资产（DEFAULT_CONFIG_NAME）
-# 本包只认这一种布局：脚本必须位于 <skill>/scripts/、与 SKILL.md 同级。
+#   <skill>/assets/          非上下文资产
+# 布局校验在 `profile.default_profile()`；Web 端的数据目录不带 SKILL.md。
 
 SKILL_MD_NAME = "SKILL.md"
-SCRIPTS_DIRNAME = "scripts"
-ASSETS_DIRNAME = "assets"
 
 
 def skill_root() -> Path:
-    """返回本技能包根目录（`<skill>/scripts/corner_*.py` → `<skill>`）。
+    """返回当前语言的根目录（技能包根，或 Web 端的 `data/<lang>/`）。
 
-    布局不符合标准（脚本不在 `<skill>/scripts/` 下，或同级缺 `SKILL.md`）
-    直接抛 ConfigError —— 宁可失败也不静默降级到错误目录。
+    布局校验已上移到 `profile.default_profile()`：Web 端的数据目录没有 SKILL.md，
+    不该按技能包规则拒绝；技能包路径仍在那里做同样的检查，报错行为不变。
     """
-    here = Path(__file__).resolve().parent
-    root = here.parent
-    if here.name != SCRIPTS_DIRNAME or not (root / SKILL_MD_NAME).is_file():
-        raise ConfigError(
-            f"非标准技能包布局：{here} 不是 <skill>/scripts/。"
-            f"请把脚本放在 {SKILL_NAME}/scripts/ 下，并与 {SKILL_MD_NAME} 同级。"
-        )
-    return root
+    return current().root
 
 
 def assets_dir() -> Path:
-    """返回资产目录 `<skill>/assets/`（唯一配置 DEFAULT_CONFIG_NAME 所在处）。"""
-    return skill_root() / ASSETS_DIRNAME
+    """返回资产目录 `<root>/assets/`（唯一配置 `config_name` 所在处）。"""
+    return current().assets
 
 
 # ───────────────── 运行期记忆的位置（包外状态） ─────────────────
@@ -127,8 +117,8 @@ def state_dir() -> Path:
 
 
 def memory_path() -> Path:
-    """本语言的记忆文件；一个包一份，同族语言包互不覆盖。"""
-    return state_dir() / f"{SKILL_NAME}-memory.json"
+    """本语言的记忆文件；一个语言一份，同族语言互不覆盖。"""
+    return state_dir() / f"{current().skill_name}-memory.json"
 
 
 def legacy_memory_path() -> Path:
@@ -136,7 +126,7 @@ def legacy_memory_path() -> Path:
 
     只读不写 —— 改文件名不该把用户已经记下的地点丢掉，读到就迁到新名。
     """
-    return state_dir() / f"{SKILL_NAME}-location.json"
+    return state_dir() / f"{current().skill_name}-location.json"
 
 
 def read_text_or_error(path: Path, what: str) -> str:
@@ -493,7 +483,7 @@ class SkillMemory:
         return ()
 
     def to_dict(self) -> dict:
-        out: dict = {"version": STATE_VERSION, "skill": SKILL_NAME}
+        out: dict = {"version": STATE_VERSION, "skill": current().skill_name}
         if self.last_city:
             out["last_city"] = self.last_city.to_dict()
         if self.by_scenario:
@@ -571,9 +561,14 @@ def load_memory(path: str | Path | None = None) -> SkillMemory:
 
     `path=None` 时先看现名、再看旧名（`-location.json`）：换文件名不该把已经
     记下的城市与场馆丢掉，读到的旧文件下次写盘时自然迁到新名。
+
+    Web 端（`profile.memory_enabled=False`）不读盘：记忆由调用方从请求 / 云库注入，
+    这里返回空记忆，避免一个进程读到上一个用户的选择。
     """
     if path is not None:
         return _read_memory(Path(path)) or SkillMemory()
+    if not current().memory_enabled:
+        return SkillMemory()
     for candidate in (memory_path(), legacy_memory_path()):
         memory = _read_memory(candidate)
         if memory is not None:
@@ -586,7 +581,11 @@ def save_memory(memory: SkillMemory, path: str | Path | None = None) -> bool:
 
     先写 `.tmp` 再 `os.replace`：避免掉电 / 并发写留下半截 JSON，那会被
     `load_memory()` 读成空记忆 —— 悄无声息地把用户的上次选择弄丢。
+
+    Web 端不落盘：返回 False，由调用方把记忆写进自己的存储（云库 / localStorage）。
     """
+    if path is None and not current().memory_enabled:
+        return False
     target = Path(path) if path is not None else memory_path()
     payload = json.dumps(memory.to_dict(), ensure_ascii=False, indent=2) + "\n"
     try:
@@ -735,6 +734,8 @@ class SkillConfig:
     field_visit: dict  # 实地场景参数（站点数 / 单站时长 / 环节分配）；空 dict 即未启用
     question_plan: tuple[QuestionSpec, ...]
     style: dict
+    # Web 端注入的记忆；为 None 时各查询方法退回读盘（技能包的老行为）。
+    memory: SkillMemory | None = None
 
     @cached_property
     def _grammar_index(self) -> dict:
@@ -927,7 +928,7 @@ class SkillConfig:
         scenario = self.scenario_of(state)
         if not scenario:
             return options
-        memory = load_memory()
+        memory = self.memory or load_memory()
         ids = memory.answers_for(scenario, q.key)
         return _promote_ids(options, ids, self.remember_tag())
 
@@ -940,7 +941,7 @@ class SkillConfig:
         这些既有调用点不必各自穿一层参数，也让「重新开始一轮」自动拿到最新记忆。
         置顶只改顺序与备注，不改选项集合 —— 与「★ 推荐」同一条纪律。
         """
-        mem = memory if memory is not None else load_memory()
+        mem = memory or self.memory or load_memory()
         out = [Option(c.id, c.label, c.note) for c in self.cities]
         return _promote(out, mem.city_for(scenario), self.remember_tag())
 
@@ -968,7 +969,7 @@ class SkillConfig:
         上次在同一城市选过的场馆置顶并标注「上次」；换了城市就不置顶
         （巴黎的卢浮宫不该出现在北京那一屏，见 `SkillMemory.venue_for`）。
         """
-        mem = memory if memory is not None else load_memory()
+        mem = memory or self.memory or load_memory()
         out = [
             Option(v.id, v.label, self.label_of_city(v.city))
             for v in self.venues_of(scenario, city)
@@ -2013,11 +2014,10 @@ def load_config(path: str | Path | None = None) -> SkillConfig:
     解析步骤：读文件 → json.loads → 结构校验 → 归一化为 dataclass。
     任何读取 / JSON / 结构 / 取值错误统一包装为 ConfigError。
 
-    `path=None` 时固定读取本包资产目录下的 `DEFAULT_CONFIG_NAME`
-    （即 `<skill>/assets/` 下唯一那份配置），不做任何跨语言探测 ——
-    本包只承载一种语言，误读到别的语言配置本身就是错误。
+    `path=None` 时读当前语言档案里的那份配置（`<root>/assets/<config_name>`），
+    不做任何跨语言探测 —— 误读到别的语言配置本身就是错误。
     """
-    path = assets_dir() / DEFAULT_CONFIG_NAME if path is None else Path(path)
+    path = current().config_path if path is None else Path(path)
 
     if not path.exists():
         raise ConfigError(f"配置文件不存在: {path}")
@@ -2143,6 +2143,6 @@ if __name__ == "__main__":
     try:
         _demo()
     except ConfigError as exc:
-        print(f"{SKILL_NAME} ({LANG}): 加载失败")
+        print(f"{current().skill_name} ({current().lang}): 加载失败")
         print("  ✗", exc)
         raise SystemExit(2) from None

@@ -3,7 +3,7 @@
 设计原则：**只看本包**。审计不做任何跨技能包比对（每个语言包是自包含单元），
 只保证：
 
-1. 身份：包内**恰好一个**配置，且文件名 == `DEFAULT_CONFIG_NAME`；
+1. 身份：包内**恰好一个**配置，且文件名 == `current().config_name`；
    `SKILL.md` frontmatter `name` == `SKILL_NAME` == `meta.skill_name`；
    frontmatter 只写 `name` / `description`（外加平台键 `agent_created` /
    `disable-model-invocation`）——展示字段与 `version` 都是启动时的冗余注入；
@@ -33,17 +33,26 @@ import re
 import sys
 from pathlib import Path
 
-from corner_config import (
-    DEFAULT_CONFIG_NAME,
-    LANG,
-    RANDOM_SENTINEL,
-    SKILL_MD_NAME,
-    SKILL_NAME,
-    ConfigError,
-    assets_dir,
-    read_text_or_error,
-    skill_root,
-)
+try:  # 作为包导入（Web 端）
+    from .corner_config import (
+        RANDOM_SENTINEL,
+        SKILL_MD_NAME,
+        ConfigError,
+        assets_dir,
+        read_text_or_error,
+        skill_root,
+    )
+    from .profile import current
+except ImportError:  # 作为技能包脚本直接执行
+    from corner_config import (
+        RANDOM_SENTINEL,
+        SKILL_MD_NAME,
+        ConfigError,
+        assets_dir,
+        read_text_or_error,
+        skill_root,
+    )
+    from profile import current
 
 # 有序元组：成员判定用它，报错文案里的顺序也用它
 FRONTMATTER_KEYS = ("name", "description", "agent_created", "disable-model-invocation")
@@ -88,8 +97,8 @@ def frontmatter_keys(md: str) -> list[str]:
 
 
 def config_path() -> Path:
-    """本包唯一配置：`<skill>/assets/<DEFAULT_CONFIG_NAME>`。"""
-    return assets_dir() / DEFAULT_CONFIG_NAME
+    """本包唯一配置：`<skill>/assets/<current().config_name>`。"""
+    return assets_dir() / current().config_name
 
 
 def _int_pair(value: object) -> tuple[int, int] | None:
@@ -142,30 +151,30 @@ def audit_identity(cfg: dict, md: str) -> list[str]:
     """
     fails: list[str] = []
     found = sorted(p.name for p in assets_dir().glob("*-corner-config.json"))
-    if found != [DEFAULT_CONFIG_NAME]:
+    if found != [current().config_name]:
         fails.append(
-            f"[{SKILL_NAME}] assets/ 应恰好包含 {DEFAULT_CONFIG_NAME}，"
+            f"[{current().skill_name}] assets/ 应恰好包含 {current().config_name}，"
             f"实际: {found or '（无）'}"
         )
-        if DEFAULT_CONFIG_NAME not in found:
+        if current().config_name not in found:
             return fails  # 缺本包配置，后续检查无意义
 
     m = re.search(r"^name:\s*(\S+)", md, re.MULTILINE)
     fm_name = m.group(1) if m else "<none>"
-    if fm_name != SKILL_NAME:
+    if fm_name != current().skill_name:
         fails.append(
-            f"[{SKILL_NAME}] {SKILL_MD_NAME} frontmatter "
-            f"name={fm_name!r} != {SKILL_NAME!r}"
+            f"[{current().skill_name}] {SKILL_MD_NAME} frontmatter "
+            f"name={fm_name!r} != {current().skill_name!r}"
         )
     meta_name = cfg["meta"]["skill_name"]
-    if meta_name != SKILL_NAME:
-        fails.append(f"[{SKILL_NAME}] meta.skill_name={meta_name!r} != {SKILL_NAME!r}")
+    if meta_name != current().skill_name:
+        fails.append(f"[{current().skill_name}] meta.skill_name={meta_name!r} != {current().skill_name!r}")
 
     extra = [k for k in frontmatter_keys(md) if k not in FRONTMATTER_KEYS]
     if extra:
         allowed = " / ".join(FRONTMATTER_KEYS)
         fails.append(
-            f"[{SKILL_NAME}] {SKILL_MD_NAME} frontmatter 多出键 {', '.join(extra)}"
+            f"[{current().skill_name}] {SKILL_MD_NAME} frontmatter 多出键 {', '.join(extra)}"
             f"（只允许 {allowed}）；版本号请只留在 meta.version"
         )
     return fails
@@ -189,7 +198,7 @@ def audit_schema(cfg: dict) -> list[str]:
     不校验，由 `main()` 打一条 `○` 说明 —— 静默 `return []` 会让人把「跳过」读成
     「校验过」。
     """
-    tag = f"[{SKILL_NAME}/{LANG}]"
+    tag = f"[{current().skill_name}/{current().lang}]"
     ref = cfg.get("$schema")
     if not ref:
         return [f"{tag} 配置缺少 $schema，编辑器无法补全 / 校验"]
@@ -219,7 +228,7 @@ def audit_field_visit(cfg: dict, md: str) -> list[str]:
     配置没有 `scenarios` / `field_visit`（未启用该功能）时整段跳过 ——
     引擎三件套跨语言包字节相同，不能假定别包也有这份数据。
     """
-    tag = f"[{SKILL_NAME}/{LANG}]"
+    tag = f"[{current().skill_name}/{current().lang}]"
     fails: list[str] = []
 
     scenarios = cfg.get("scenarios") or []
@@ -307,7 +316,7 @@ def audit_venues(cfg: dict, md: str) -> list[str]:
     规则只有一句，但它一旦从正文消失，宿主就会自己发明文件名 —— 按需生成的
     题库从此不可复用，同一场馆每用一次多一份。故把规则文字当契约来比。
     """
-    tag = f"[{SKILL_NAME}/{LANG}]"
+    tag = f"[{current().skill_name}/{current().lang}]"
     fails: list[str] = []
     if not (cfg.get("venues") or []):
         return fails
@@ -330,10 +339,10 @@ def audit_memory(cfg: dict, md: str) -> list[str]:
     简报也在这里：`export_brief()` 原先把文件写进 `cwd`，而正文让你「在技能包
     根目录执行」—— 默认路径正好落在包内。
     """
-    tag = f"[{SKILL_NAME}/{LANG}]"
+    tag = f"[{current().skill_name}/{current().lang}]"
     fails: list[str] = []
     if cfg.get("venues"):
-        name = f"{SKILL_NAME}-memory.json"
+        name = f"{current().skill_name}-memory.json"
         if name not in md:
             fails.append(f'{tag} 正文缺记忆文件名 "{name}"（上次选择的落点）')
         if "CORNER_STATE_DIR" not in md:
@@ -352,7 +361,7 @@ def audit_memory(cfg: dict, md: str) -> list[str]:
     # 目录，塞进去的主持脚本会被当资产带走 —— 记忆有护栏，它原先没有。
     produced = sorted(
         p.relative_to(skill_root()).as_posix()
-        for p in (skill_root() / "docs").glob(f"{LANG}-*.md")
+        for p in (skill_root() / "docs").glob(f"{current().lang}-*.md")
         if p.is_file()
     )
     if produced:
@@ -375,7 +384,7 @@ def audit_reference_refs(cfg: dict, docs: dict[str, str]) -> list[str]:
     - `field-visit.md` 必须列全配置里的每个场馆 —— 它是场馆清单的落点，加了一个
       馆而正文没加，宿主就会对着缺失的清单自造路线。
     """
-    tag = f"[{SKILL_NAME}/{LANG}]"
+    tag = f"[{current().skill_name}/{current().lang}]"
     fails: list[str] = []
     plan = cfg.get("question_plan") or []
     ids = sorted(str(q.get("id")) for q in plan)
@@ -420,7 +429,7 @@ def audit_grammar_hints(cfg: dict, md: str) -> list[str]:
     配置没有 `scenarios` 或推荐全空（未启用该功能）时整段跳过 —— 引擎三件套
     跨语言包字节相同，不能假定别包也有这份数据。
     """
-    tag = f"[{SKILL_NAME}/{LANG}]"
+    tag = f"[{current().skill_name}/{current().lang}]"
     fails: list[str] = []
     scenarios = cfg.get("scenarios") or []
     if not any(s.get("recommended_grammar") for s in scenarios):
@@ -460,7 +469,7 @@ def audit_scenario_topics(cfg: dict, md: str) -> list[str]:
     表块按「表头含『默认话题』」定位，逐行读到非表格行为止。
     配置没有场地声明 `topics` 时整段跳过。
     """
-    tag = f"[{SKILL_NAME}/{LANG}]"
+    tag = f"[{current().skill_name}/{current().lang}]"
     fails: list[str] = []
     pool = {
         str(o.get("id")): str(o.get("label")) for o in (cfg.get("topic_pool") or [])
@@ -518,7 +527,7 @@ def audit_scenario_topics(cfg: dict, md: str) -> list[str]:
 
 def audit(cfg: dict, md: str) -> list[str]:
     """本包「SKILL.md ↔ 配置」逐项比对；`md` 由 `main()` 读好传进来。"""
-    tag = f"[{SKILL_NAME}/{LANG}]"
+    tag = f"[{current().skill_name}/{current().lang}]"
     fails: list[str] = []
 
     def need(token: str, what: str) -> None:
@@ -654,7 +663,7 @@ def audit(cfg: dict, md: str) -> list[str]:
         aliens.extend(
             (rel.as_posix(), name)
             for name in sorted(set(re.findall(r"[\w-]+-corner-config\.json", text)))
-            if name != DEFAULT_CONFIG_NAME
+            if name != current().config_name
         )
     for rel, name in aliens:
         fails.append(f"{tag} {rel} 引用了其它语言的配置 {name!r}")
@@ -677,7 +686,7 @@ def audit_banks(cfg: dict) -> list[str]:
     try:
         from corner_bank import bank_paths, validate_bank
     except ImportError as exc:  # 题库模块缺失属于自检跑不下去，这里折成 finding 更直白
-        return [f"[{SKILL_NAME}/{LANG}] 题库校验不可用: {exc}"]
+        return [f"[{current().skill_name}/{current().lang}] 题库校验不可用: {exc}"]
     fails: list[str] = []
     for p in bank_paths():
         fails.extend(validate_bank(p, cfg))
@@ -702,7 +711,7 @@ def _report(
         head = f"{len(fails)} 处不一致"
     else:
         head = "OK"
-    print(f"{SKILL_NAME} ({LANG}): {head}")
+    print(f"{current().skill_name} ({current().lang}): {head}")
     for line in fails:
         print("  ✗", line)
     for line in notes or []:
@@ -738,13 +747,13 @@ def main() -> int:
         )
     md, err = _read(skill_root() / SKILL_MD_NAME, "技能包正文")
     if err:
-        return _report([f"[{SKILL_NAME}] {err}"], code=2)
+        return _report([f"[{current().skill_name}] {err}"], code=2)
     fails: list[str] = []
     refs: dict[str, str] = {}
     for path in sorted((skill_root() / "references").glob("*.md")):
         text, ref_err = _read(path, "参考文档")
         if ref_err:
-            fails.append(f"[{SKILL_NAME}] {ref_err}")
+            fails.append(f"[{current().skill_name}] {ref_err}")
         else:
             refs[path.name] = text
     fails.extend(audit_schema(cfg))
@@ -758,7 +767,7 @@ def main() -> int:
     remote = _remote_schema_ref(cfg)
     if remote:
         notes.append(
-            f"[{SKILL_NAME}/{LANG}] 未校验 schema 引用：$schema 指向远端 {remote}，"
+            f"[{current().skill_name}/{current().lang}] 未校验 schema 引用：$schema 指向远端 {remote}，"
             "本包只校验包内相对引用"
         )
     return _report(fails, notes)

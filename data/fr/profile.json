@@ -1,0 +1,11 @@
+{
+  "lang": "fr",
+  "skill_name": "anchor-french",
+  "config_name": "fr-corner-config.json",
+  "exam_tags": "DELF|DALF",
+  "index_heading": "^##+\\s+.*(?:Aperçu|Résumé).*questions?\\s*$",
+  "pdf_kicker": {"fr": "CERCLE DE CONVERSATION FRANÇAISE"},
+  "pdf_default_lang": "fr",
+  "pdf_kicker_fallback": "CERCLE DE CONVERSATION FRANÇAISE",
+  "memory_enabled": false
+}

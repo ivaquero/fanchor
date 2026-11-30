@@ -1,0 +1,431 @@
+const $ = (sel, root = document) => root.querySelector(sel);
+
+const state = {
+  profiles: [],
+  lang: localStorage.getItem("anchor.lang") || "",
+  answers: {},
+  memory: {},
+  payload: [],
+  progress: {},
+  brief: "",
+  error: "",
+};
+
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || `请求失败（${res.status}）`);
+  }
+  return data;
+}
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === "class") node.className = value;
+    else if (key === "dataset") Object.assign(node.dataset, value);
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (value !== undefined && value !== null) node.setAttribute(key, value);
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined) continue;
+    node.append(child.nodeType ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+function toast(message) {
+  let node = $(".toast");
+  if (!node) {
+    node = el("div", { class: "toast" });
+    document.body.append(node);
+  }
+  node.textContent = message;
+  node.classList.add("show");
+  clearTimeout(node._timer);
+  node._timer = setTimeout(() => node.classList.remove("show"), 2200);
+}
+
+/* ---------------- 顶栏 ---------------- */
+
+function renderLangs() {
+  const box = $("#langs");
+  box.replaceChildren();
+  for (const profile of state.profiles) {
+    box.append(
+      el(
+        "button",
+        {
+          type: "button",
+          "aria-pressed": String(profile.lang === state.lang),
+          onclick: () => chooseLang(profile.lang),
+        },
+        profile.lang === "fr" ? "Français" : "Español",
+      ),
+    );
+  }
+  $("#footLang").textContent = state.lang
+    ? state.profiles.find((p) => p.lang === state.lang)?.name || ""
+    : "";
+  document.body.dataset.lang = state.lang;
+}
+
+/* ---------------- 入口 ---------------- */
+
+function renderPick() {
+  const head = el(
+    "div",
+    {},
+    el("p", { class: "eyebrow" }, "ANCHOR"),
+    el("h1", {}, "把一次语言角，准备成一页可朗读的脚本"),
+    el(
+      "p",
+      { class: "lede" },
+      "选场地、定语法点、挑话题，生成带等级标注的讨论题与主持词。先选一门语言。",
+    ),
+  );
+  const cards = el("div", { class: "pick" });
+  for (const profile of state.profiles) {
+    cards.append(
+      el(
+        "button",
+        { class: "pick-card", type: "button", onclick: () => chooseLang(profile.lang) },
+        el("strong", {}, profile.name),
+        el("span", {}, profile.name_en || ""),
+        el("span", { class: "exam" }, profile.exam || "CEFR"),
+      ),
+    );
+  }
+  $("#app").replaceChildren(head, cards);
+}
+
+async function chooseLang(lang, force = false) {
+  if (lang === state.lang && state.payload.length && !force) return;
+  state.lang = lang;
+  state.answers = {};
+  state.memory = JSON.parse(localStorage.getItem(`anchor.memory.${lang}`) || "{}");
+  state.error = "";
+  localStorage.setItem("anchor.lang", lang);
+  renderLangs();
+  await loadStep([], { initial: true });
+}
+
+/* ---------------- 向导 ---------------- */
+
+async function loadStep(submits, { initial = false } = {}) {
+  if (initial) {
+    $("#app").replaceChildren(el("section", { class: "loading" }, "正在准备下一题…"));
+  } else {
+    const button = document.querySelector(".actions .btn");
+    if (button) {
+      button.disabled = true;
+      button.textContent = "正在准备…";
+    }
+  }
+  try {
+    const data = await api("/api/answer", {
+      lang: state.lang,
+      answers: state.answers,
+      memory: state.memory,
+      submits,
+    });
+    state.answers = data.answers;
+    state.memory = data.memory;
+    state.progress = data.progress;
+    state.payload = data.payload;
+    localStorage.setItem(`anchor.memory.${state.lang}`, JSON.stringify(state.memory));
+    if (data.done) {
+      await showBrief();
+    } else {
+      renderWizard();
+    }
+  } catch (err) {
+    state.error = err.message;
+    const button = document.querySelector(".actions .btn");
+    if (button) {
+      button.disabled = false;
+      button.textContent = "下一步";
+    }
+    renderWizardError(err.message);
+  }
+}
+
+function progressChips() {
+  const box = el("div", { class: "progress" });
+  const p = state.progress || {};
+  const push = (label, value, tone) => {
+    if (!value || (Array.isArray(value) && !value.length)) return;
+    const text = Array.isArray(value) ? value.join(" · ") : value;
+    box.append(
+      el("span", { class: "chip", "data-tone": tone || "" }, `${label} `, el("b", {}, text)),
+    );
+  };
+  push("场地", p.scenario, "accent");
+  push("水平", p.level);
+  push("规模", p.scale);
+  push("语法", p.grammar);
+  push("话题", p.topics);
+  return box;
+}
+
+function optionNode(item, opt) {
+  const input = el("input", {
+    type: item.multiSelect ? "checkbox" : "radio",
+    name: item.id,
+    value: opt.value,
+  });
+  const label = el(
+    "label",
+    { class: `opt${item.multiSelect ? " multi" : ""}` },
+    input,
+    el("span", { class: "tick" }),
+    el(
+      "span",
+      { class: "label" },
+      opt.label,
+      opt.recommended ? el("span", { class: "star" }, "推荐") : null,
+    ),
+    opt.description ? el("span", { class: "desc" }, opt.description) : null,
+  );
+  input.addEventListener("change", () => {
+    if (item.multiSelect) {
+      const card = label.closest(".q");
+      const max = groupLimit(card);
+      if (max && groupCount(card.dataset.key) > max) {
+        input.checked = false;
+        toast(`最多选 ${max} 个`);
+      }
+    } else {
+      const custom = label.closest(".q").querySelector("[data-custom]");
+      if (custom) custom.value = "";
+    }
+    state.error = "";
+  });
+  return label;
+}
+
+function groupCards(key) {
+  return [...document.querySelectorAll(".q")].filter((c) => c.dataset.key === key);
+}
+
+function groupLimit(card) {
+  const hit = card.querySelector(".q-hint").textContent.match(/最多 (\d+) 个/);
+  return hit ? Number(hit[1]) : 0;
+}
+
+function groupCount(key) {
+  let count = 0;
+  for (const card of groupCards(key)) {
+    count += card.querySelectorAll("input:checked").length;
+    const custom = card.querySelector("[data-custom]");
+    if (custom?.value.trim()) count += 1;
+  }
+  return count;
+}
+
+function customNode(item) {
+  const input = el("input", {
+    type: "text",
+    "data-custom": "1",
+    placeholder: item.multiSelect ? "也可以补充自定义项" : "也可以直接输入自定义项",
+    "aria-label": "自定义",
+  });
+  input.addEventListener("input", () => {
+    if (!input.value.trim()) return;
+    const card = input.closest(".q");
+    if (!item.multiSelect) {
+      for (const box of card.querySelectorAll("input[type=radio]")) {
+        box.checked = false;
+      }
+    } else {
+      const max = groupLimit(card);
+      if (max && groupCount(card.dataset.key) > max) {
+        input.value = "";
+        toast(`最多选 ${max} 个`);
+        return;
+      }
+    }
+    state.error = "";
+  });
+  return el("div", { class: "custom" }, input);
+}
+
+function renderWizard() {
+  const nodes = [progressChips()];
+  for (const item of state.payload) {
+    const card = el("section", {
+      class: "q",
+      dataset: { id: item.id, key: item.parent_key },
+    });
+    const meta = [];
+    meta.push(item.multiSelect ? "可多选" : "单选");
+    if (item.maxChoices) meta.push(`最多 ${item.maxChoices} 个`);
+    if (item.allowCustom) meta.push("可自填");
+    card.append(
+      el(
+        "div",
+        { class: "q-head" },
+        el("span", { class: "q-tag" }, item.header),
+        el("h2", { class: "q-title" }, item.question),
+      ),
+      el("p", { class: "q-hint" }, meta.join(" · ")),
+    );
+    const opts = el("div", { class: "opts" });
+    for (const opt of item.options) opts.append(optionNode(item, opt));
+    card.append(opts);
+    if (item.allowCustom) card.append(customNode(item));
+    if (item.allowRandom) {
+      /* 「🎲 随机」已是普通选项，无需额外控件 */
+    }
+    nodes.push(card);
+  }
+
+  const error = el("p", { class: "error" }, state.error || "");
+  const button = el(
+    "button",
+    { class: "btn", type: "button", onclick: () => submitStep() },
+    "下一步",
+  );
+  nodes.push(el("div", { class: "actions" }, button, error));
+  $("#app").replaceChildren(...nodes);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function collect() {
+  const cards = [];
+  const groups = new Map();
+  for (const card of document.querySelectorAll(".q")) {
+    const values = [
+      ...card.querySelectorAll("input[type=radio]:checked, input[type=checkbox]:checked"),
+    ].map((input) => input.value);
+    const custom = card.querySelector("[data-custom]");
+    const text = custom?.value.trim();
+    if (text) values.push(text);
+    const title = card.querySelector(".q-title").textContent;
+    const limit = card.querySelector(".q-hint").textContent.match(/最多 (\d+) 个/);
+    const entry = {
+      id: card.dataset.id,
+      key: card.dataset.key,
+      title,
+      values: [...new Set(values)],
+      max: limit ? Number(limit[1]) : null,
+    };
+    cards.push(entry);
+    if (!groups.has(entry.key)) {
+      groups.set(entry.key, { key: entry.key, title, values: [], max: null });
+    }
+    const group = groups.get(entry.key);
+    group.values.push(...entry.values);
+    group.max = group.max || entry.max;
+  }
+  return { cards, groups: [...groups.values()] };
+}
+
+async function submitStep() {
+  const { cards, groups } = collect();
+  const missing = groups.filter((g) => g.values.length === 0);
+  if (missing.length) {
+    state.error = `还没有选择：${missing.map((g) => g.title).join("、")}`;
+    renderWizardError(state.error);
+    return;
+  }
+  const over = groups.find((g) => g.max && g.values.length > g.max);
+  if (over) {
+    state.error = `「${over.title}」最多选 ${over.max} 个`;
+    renderWizardError(state.error);
+    return;
+  }
+  const submits = cards
+    .filter((c) => c.values.length)
+    .map((c) => ({ key: c.id, choices: c.values }));
+  await loadStep(submits);
+}
+
+function renderWizardError(message) {
+  const node = document.querySelector(".actions .error");
+  if (node) node.textContent = message;
+  toast(message);
+}
+
+/* ---------------- 简报 ---------------- */
+
+async function showBrief() {
+  $("#app").replaceChildren(el("section", { class: "loading" }, "正在整理简报…"));
+  try {
+    const data = await api("/api/brief", {
+      lang: state.lang,
+      answers: state.answers,
+      memory: state.memory,
+    });
+    state.brief = data.brief;
+    state.progress = data.progress;
+    renderBrief();
+  } catch (err) {
+    state.error = err.message;
+    renderWizard();
+  }
+}
+
+function renderBrief() {
+  const copy = el(
+    "button",
+    {
+      class: "btn ghost",
+      type: "button",
+      onclick: async () => {
+        await navigator.clipboard.writeText(state.brief);
+        toast("简报已复制");
+      },
+    },
+    "复制简报",
+  );
+  const restart = el(
+    "button",
+    { class: "btn ghost", type: "button", onclick: () => chooseLang(state.lang, true) },
+    "重新开始",
+  );
+  const head = el(
+    "div",
+    {},
+    el("p", { class: "eyebrow" }, "BRIEF"),
+    el("h1", {}, "参数已收集，简报已就绪"),
+    el(
+      "p",
+      { class: "lede" },
+      "这份简报就是生成主持脚本的输入。下一步将接入云端模型，按题库规则产出法语 / 西语脚本。",
+    ),
+  );
+  $("#app").replaceChildren(
+    head,
+    progressChips(),
+    el("pre", { class: "brief" }, state.brief),
+    el("div", { class: "actions" }, copy, restart),
+  );
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+/* ---------------- 启动 ---------------- */
+
+async function boot() {
+  try {
+    const res = await fetch("/api/profiles");
+    if (!res.ok) throw new Error(`语言清单读取失败（${res.status}）`);
+    state.profiles = await res.json();
+    renderLangs();
+    if (state.lang && state.profiles.some((p) => p.lang === state.lang)) {
+      state.memory = JSON.parse(localStorage.getItem(`anchor.memory.${state.lang}`) || "{}");
+      await loadStep([]);
+    } else {
+      renderPick();
+    }
+  } catch (err) {
+    $("#loading").textContent = err.message;
+  }
+}
+
+boot();

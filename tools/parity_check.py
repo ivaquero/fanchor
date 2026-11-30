@@ -69,19 +69,20 @@ def _anchor_forks() -> list[str]:
 # --------------------------------------------------------------------------- #
 BYTE_IDENTICAL_GROUPS = [
     {
-        "name": "anchor engine (all five corner_*.py)",
+        "name": "anchor engine (five corner_*.py + profile.py)",
         "files": [
             "scripts/corner_config.py",
             "scripts/corner_skill.py",
             "scripts/corner_audit.py",
             "scripts/corner_bank.py",
             "scripts/corner_pdf.py",
+            "scripts/profile.py",
         ],
         "note": (
             "byte-identical by construction: tools/sync_core.py copies this engine "
-            "out of anchor_core/scripts/ into every anchor-* fork, so the only "
-            "per-fork file is scripts/identity.py (package name, language key, "
-            "config filename, PDF header table)."
+            "out of engine/anchor_engine/ into every fork, so the only per-fork "
+            "file is scripts/identity.py (package name, language key, config "
+            "filename, PDF header table)."
         ),
     },
     {

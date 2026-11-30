@@ -9,28 +9,47 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from corner_config import (
-    DEFAULT_CONFIG_NAME,
-    RANDOM_SENTINEL,
-    SKILL_NAME,
-    STATE_DIR_ENV,
-    ConfigError,
-    Place,
-    QuestionSpec,
-    SkillConfig,
-    SkillMemory,
-    assets_dir,
-    load_config,
-    load_memory,
-    memory_path,
-    remember_answers,
-    remember_location,
-    save_memory,
-    skill_root,
-)
+try:  # 作为包导入（Web 端）
+    from .corner_config import (
+        RANDOM_SENTINEL,
+        STATE_DIR_ENV,
+        ConfigError,
+        Place,
+        QuestionSpec,
+        SkillConfig,
+        SkillMemory,
+        assets_dir,
+        load_config,
+        load_memory,
+        memory_path,
+        remember_answers,
+        remember_location,
+        save_memory,
+        skill_root,
+    )
+    from .profile import current
+except ImportError:  # 作为技能包脚本直接执行
+    from corner_config import (
+        RANDOM_SENTINEL,
+        STATE_DIR_ENV,
+        ConfigError,
+        Place,
+        QuestionSpec,
+        SkillConfig,
+        SkillMemory,
+        assets_dir,
+        load_config,
+        load_memory,
+        memory_path,
+        remember_answers,
+        remember_location,
+        save_memory,
+        skill_root,
+    )
+    from profile import current
 
 __all__ = ["SkillSession", "init_skill"]
 
@@ -51,6 +70,16 @@ class SkillSession:
 
     config: SkillConfig
     answers: dict = field(default_factory=dict)
+    # Web 端注入：记忆来自请求，写回交给调用方；技能包模式下仍落盘。
+    # None = 未注入，按 `persist_memory` 决定是否读盘；空记忆要显式传 `SkillMemory()`。
+    memory: SkillMemory | None = None
+    persist_memory: bool = True
+
+    def __post_init__(self) -> None:
+        if self.memory is None:
+            self.memory = load_memory() if self.persist_memory else SkillMemory()
+        if self.config.memory is None:
+            self.config = replace(self.config, memory=self.memory)
 
     # ---------- intake 流程 ----------
 
@@ -187,7 +216,7 @@ class SkillSession:
         """
         if spec.source not in {"cities", "venues"} | ANSWER_MEMORY_SOURCES:
             return
-        memory = load_memory()
+        memory = self.memory or SkillMemory()
         if spec.source in {"cities", "venues"}:
             scenario = self._scalar(self.config.key_of_source("scenarios"))
             if not scenario:
@@ -216,7 +245,10 @@ class SkillSession:
                 key=spec.key,
                 values=list(self.answers.get(spec.key) or []),
             )
-        save_memory(memory)
+        self.memory = memory
+        self.config = replace(self.config, memory=memory)
+        if self.persist_memory:
+            save_memory(memory)
 
     def is_intake_done(self) -> bool:
         return self.config.next_question(self.answers) is None
@@ -267,17 +299,26 @@ class SkillSession:
 # ─────────────────────────── 便捷入口 ───────────────────────────
 
 
-def init_skill(*, config_path: str | None = None) -> SkillSession:
+def init_skill(
+    *,
+    config_path: str | None = None,
+    memory: SkillMemory | None = None,
+    persist_memory: bool = True,
+) -> SkillSession:
     """初始化 skill 主体：加载本包配置 -> 构造会话。
 
-    - `config_path=None`（默认）：读取本包资产目录下的 `DEFAULT_CONFIG_NAME`
+    - `config_path=None`（默认）：读取当前语言档案里的那份配置
       ——本包只服务一种语言，不接受语言参数，也不会去探测别的语言配置；
     - `config_path`：可选，显式指定配置文件路径（如测试或多套配置场景）。
 
     单一入口；不依赖任何 LLM，intake 完成后由 export_brief() 导出 Markdown 简报，
     交给 skill 主体读取并产出主持脚本。
     """
-    return SkillSession(config=load_config(config_path))
+    loaded = load_config(config_path)
+    mem = memory
+    if mem is None and persist_memory:
+        mem = load_memory()
+    return SkillSession(config=loaded, memory=mem or SkillMemory(), persist_memory=persist_memory)
 
 
 # ─────────────────────── 自检工具（供 __main__ 使用） ───────────────────────
@@ -655,7 +696,7 @@ if __name__ == "__main__":
             legacy = Path(tempfile.mkdtemp(prefix="corner-legacy-"))
             os.environ[STATE_DIR_ENV] = str(legacy)
             try:
-                (legacy / f"{SKILL_NAME}-location.json").write_text(
+                (legacy / f"{current().skill_name}-location.json").write_text(
                     '{"version": 1, "last_city": {"id": "paris", "known": true}}',
                     encoding="utf-8",
                 )
@@ -664,7 +705,7 @@ if __name__ == "__main__":
                 # 「删掉新文件重新开始」时它把过期值复活。
                 _check(save_memory(load_memory()), "迁移写盘失败")
                 _check(
-                    not (legacy / f"{SKILL_NAME}-location.json").exists(),
+                    not (legacy / f"{current().skill_name}-location.json").exists(),
                     "迁移写盘后旧记忆文件仍在（应随新文件落盘一并删除）",
                 )
             finally:
@@ -877,7 +918,7 @@ if __name__ == "__main__":
         import json as _json
 
         raw_cfg = _json.loads(
-            (assets_dir() / DEFAULT_CONFIG_NAME).read_text(encoding="utf-8")
+            current().config_path.read_text(encoding="utf-8")
         )
         raw_cfg["question_plan"] = [
             q for q in raw_cfg["question_plan"] if q["key"] != "level"
@@ -896,7 +937,7 @@ if __name__ == "__main__":
         # 名只会让简报某一栏悄悄变空。改 `cities` 的 key（不在 REQUIRED_KEYS 里，
         # 不会被上一条规则先拦）才能单独验到 SOURCE_KEYS 这条。
         raw_cfg = _json.loads(
-            (assets_dir() / DEFAULT_CONFIG_NAME).read_text(encoding="utf-8")
+            current().config_path.read_text(encoding="utf-8")
         )
         renamed = 0
         for q in raw_cfg["question_plan"]:
@@ -922,7 +963,7 @@ if __name__ == "__main__":
         print("auto_recommend 配对自检全部通过 ✓")
         raise SystemExit(0)
 
-    print(f"=== intake 流程（{SKILL_NAME}） ===")
+    print(f"=== intake 流程（{current().skill_name}） ===")
     drive(session, verbose=True)
 
     print("\n=== 是否收集完成 ===", session.is_intake_done())
