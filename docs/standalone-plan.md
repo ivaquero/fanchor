@@ -18,7 +18,7 @@
 3. 大模型调用原计划放在**浏览器**（WorkBuddy 云服务 SDK，免密钥）；该环境始终没开通，
    最终改成 **BYOK**：使用者在页面填自己的 Key，随 `/api/generate` 传到服务端转发，
    Key 不落盘。环境变量保留为站方通道。云服务开通后可以再考虑换回浏览器直连。
-4. 前端不放框架、不引状态库，**也不构建**：`web/index.html` 直接引用 `web/src/` 下的
+4. 前端不放框架、不引状态库，**也不构建**：`web/index.html` 直接引用 `web/` 下的
    `app.js` 与 `style.css`，由同一个 FastAPI 进程托管。中间版本试过 Vite 出 `dist/`，
    但发布工具上传时会排除构建产物，线上因此打不开（见文末「工具链变更」）。
 
@@ -118,7 +118,7 @@ fanchor/
 │   └── es/{同上}
 ├── server/
 │   ├── app.py                  # FastAPI：/api/* + 静态托管
-│   └── web/                    # 前端源码（后迁到 web/src，见文末工具链变更）
+│   └── web/                    # 前端源码（后迁到 web，见文末工具链变更）
 ├── pyproject.toml              # 依赖唯一来源（uv 解析成 uv.lock；沙箱 `pip install .`）
 ├── fanchor-english/            # V1 保留为镜像（由 data + engine 同步生成）
 ├── fanchor-french/             # 同上
@@ -278,7 +278,7 @@ M4 的团队能力最终按下面这套落地：
   浏览器之后失去用途：服务端不再有需要隔离的数据，于是整套删除，连会话端点一起。
 - 额度 = **BYOK**：使用者在页面填自己的 Key，随 `/api/generate` 的 `llm` 块传入，
   服务端转手发出、不落盘不记录；环境变量保留为「站方通道」，前端会标明用的是哪种。
-- 历史 = **浏览器 IndexedDB**（`web/src/history.js`，库 `fanchor.history`，表 `runs`）。
+- 历史 = **浏览器 IndexedDB**（`web/history.js`，库 `fanchor.history`，表 `runs`）。
   服务端零存储：没有数据库、没有数据目录、没有会话表，发布与换沙箱都不会弄丢或带走东西。
 
 线上验收已跑通：intake（en/fr/es）→ 渲染 30 题 → PDF 17.8 KB；

@@ -77,8 +77,10 @@ fanchor/
 │   ├── llm.py              模型通道：BYOK + 可选的站方通道（OpenAI 兼容 SSE）
 │   └── generate.py         三段式生成：骨架 → 逐部分 → 生词表
 ├── web/                    前端（原生 JS/CSS，源码直出）
-│   ├── index.html          入口，引用 /src/app.js 与 /src/style.css
-│   └── src/                app.js / style.css / history.js（本机历史：IndexedDB）
+│   ├── index.html          入口，引用 /app.js 与 /style.css
+│   ├── app.js              前端逻辑
+│   ├── history.js          本机历史：IndexedDB
+│   └── style.css           样式
 ├── .oxfmtrc.json           前端格式化规则（oxfmt 读）
 ├── .oxlintrc.json          前端静态检查规则（oxlint 读）
 ├── run.py                  发布入口：读 $PORT、绑 0.0.0.0
@@ -349,7 +351,7 @@ export FANCHOR_LLM_DEADLINE=240
 ## 历史记录：只在这台浏览器里
 
 生成完自动存一条，落在 **IndexedDB**（库 `fanchor.history`，表 `runs`），读写都在
-`web/src/history.js` 里。服务端不参与，因此也不存在「发布之后历史没了」这回事。
+`web/history.js` 里。服务端不参与，因此也不存在「发布之后历史没了」这回事。
 
 - 列表只带元信息（标题、时间、题数、时长），正文按 id 单独取，避免一次读几十 MB。
 - 回放页可以直接重新下载 Markdown / PDF；PDF 仍走 `POST /api/pdf`（本地 md 发给服务端排版）。
@@ -450,8 +452,9 @@ uv run python tools/deps_check.py   # 代码 import ↔ 声明表是否对得上
 
 ### 前端：源码直出，没有构建
 
-前端**没有构建步骤、也没有 npm 依赖**：`web/index.html` 由 FastAPI 直接返回，`web/src`
-静态挂载。风格与静态问题交给系统里的两个工具 —— `oxfmt` 统一 `web/` 下四个文件的风格，
+前端**没有构建步骤、也没有 npm 依赖**：`web/index.html` 由 FastAPI 直接返回，同目录下
+的另三个文件挂到根路径静态托管。风格与静态问题交给系统里的两个工具 —— `oxfmt` 统一
+`web/` 下四个文件的风格，
 `oxlint` 查正确性问题。两个都**不在仓库里装**，闸门里对应「前端静态检查」与「前端格式」
 两步；本机没装时那两步标 `—` 跳过，不会误报成失败。
 

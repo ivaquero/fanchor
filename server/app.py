@@ -1,7 +1,7 @@
 """fanchor Web 服务：intake 题单 + 简报 + 生成 + 渲染 + PDF。
 
 服务端**纯计算、零存储**：不存会话、不写记忆、不留历史。答题状态由前端每次带来，
-生成好的脚本存在浏览器的 IndexedDB 里（`web/src/history.js`），所以重新发布、
+生成好的脚本存在浏览器的 IndexedDB 里（`web/history.js`），所以重新发布、
 换沙箱都不会丢数据，也不会多出任何需要备份的东西。服务端不认识人，没有 uid，
 也没有会话表。
 
@@ -49,7 +49,7 @@ from . import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-# 前端源码直接托管：web/index.html 引用 /src/app.js 与 /src/style.css。
+# 前端源码直接托管：web/index.html 引用 /app.js 与 /style.css。
 # **不走构建**：发布工具上传时会排除构建产物（dist/ 之类），产物在沙箱里根本到不了，
 # 之前用 Vite 出 dist 就是因此线上打不开。改了前端保存即生效，不需要构建步骤。
 WEB = ROOT / "web"
@@ -559,5 +559,5 @@ def index() -> FileResponse:
     return FileResponse(page)
 
 
-# 源码直接挂出来。目录名带 src 前缀，避免和将来可能出现的静态资源混淆。
-app.mount("/src", StaticFiles(directory=WEB / "src"), name="src")
+# 源码挂到根路径：index.html 与三个静态文件同在 web/ 下，路由在前面注册、优先命中。
+app.mount("/", StaticFiles(directory=WEB), name="web")

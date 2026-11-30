@@ -56,13 +56,13 @@ class ApiTest(unittest.TestCase):
         page = self.client.get("/")
         self.assertEqual(page.status_code, 200, page.text[:200])
         self.assertIn("text/html", page.headers.get("content-type", ""))
-        self.assertIn("/src/app.js", page.text)
-        self.assertIn("/src/style.css", page.text)
+        self.assertIn("/app.js", page.text)
+        self.assertIn("/style.css", page.text)
         # app.js 里 `import * as db from "./history.js"`：少托管一个文件，整页白屏。
         for path, kind in (
-            ("/src/app.js", "javascript"),
-            ("/src/history.js", "javascript"),
-            ("/src/style.css", "css"),
+            ("/app.js", "javascript"),
+            ("/history.js", "javascript"),
+            ("/style.css", "css"),
         ):
             with self.subTest(path=path):
                 res = self.client.get(path)

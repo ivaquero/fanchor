@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 
 import { makeFakeIndexedDb } from "./fake-idb.mjs";
-import * as db from "../../web/src/history.js";
+import * as db from "../../web/history.js";
 
 const row = (over = {}) => ({
   lang: "fr",
