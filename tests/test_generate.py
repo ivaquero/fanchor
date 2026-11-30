@@ -8,7 +8,7 @@ from __future__ import annotations
 import time
 import unittest
 
-from server.generate import _clamp_timeout, _outline_parts, part_sizes
+from server.generate import _clamp_timeout, _meta, _outline_parts, part_sizes
 from server.llm import LlmError, LlmSettings, extract_json
 
 
@@ -85,6 +85,41 @@ class DeadlineTest(unittest.TestCase):
         clamped = _clamp_timeout(self.cfg, time.monotonic() + 10_000)
         assert clamped is not None
         self.assertEqual(clamped.timeout, self.cfg.timeout)
+
+
+class MetaKindTest(unittest.TestCase):
+    """稿件类型由配置决定，不写死在服务端。
+
+    以前是 `scenario in ("", "table")`：场地类型加一个就得回来改 Python，而且
+    「gallery」这种明明在 `field_visit.applies_to` 里、却被判成圆桌稿。
+    """
+
+    class _Cfg:
+        def __init__(self, field: set[str]) -> None:
+            self._field = field
+
+        def is_field_scenario(self, sid: str) -> bool:
+            return sid in self._field
+
+    def _kind(self, cfg, scenario: str) -> str:
+        return _meta(cfg, {}, {"scenario": [scenario]})["kind"]
+
+    def test_field_scenarios_come_from_config(self) -> None:
+        cfg = self._Cfg({"outdoor", "gallery"})
+        self.assertEqual(self._kind(cfg, "outdoor"), "field_script")
+        self.assertEqual(self._kind(cfg, "gallery"), "field_script")
+
+    def test_everything_else_is_a_corner_script(self) -> None:
+        cfg = self._Cfg({"outdoor"})
+        self.assertEqual(self._kind(cfg, "table"), "corner_script")
+        self.assertEqual(self._kind(cfg, ""), "corner_script")
+        # 配置里没声明的场景也退回圆桌稿，而不是凭 id 猜。
+        self.assertEqual(self._kind(cfg, "rooftop"), "corner_script")
+
+    def test_model_meta_wins_if_it_declares_a_kind(self) -> None:
+        cfg = self._Cfg({"outdoor"})
+        meta = _meta(cfg, {"meta": {"kind": "drill"}}, {"scenario": ["outdoor"]})
+        self.assertEqual(meta["kind"], "drill")
 
 
 class ExtractJsonTest(unittest.TestCase):

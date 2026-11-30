@@ -209,8 +209,8 @@ sequenceDiagram
 | GET  | `/api/capabilities` | 站方有没有配通道、是否支持 BYOK；前端据此决定按钮文案                             |
 | POST | `/api/answer`       | 提交同屏多题，返回下一轮题；`submits=[]` 只取题                                   |
 | POST | `/api/brief`        | intake 完成后返回简报 Markdown                                                    |
-| GET  | `/api/draft/schema` | 草稿 JSON Schema（结构化输出用）                                                  |
-| POST | `/api/prompt`       | 取提示词：`stage=outline / part / vocab`                                          |
+| GET  | `/api/draft/schema` | 草稿 JSON Schema（**对外**：给自建前端 / curl，本站前端不调用）                   |
+| POST | `/api/prompt`       | 取提示词 `stage=outline / part / vocab`（**对外**，同上）                         |
 | POST | `/api/generate`     | 简报 → 模型草稿 → 题库 + Markdown；可带 `llm` 块自带 Key；并发满了 429 `llm_busy` |
 | POST | `/api/render`       | 草稿 → 题库 + Markdown + 统计（出稿前跑题库与 md 双闸门）                         |
 | POST | `/api/pdf`          | Markdown → PDF；`typst` 缺失时返回 503 并提示改用浏览器打印                       |
@@ -221,6 +221,10 @@ sequenceDiagram
 
 `/api/history*` 这类路径是**故意不存在**的，测试会断言它们返回 404。删掉的东西要有守卫，
 否则下次「顺手加个云同步」就悄悄把零存储的约定破掉了。
+
+`/api/prompt` 与 `/api/draft/schema` 是**对外契约**，本站前端一次都不调用（生成走
+`/api/generate`，草稿由服务端自己组装）。留着是因为「用自己的模型、自己的界面拼一份草稿」
+需要这两样东西，而它们本身只是 `engine/prompt.py` 的薄壳，不会单独漂移。
 
 ## 模型通道
 
@@ -245,6 +249,10 @@ POST /api/generate
 - 服务商回 401/403 → `llm_auth`，前端提示「检查 Key、余额与模型名」，不会说成服务故障。
 - 通道类错误（401、连不上、超时、上游 5xx）**不重试**；只有模型输出不合格（坏 JSON、
   截断、空、骨架结构不对）才回传重试一次 —— 否则一次 401 要打两遍上游，超时还得等两倍。
+- 请求体带 `response_format: {"type": "json_object"}`（DeepSeek / OpenAI / Moonshot
+  都认）：模型少了「先说两句再给 JSON」的空间，`llm_bad_json` 重试显著变少 —— 一次重试
+  就是一份完整的稿子。老网关不认这个字段时会回 400 并点名字段，服务端**只在这种情况下**
+  去掉它重发一次；其余 4xx 一律按失败上报，不拿额度换运气。
 - 浏览器直连也能用（实测 DeepSeek / Moonshot / OpenRouter 的预检都放行），但三段式
   编排、题型校验与重试都在服务端，所以走服务端转发一份，逻辑只有一处。
 

@@ -191,12 +191,43 @@ def chat(
     messages = [{"role": "system", "content": system}]
     messages += list(history or [])
     messages.append({"role": "user", "content": user})
-    payload = {
+    try:
+        return _request(cfg, messages, temperature=temperature, json_mode=True)
+    except urllib.error.HTTPError as exc:
+        body = _error_body(exc)
+        # 只有「上游不认识 response_format」才值得去掉它再试一次。Key 错、限流、5xx
+        # 换个请求体也是同一个结果 —— 重试只是把等待翻倍、把额度再烧一遍。
+        if not _format_unsupported(exc.code, body):
+            raise _http_failure(cfg, exc.code, body) from exc
+        _LOG.info("上游不支持 response_format（HTTP %s），改用普通模式", exc.code)
+    try:
+        return _request(cfg, messages, temperature=temperature, json_mode=False)
+    except urllib.error.HTTPError as exc:
+        raise _http_failure(cfg, exc.code, _error_body(exc)) from exc
+
+
+def _request(
+    cfg: LlmSettings,
+    messages: list[dict[str, str]],
+    *,
+    temperature: float,
+    json_mode: bool,
+) -> str:
+    """发一次 `/chat/completions`，SSE 累计成全文。
+
+    `json_mode` 打开 `response_format: {"type": "json_object"}`：DeepSeek / OpenAI /
+    Moonshot 都认，能显著减少「模型先说几句再给 JSON」这类坏输出 —— 一次
+    `llm_bad_json` 重试等于一整份稿子的 token。`HTTPError` 故意不在这里映射：
+    要不要「去掉这个字段再试一次」只有调用方知道。
+    """
+    payload: dict[str, Any] = {
         "model": cfg.model,
         "messages": messages,
         "stream": True,
         "temperature": temperature,
     }
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
     request = urllib.request.Request(
         cfg.endpoint,
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -210,36 +241,57 @@ def chat(
     try:
         with urllib.request.urlopen(request, timeout=cfg.timeout) as resp:
             return _collect(resp)
-    except urllib.error.HTTPError as exc:
-        try:
-            body = exc.read().decode("utf-8", "replace")[:400]
-        finally:
-            exc.close()  # 不关就留一个未关闭的响应对象（ResourceWarning）
-        # 正文只进服务端日志：错误体常常带上游的内部主机名、堆栈甚至回显的请求头，
-        # 而这个响应会原样送到浏览器。日志里也要先抹掉 Key。
-        _LOG.warning(
-            "模型服务返回 %s：%s", exc.code, _redact(_error_line(body), cfg.api_key)
-        )
-        # 401/403 在使用者自带 Key 的场景里是高频错误（贴错、没余额、没权限），
-        # 单独给一个 code，前端才能说「检查你的 Key」而不是「模型服务坏了」。
-        auth = exc.code in (401, 403)
-        raise LlmError(
-            f"模型服务返回 {exc.code}："
-            + (
-                "Key 无效、没余额或没有该模型权限"
-                if auth
-                else "上游拒绝了这次请求（检查 endpoint、模型名与账户额度）"
-            ),
-            code="llm_auth" if auth else "llm_http_error",
-            status=502,
-            detail={"upstream_status": exc.code},
-        ) from exc
+    except urllib.error.HTTPError:
+        # HTTPError 是 URLError 的子类，必须排在前面原样抛出去，否则会被下面当成
+        # 「连不上」——那样 401 就永远到不了鉴权分支。
+        raise
     except urllib.error.URLError as exc:
         raise LlmError(
             f"连不上模型服务：{exc.reason}", code="llm_unreachable", status=502
         ) from exc
     except TimeoutError as exc:
         raise LlmError("模型响应超时", code="llm_timeout", status=504) from exc
+
+
+def _error_body(exc: urllib.error.HTTPError) -> str:
+    """读一次错误体就关掉；不关会留一个未关闭的响应对象（ResourceWarning）。"""
+    try:
+        return exc.read().decode("utf-8", "replace")[:400]
+    finally:
+        exc.close()
+
+
+def _http_failure(cfg: LlmSettings, code: int, body: str) -> LlmError:
+    # 正文只进服务端日志：错误体常常带上游的内部主机名、堆栈甚至回显的请求头，
+    # 而这个响应会原样送到浏览器。日志里也要先抹掉 Key。
+    _LOG.warning("模型服务返回 %s：%s", code, _redact(_error_line(body), cfg.api_key))
+    # 401/403 在使用者自带 Key 的场景里是高频错误（贴错、没余额、没权限），
+    # 单独给一个 code，前端才能说「检查你的 Key」而不是「模型服务坏了」。
+    auth = code in (401, 403)
+    return LlmError(
+        f"模型服务返回 {code}："
+        + (
+            "Key 无效、没余额或没有该模型权限"
+            if auth
+            else "上游拒绝了这次请求（检查 endpoint、模型名与账户额度）"
+        ),
+        code="llm_auth" if auth else "llm_http_error",
+        status=502,
+        detail={"upstream_status": code},
+    )
+
+
+def _format_unsupported(code: int, body: str) -> bool:
+    """上游是「不认识 response_format」而不是「这次请求本身有问题」吗？
+
+    只在正文点到那个字段名时才认 —— 各家回的都是这种话（`Unrecognized request
+    argument supplied: response_format`、`json_object is not supported`）。宁可判得
+    保守一点：误判只会让本来就没救的请求多跑一次，漏判则会让所有生成都失败。
+    """
+    if code not in (400, 404, 415, 422):
+        return False
+    text = body.lower()
+    return "response_format" in text or "json_object" in text
 
 
 def _collect(resp) -> str:

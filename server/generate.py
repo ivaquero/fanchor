@@ -157,8 +157,12 @@ def _outline_parts(data: dict[str, Any], parts_n: int) -> list[dict[str, Any]]:
     return [item for item in raw if isinstance(item, dict)]
 
 
-def _meta(outline_data: dict, answers: dict) -> dict[str, Any]:
+def _meta(cfg, outline_data: dict, answers: dict) -> dict[str, Any]:
     """补齐模型没写的元信息：slug / kind / 话题名 / 语法术语。
+
+    `kind` 由**配置**决定：场景在 `field_visit.applies_to` 里就是实地稿，否则圆桌稿。
+    以前这里是 `scenario in ("", "table")`，场地类型写死在服务端 —— 加一个新场地
+    （比如「市集」独立成一类）还得回来改 Python。
 
     `grammar` 只收模型自己写的目标语言术语。配置里的语法点标签是中文，写进题库会
     被「题库应为纯目标语言」那条闸门拦下 —— 那条闸门是对的，中文标签属于简报层，
@@ -171,10 +175,11 @@ def _meta(outline_data: dict, answers: dict) -> dict[str, Any]:
         topic = topics[0] if topics else "corner"
     grammar = [str(g).strip() for g in (meta.get("grammar") or []) if str(g).strip()]
     scenario = str((answers.get("scenario") or [""])[0])
+    is_field = bool(scenario) and cfg.is_field_scenario(scenario)
     return {
         "slug": str(meta.get("slug") or "").strip() or slugify(topic),
         "kind": str(meta.get("kind") or "").strip()
-        or ("corner_script" if scenario in ("", "table") else "field_script"),
+        or ("field_script" if is_field else "corner_script"),
         "topic_label": topic,
         "title": str(meta.get("title") or "").strip() or topic,
         "grammar": grammar,
@@ -279,7 +284,7 @@ def generate_draft(
     draft = prompt_mod.assemble(
         outline_data, parts, list(vocab_data.get("vocab") or [])
     )
-    draft["meta"] = _meta(outline_data, answers)
+    draft["meta"] = _meta(cfg, outline_data, answers)
     return draft, {
         "model": active.model,
         "parts": [len(p["questions"]) for p in parts],

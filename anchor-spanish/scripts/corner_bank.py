@@ -41,6 +41,7 @@ __all__ = [
     "append_questions",
     "build_skeleton",
     "dump_questions",
+    "family_by_band",
     "load_bank",
     "question_lines",
     "validate_bank",
@@ -217,7 +218,7 @@ def _level_tag(meta: dict, cefr: str | None) -> str:
     return str(cefr)
 
 
-def _family_by_band(cfg) -> dict[str, str]:
+def family_by_band(cfg) -> dict[str, str]:
     """档位 → 家族前缀，取自配置 `exam.levels`（权威，不硬编码）。
 
     法语 B1/B2 属 DELF、C1/C2 属 DALF；西语全档 DELE。写死任何一套都会让
@@ -279,7 +280,7 @@ def _validate_meta(meta: dict, path: Path, doc: dict, cfg, fails: list[str]) -> 
             )
     # 档位 ↔ 家族：exam_family 只是集合（DELF/DALF），分不出 C1 该写 DALF。
     # 逐项对照配置 exam.levels 里同档那一项的家族前缀，C 档写成 DELF 才拦得住。
-    family_of = _family_by_band(cfg)
+    family_of = family_by_band(cfg)
     for lv in meta.get("levels") or []:
         text = str(lv)
         if "→" in text or "->" in text:

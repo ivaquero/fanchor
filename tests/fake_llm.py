@@ -10,6 +10,8 @@
     - `hang`  不回，等调用方超时，验超时映射；
     - `server_error` 回 500，正文带着 `ERROR_MARKER` —— 用来断言上游的错误体
       不会被回显给浏览器（那里可能藏着内网主机名）。
+    - `no_json_mode` 只认「没有 `response_format`」的请求：带上就回 400 并点名该字段，
+      模拟老网关 —— 用来验「结构化输出」失败后退回普通模式的兜底。
 
     `seen` 记下收到的每个请求（含 headers 与 payload），用来断言 Key 真的被转发过、
     以及请求体是不是 `stream: true`。
@@ -72,6 +74,18 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if fake.mode == "server_error":
             self._json(500, {"error": {"message": ERROR_MARKER}})
+            return
+        if fake.mode == "no_json_mode" and "response_format" in payload:
+            # 真实网关的措辞就是这种「点名字段」，`_format_unsupported` 靠它判定。
+            self._json(
+                400,
+                {
+                    "error": {
+                        "message": "Unrecognized request argument supplied: "
+                        "response_format"
+                    }
+                },
+            )
             return
         if fake.mode == "hang":
             # 等调用方超时；`closed` 一置位就立刻收手，否则夹具拆解时会漏一个 socket。

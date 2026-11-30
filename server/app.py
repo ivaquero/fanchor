@@ -25,6 +25,7 @@ from typing import Any, Literal
 from fastapi import FastAPI, HTTPException, Request  # ty: ignore[import-not-found]
 from fastapi.responses import (  # ty: ignore[import-not-found]
     FileResponse,
+    JSONResponse,
     Response,
 )
 from fastapi.staticfiles import StaticFiles  # ty: ignore[import-not-found]
@@ -196,6 +197,18 @@ def _payload(session: SkillSession) -> list[dict[str, Any]]:
 app = FastAPI(title="anchor", version=__version__, docs_url="/api/docs")
 
 
+@app.exception_handler(ConfigError)
+def config_error(request: Request, exc: ConfigError) -> JSONResponse:
+    """配置读不了或不合规 → 400，一处统一。
+
+    以前每个端点各写一遍 `except ConfigError: raise HTTPException(400, str(exc))`，
+    五份完全相同的代码；漏一个就是 500。配置错误是**数据问题**（题库缺字段、话题池
+    与场景对不上），不是「服务器坏了」，所以固定 400 并原样带出提示 —— 那句话是写给
+    维护者看的，比任何包装都好用。
+    """
+    return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
 # 生成是 5–6 次连续上游调用，最坏要跑几分钟；而同步端点跑在 anyio 的线程池里
 # （默认 40 个槽）。放任生成占满它，「答题 / 简报 / PDF」会跟着一起排队 ——
 # 实测 45 个并发生成把一次 `/api/profiles` 从 25 ms 拖到 10 s。所以给生成单独开
@@ -272,43 +285,42 @@ def profiles() -> list[dict[str, Any]]:
 @app.post("/api/answer", response_model=SessionOut)
 def answer(body: AnswerIn) -> SessionOut:
     profile = _profile(body.lang)
-    try:
-        with use(profile):
-            session = _session(profile, body.answers, body.memory)
-            for item in body.submits:
-                session.submit(item.key, item.choices, replace=item.replace)
-            payload = _payload(session)
-            return SessionOut(
-                answers=session.answers,
-                memory=session.memory.to_dict() if session.memory else {},
-                payload=payload,
-                done=not payload,
-                progress=_progress(session.config, session.answers),
-            )
-    except ConfigError as exc:
-        raise HTTPException(400, str(exc)) from None
+    with use(profile):
+        session = _session(profile, body.answers, body.memory)
+        for item in body.submits:
+            session.submit(item.key, item.choices, replace=item.replace)
+        payload = _payload(session)
+        return SessionOut(
+            answers=session.answers,
+            memory=session.memory.to_dict() if session.memory else {},
+            payload=payload,
+            done=not payload,
+            progress=_progress(session.config, session.answers),
+        )
 
 
 @app.post("/api/brief")
 def brief(body: BriefIn) -> dict[str, Any]:
     profile = _profile(body.lang)
-    try:
-        with use(profile):
-            session = _session(profile, body.answers, body.memory)
-            if not session.is_intake_done():
-                raise HTTPException(409, "intake 尚未完成：还有题目没有回答")
-            return {
-                "brief": session.preview_brief(),
-                "answers": session.answers,
-                "progress": _progress(session.config, session.answers),
-            }
-    except ConfigError as exc:
-        raise HTTPException(400, str(exc)) from None
+    with use(profile):
+        session = _session(profile, body.answers, body.memory)
+        if not session.is_intake_done():
+            raise HTTPException(409, "intake 尚未完成：还有题目没有回答")
+        return {
+            "brief": session.preview_brief(),
+            "answers": session.answers,
+            "progress": _progress(session.config, session.answers),
+        }
 
 
 @app.get("/api/draft/schema")
 def draft_schema() -> dict[str, Any]:
-    """草稿契约：前端拿它做结构化输出，也用它校验模型返回。"""
+    """草稿契约（**给外部客户端**：自建前端、curl、脚本工具）。
+
+    本站前端从不调用它 —— 生成走 `/api/generate`，草稿由服务端自己组装。留着是因为
+    这个契约本身就是公开 API 的一部分：想用自己的模型、自己的界面拼一份草稿，需要的
+    就是这份 schema。改草稿形状时它会跟着 `engine/prompt.py` 一起变，不会单独漂移。
+    """
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         **prompt_mod.draft_schema(),
@@ -317,54 +329,58 @@ def draft_schema() -> dict[str, Any]:
 
 @app.post("/api/prompt")
 def make_prompt(body: PromptIn) -> dict[str, Any]:
+    """取一段生成提示词（**给外部客户端**，本站前端不调用）。
+
+    三段提示词是生成管线的真源，`/api/generate` 内部用的就是它们。这个端点把同一份
+    内容暴露出去，外部客户端才能「用我的界面 + 我的模型」复用同一套契约。
+    """
     profile = _profile(body.lang)
-    try:
-        with use(profile):
-            cfg = load_config()
-            if body.stage == "part":
-                prompt = prompt_mod.part(
-                    cfg,
-                    body.answers,
-                    body.outline or {},
-                    body.index,
-                    body.count,
-                    previous=body.previous,
-                )
-            elif body.stage == "vocab":
-                prompt = prompt_mod.vocab(cfg, body.answers, body.outline or {})
-            else:
-                prompt = prompt_mod.outline(cfg, body.answers)
-            return asdict(prompt)
-    except ConfigError as exc:
-        raise HTTPException(400, str(exc)) from None
+    with use(profile):
+        cfg = load_config()
+        if body.stage == "part":
+            prompt = prompt_mod.part(
+                cfg,
+                body.answers,
+                body.outline or {},
+                body.index,
+                body.count,
+                previous=body.previous,
+            )
+        elif body.stage == "vocab":
+            prompt = prompt_mod.vocab(cfg, body.answers, body.outline or {})
+        else:
+            prompt = prompt_mod.outline(cfg, body.answers)
+        return asdict(prompt)
 
 
 @app.post("/api/render")
 def render(body: DraftIn) -> dict[str, Any]:
     profile = _profile(body.lang)
-    try:
-        with use(profile):
-            cfg = load_config()
+    with use(profile):
+        cfg = load_config()
+        try:
             out = render_mod.render_draft(
                 body.draft, cfg, answers=body.answers, profile=profile
             )
-            return {
-                "md": out.markdown,
-                "bank": out.bank,
-                "stats": out.stats,
-                "warnings": out.warnings,
-            }
-    except DraftError as exc:
-        raise HTTPException(
-            422, {"code": "draft_invalid", "errors": exc.errors}
-        ) from None
-    except render_mod.RenderError as exc:
-        raise HTTPException(
-            422,
-            {"code": "render_failed", "errors": exc.errors, "warnings": exc.warnings},
-        ) from None
-    except ConfigError as exc:
-        raise HTTPException(400, str(exc)) from None
+        except DraftError as exc:
+            raise HTTPException(
+                422, {"code": "draft_invalid", "errors": exc.errors}
+            ) from None
+        except render_mod.RenderError as exc:
+            raise HTTPException(
+                422,
+                {
+                    "code": "render_failed",
+                    "errors": exc.errors,
+                    "warnings": exc.warnings,
+                },
+            ) from None
+        return {
+            "md": out.markdown,
+            "bank": out.bank,
+            "stats": out.stats,
+            "warnings": out.warnings,
+        }
 
 
 @app.post("/api/mock")
@@ -414,7 +430,7 @@ def _llm_settings(body: GenerateIn) -> llm.LlmSettings | None:
 
 
 def _run_generate(profile: Profile, body: GenerateIn) -> dict[str, Any]:
-    """简报 → 模型草稿 → 题库 + Markdown。所有失败在这里映射成 HTTP 状态。"""
+    """简报 → 模型草稿 → 题库 + Markdown。除 `ConfigError`（全局 400）外的失败在这里映射。"""
     try:
         # 放在 try 里：`_llm_settings` 会校验 base_url，它抛的 LlmError 也要走统一映射，
         # 而不是漏成 500。
@@ -454,8 +470,6 @@ def _run_generate(profile: Profile, body: GenerateIn) -> dict[str, Any]:
             422,
             {"code": "render_failed", "errors": exc.errors, "warnings": exc.warnings},
         ) from None
-    except ConfigError as exc:
-        raise HTTPException(400, str(exc)) from None
 
 
 @app.post("/api/generate")

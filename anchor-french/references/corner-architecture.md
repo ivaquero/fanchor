@@ -34,8 +34,8 @@ anchor-french/
     └── questions/<slug>.json          每次法语角的题库（题文 / 等级 / 提示词）
 ```
 
-五份引擎（`corner_config` / `corner_skill` / `corner_bank` / `corner_pdf` / `corner_audit`）与同族其它语言包**逐字节相同**，
-唯一可编辑的副本在仓库根的 `core/scripts/`：改引擎只改那一处，再跑 `python tools/sync_core.py` 同步；
+五份引擎（`corner_config` / `corner_skill` / `corner_bank` / `corner_pdf` / `corner_audit`，连同 `profile.py`）与同族其它语言包**逐字节相同**，
+唯一可编辑的副本在仓库根的 `engine/`：改引擎只改那一处，再跑 `python tools/sync_core.py` 同步；
 `--check` 只比不写，有漂移退出 `1`。语言差异只允许落在 `scripts/identity.py` —— 加一门语言 = 复制整包 + 改这个文件。
 
 解析层用 `skill_root()` / `assets_dir()` 定位文件。脚本**必须**位于 `<skill>/scripts/`、与 `SKILL.md` 同级，

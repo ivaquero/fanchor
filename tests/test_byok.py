@@ -55,12 +55,34 @@ class ChatTest(unittest.TestCase):
         )
         self.assertEqual(seen.payload["messages"][1]["content"], "问题")
 
+    def test_json_mode_is_requested(self) -> None:
+        """带 `response_format` 能少一次 `llm_bad_json` 重试，也就少烧一份稿子的 token。"""
+        with FakeLlm('{"a": 1}') as fake:
+            llm.chat("说明", "问题", settings_override=_cfg(fake))
+        self.assertEqual(
+            fake.seen[0].payload["response_format"], {"type": "json_object"}
+        )
+
+    def test_format_rejection_falls_back(self) -> None:
+        """老网关不认这个字段：退回普通模式再问一次，而不是让整次生成失败。"""
+        with FakeLlm('{"a": 1}', mode="no_json_mode") as fake:
+            text = llm.chat("说明", "问题", settings_override=_cfg(fake))
+            seen = list(fake.seen)
+        self.assertEqual(text, '{"a": 1}')
+        self.assertEqual(len(seen), 2, "应当只重试一次")
+        self.assertIn("response_format", seen[0].payload)
+        self.assertNotIn("response_format", seen[1].payload)
+        # 消息体不能因为重试而变形：同样的两轮，一字不差。
+        self.assertEqual(seen[0].payload["messages"], seen[1].payload["messages"])
+
     def test_bad_key_is_mapped_to_auth(self) -> None:
         with FakeLlm(mode="auth") as fake, self.assertRaises(llm.LlmError) as ctx:
             llm.chat("说明", "问题", settings_override=_cfg(fake))
         self.assertEqual(ctx.exception.code, "llm_auth")
         self.assertEqual(ctx.exception.status, 502)
         self.assertNotIn(KEY, str(ctx.exception))
+        # 401 不是「不认识 response_format」，不该退一次再问 —— 只是白等一倍。
+        self.assertEqual(len(fake.seen), 1)
 
     def test_timeout_is_mapped(self) -> None:
         with FakeLlm(mode="hang") as fake, self.assertRaises(llm.LlmError) as ctx:

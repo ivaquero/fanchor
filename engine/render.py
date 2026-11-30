@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 import itertools
-import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -21,6 +20,7 @@ from . import draft as draft_mod
 from .corner_bank import (
     RANK,
     build_skeleton,
+    family_by_band,
     question_lines,
     validate_bank_dict,
     verify_md_text,
@@ -101,39 +101,39 @@ def _labels(profile=None) -> dict[str, str]:
     return out
 
 
-def _family_by_band(cfg) -> dict[str, str]:
-    """档位 → 考试家族前缀，取自配置 `exam.levels`（DELF / DELE / …）。"""
-    exam = getattr(cfg, "exam", None) or {}
-    out: dict[str, str] = {}
-    for level in exam.get("levels") or []:
-        text = str(level)
-        if "→" in text or "->" in text:
-            continue
-        words = text.split()
-        band = re.search(r"[A-C][12]", text)
-        if band and len(words) >= 2:
-            out.setdefault(band.group(0), words[0])
-    return out
-
-
 def _phase_labels(cfg) -> dict[str, str]:
     style = getattr(cfg, "style", None) or {}
     labels = style.get("phase_labels") if isinstance(style, dict) else None
     return {str(k): str(v) for k, v in (labels or {}).items()}
 
 
-def _minutes(cfg, kind: str) -> int:
+def _time_slots(cfg, kind: str) -> list[tuple[str, int]]:
+    """按稿件类型取时间表，统一成 `(phase, minutes)`。
+
+    圆桌稿走顶层 `time_allocation`，实地稿走 `field_visit.time_allocation`；配置对象与
+    JSON 里给的又可能是 `TimeSlot` 也可能是 dict。归一化只做这一次 —— 之前「哪些槽」
+    与「槽里多少分钟」在两处各判一遍，加第三种稿件类型时必然只改到其中一处。
+    """
     if kind == "field_script":
-        slots = (getattr(cfg, "field_visit", None) or {}).get("time_allocation") or []
+        raw = (getattr(cfg, "field_visit", None) or {}).get("time_allocation")
     else:
-        slots = list(cfg.time_allocation or [])
-    total = 0
-    for slot in slots:
+        raw = getattr(cfg, "time_allocation", None)
+    out: list[tuple[str, int]] = []
+    for slot in raw or []:
         if isinstance(slot, dict):
-            total += int(slot.get("minutes") or 0)
+            out.append((str(slot.get("phase") or ""), int(slot.get("minutes") or 0)))
         else:
-            total += int(getattr(slot, "minutes", 0) or 0)
-    return total
+            out.append(
+                (
+                    str(getattr(slot, "phase", "")),
+                    int(getattr(slot, "minutes", 0) or 0),
+                )
+            )
+    return out
+
+
+def _minutes(cfg, kind: str) -> int:
+    return sum(minutes for _, minutes in _time_slots(cfg, kind))
 
 
 def build_bank(
@@ -254,7 +254,7 @@ def build_bank(
 
     # ── 等级标签与 meta 计数 ────────────────────────────────
     bands = sorted({q["cefr"] for q in questions}, key=lambda c: RANK.get(c, 99))
-    family = _family_by_band(cfg)
+    family = family_by_band(cfg)
     levels = [f"{family.get(b, 'CEFR')} {b}" for b in bands]
     span = f"{bands[0]}–{bands[-1]}" if bands else ""
     meta.update(
@@ -321,20 +321,11 @@ def _vocab_blocks(draft: dict, cfg, labels: dict[str, str]) -> list[str]:
 def _time_table(
     cfg, kind: str, labels: dict[str, str], phase_labels: dict[str, str]
 ) -> list[str]:
-    if kind == "field_script":
-        slots = (getattr(cfg, "field_visit", None) or {}).get("time_allocation") or []
-    else:
-        slots = list(cfg.time_allocation or [])
+    slots = _time_slots(cfg, kind)
     if not slots:
         return []
     rows = [f"| {labels['stage']} | {labels['minutes']} |", "| --- | --- |"]
-    for slot in slots:
-        if isinstance(slot, dict):
-            phase = str(slot.get("phase") or "")
-            minutes = int(slot.get("minutes") or 0)
-        else:
-            phase = str(getattr(slot, "phase", ""))
-            minutes = int(getattr(slot, "minutes", 0) or 0)
+    for phase, minutes in slots:
         rows.append(f"| {phase_labels.get(phase, phase)} | {minutes} min |")
     return [f"## {labels['time']}", "", *rows, ""]
 
