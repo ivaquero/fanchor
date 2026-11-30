@@ -27,14 +27,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PACKAGES = ("anchor-french", "anchor-spanish")
+PACKAGES = ("french", "spanish")
 MD_SUFFIXES = (
     "SKILL.md",
     "references/corner-architecture.md",
     "references/field-visit.md",
 )
 # ruff / ty 只跑与本仓库有关的目录。
-LINT_TARGETS = ("anchor_engine", "anchor_core", *PACKAGES, "tools", "server", "tests")
+LINT_TARGETS = ("engine", "core", *PACKAGES, "tools", "server", "tests")
 
 
 @dataclass(frozen=True)

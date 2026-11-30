@@ -19,17 +19,17 @@ from fastapi.responses import FileResponse, Response  # ty: ignore[import-not-fo
 from fastapi.staticfiles import StaticFiles  # ty: ignore[import-not-found]
 from pydantic import BaseModel, Field  # ty: ignore[import-not-found]
 
-from anchor_engine import (
+from engine import (
     __version__,
     prompt as prompt_mod,
     render as render_mod,
     sample as sample_mod,
 )
-from anchor_engine.corner_config import ConfigError, SkillMemory, load_config
-from anchor_engine.corner_pdf import PdfError, render_pdf_text
-from anchor_engine.corner_skill import SkillSession
-from anchor_engine.draft import DraftError
-from anchor_engine.profile import Profile, load_profile, use
+from engine.corner_config import ConfigError, SkillMemory, load_config
+from engine.corner_pdf import PdfError, render_pdf_text
+from engine.corner_skill import SkillSession
+from engine.draft import DraftError
+from engine.profile import Profile, load_profile, use
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "server" / "web"

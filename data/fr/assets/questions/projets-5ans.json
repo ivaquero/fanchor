@@ -1,7 +1,7 @@
 {
   "$schema": "../question-bank.schema.v1.json",
   "meta": {
-    "skill_name": "anchor-french",
+    "skill_name": "french",
     "lang": "fr",
     "kind": "corner_script",
     "slug": "projets-5ans",

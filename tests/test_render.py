@@ -13,18 +13,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from anchor_engine.corner_bank import (
+from engine.corner_bank import (
     load_bank,
     validate_bank_dict,
     verify_md_text,
 )
-from anchor_engine.corner_config import load_config
-from anchor_engine.corner_pdf import PdfError, render_pdf_text
-from anchor_engine.corner_skill import SkillSession
-from anchor_engine.draft import DraftError, from_bank, normalize, validate
-from anchor_engine.profile import load_profile, use
-from anchor_engine.prompt import draft_schema, outline, part, vocab
-from anchor_engine.render import render_draft
+from engine.corner_config import load_config
+from engine.corner_pdf import PdfError, render_pdf_text
+from engine.corner_skill import SkillSession
+from engine.draft import DraftError, from_bank, normalize, validate
+from engine.profile import load_profile, use
+from engine.prompt import draft_schema, outline, part, vocab
+from engine.render import render_draft
 
 ROOT = Path(__file__).resolve().parent.parent
 LANGS = ("fr", "es")

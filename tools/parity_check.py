@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Fork-parity gate for the anchor language-corner packages.
+"""Fork-parity gate for the language-corner packages.
 
 WHY THIS EXISTS
-    anchor-french and anchor-spanish are distributed as copy-paste forks so each
+    french/ and spanish/ are distributed as copy-paste forks so each
     skill stays self-contained on another machine. That is intentional. The cost
     is drift: a fix that lands in one fork silently misses the other, and a flag
     deleted together with its documentation is invisible to either package's own
@@ -42,6 +42,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# 分发形态的技能包目录名（== SKILL.md 的 name == identity.SKILL_NAME）。
+PACKAGES = ("french", "spanish")
 
 
 def _read(rel: str) -> str:
@@ -60,8 +62,8 @@ def _sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def _anchor_forks() -> list[str]:
-    return sorted(d.name for d in ROOT.glob("anchor-*") if (d / "scripts").is_dir())
+def _forks() -> list[str]:
+    return [name for name in PACKAGES if (ROOT / name / "scripts").is_dir()]
 
 
 # --------------------------------------------------------------------------- #
@@ -69,7 +71,7 @@ def _anchor_forks() -> list[str]:
 # --------------------------------------------------------------------------- #
 BYTE_IDENTICAL_GROUPS = [
     {
-        "name": "anchor engine (five corner_*.py + profile.py)",
+        "name": "corner engine (five corner_*.py + profile.py)",
         "files": [
             "scripts/corner_config.py",
             "scripts/corner_skill.py",
@@ -80,20 +82,20 @@ BYTE_IDENTICAL_GROUPS = [
         ],
         "note": (
             "byte-identical by construction: tools/sync_core.py copies this engine "
-            "out of engine/anchor_engine/ into every fork, so the only per-fork "
+            "out of engine/ into every fork, so the only per-fork "
             "file is scripts/identity.py (package name, language key, config "
             "filename, PDF header table)."
         ),
     },
     {
-        "name": "anchor editor schemas (both *.schema.v1.json)",
+        "name": "editor schemas (both *.schema.v1.json)",
         "files": [
             "assets/corner-config.schema.v1.json",
             "assets/question-bank.schema.v1.json",
         ],
         "note": (
             "byte-identical by construction: tools/sync_core.py copies them out of "
-            "anchor_core/assets/. The question-bank schema's own description promises "
+            "core/assets/. The question-bank schema's own description promises "
             "a repository-level guard for this; this tier is that guard."
         ),
     },
@@ -135,14 +137,16 @@ def check_byte_identical(forks: list[str]) -> list[str]:
 # --------------------------------------------------------------------------- #
 # Tier 2 — document parity: the forks' skeletons must not drift
 # --------------------------------------------------------------------------- #
-DOC_PARITY_FAMILIES = {"anchor": ("anchor-", 2)}
+# family -> (declared members, expected count). Members are listed by name rather
+# than matched by prefix, because the forks no longer share one.
+DOC_PARITY_FAMILIES: dict[str, tuple[tuple[str, ...], int]] = {"corner": (PACKAGES, 2)}
 
 # Headings a fork may legitimately lack, family -> heading text -> why. Everything
 # else in the skeleton is compared; an entry here is reported on every run so it
 # cannot become a silent hole.
 DOC_DIVERGENCES: dict[str, dict[str, str]] = {
     # Empty: both forks carry the same section skeleton (the field-visit scenario
-    # and the per-venue hint table are ported to anchor-spanish).
+    # and the per-venue hint table are ported to spanish).
 }
 
 # Reference files one fork is allowed to index beyond what the others index.
@@ -175,8 +179,8 @@ def check_doc_parity(forks: list[str]) -> tuple[list[str], list[str], list[str]]
     failures: list[str] = []
     warnings: list[str] = []
     info: list[str] = []
-    for family, (prefix, expected) in DOC_PARITY_FAMILIES.items():
-        members = [f for f in forks if f.startswith(prefix)]
+    for family, (declared, expected) in DOC_PARITY_FAMILIES.items():
+        members = [f for f in forks if f in declared]
         if len(members) != expected:
             failures.append(
                 f"[doc-parity] {family}: expected {expected} forks, found "
@@ -330,9 +334,11 @@ def check_config_shape(forks: list[str]) -> list[str]:
 
 
 def main() -> int:
-    forks = _anchor_forks()
+    forks = _forks()
     if not forks:
-        print("no anchor-* forks found under the repo root", file=sys.stderr)
+        print(
+            f"no skill packages found under the repo root: {PACKAGES}", file=sys.stderr
+        )
         return 1
 
     failures: list[str] = []

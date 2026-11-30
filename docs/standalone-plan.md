@@ -1,7 +1,7 @@
 # anchor 独立软件化施工方案
 
 > 版本 v0.1（2026-11-30）· 状态：**待评审，尚未动工**
-> 目标：把 `anchor-french` / `anchor-spanish` 两个 WorkBuddy 技能包，改造成一个可在线发布、
+> 目标：把 `french` / `spanish` 两个 WorkBuddy 技能包，改造成一个可在线发布、
 > 团队成员共用的 Web 应用；保留现有引擎与闸门，不重写已验证的逻辑。
 
 ## 0. 一句话结论
@@ -19,14 +19,14 @@
 
 ## 1. 现状盘点
 
-| 资产                                               | 现在的角色                   | 改造动作                                        |
-| -------------------------------------------------- | ---------------------------- | ----------------------------------------------- |
-| `anchor_core/scripts/`（5 个引擎 + 审计，5.5k 行） | 技能包唯一真源               | 参数化语言身份、拆出纯函数、暴露 HTTP 层        |
-| `assets/*-corner-config.json`                      | 选项与取值的唯一数据源       | 原样迁入 `data/<lang>/`，补 `structure` 段      |
-| `assets/questions/*.json`                          | 题库（8 份）                 | 作为初始题库导入云库，继续走 verify             |
-| `SKILL.md`（510 行）                               | 方法论 + 审计比对基准        | 拆成「运行时 prompt 模板」与「维护文档」        |
-| `tools/sync_core.py` 等                            | 防漂移、双包一致性、一键闸门 | 保留，扫描范围扩到 `data/` 与 `server/`         |
-| 两个技能包目录                                     | WorkBuddy 聊天入口           | V1 冻结为镜像（仍可同步），Web 稳定后再决定去留 |
+| 资产                                        | 现在的角色                   | 改造动作                                        |
+| ------------------------------------------- | ---------------------------- | ----------------------------------------------- |
+| `core/scripts/`（5 个引擎 + 审计，5.5k 行） | 技能包唯一真源               | 参数化语言身份、拆出纯函数、暴露 HTTP 层        |
+| `assets/*-corner-config.json`               | 选项与取值的唯一数据源       | 原样迁入 `data/<lang>/`，补 `structure` 段      |
+| `assets/questions/*.json`                   | 题库（8 份）                 | 作为初始题库导入云库，继续走 verify             |
+| `SKILL.md`（510 行）                        | 方法论 + 审计比对基准        | 拆成「运行时 prompt 模板」与「维护文档」        |
+| `tools/sync_core.py` 等                     | 防漂移、双包一致性、一键闸门 | 保留，扫描范围扩到 `data/` 与 `server/`         |
+| 两个技能包目录                              | WorkBuddy 聊天入口           | V1 冻结为镜像（仍可同步），Web 稳定后再决定去留 |
 
 可直接复用的部分比想象中多：`ask_next()` 返回的就是**已排好序、带 `recommended` 标记的
 问题负载**，前端可以通用渲染，不必重写「推荐置顶 / 分组 / 依赖题」的逻辑。
@@ -96,8 +96,8 @@ flowchart LR
 
 ```text
 anchor/
-├── engine/                     # 由 anchor_core 演进，可 import
-│   └── anchor_engine/
+├── engine/                     # 由 core 演进，可 import
+│   └── engine/
 │       ├── profile.py          # 语言档案（取代模块级 identity 常量）
 │       ├── config.py           # 原 corner_config
 │       ├── session.py          # 原 corner_skill（记忆改为注入）
@@ -113,8 +113,8 @@ anchor/
 │   ├── app.py                  # FastAPI：/api/* + 静态托管
 │   ├── web/                    # 原生前端（index.html / wizard.js / cloud.config.json）
 │   └── requirements.txt
-├── anchor-french/              # V1 保留为镜像（由 data + engine 同步生成）
-├── anchor-spanish/
+├── french/              # V1 保留为镜像（由 data + engine 同步生成）
+├── spanish/
 ├── tools/                      # sync / parity / verify_all（扫描范围扩展）
 └── docs/
 ```

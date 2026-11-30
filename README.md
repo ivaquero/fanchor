@@ -5,15 +5,15 @@
 
 | 形态 | 语言 | 考试体系 | 入口 |
 | --- | --- | --- | --- |
-| `anchor-french` | 法语 | DELF / DALF（B1–C2） | 技能包 + Web |
-| `anchor-spanish` | 西班牙语 | DELE / SIELE（B1–C2） | 技能包 + Web |
+| `french` | 法语 | DELF / DALF（B1–C2） | 技能包 + Web |
+| `spanish` | 西班牙语 | DELE / SIELE（B1–C2） | 技能包 + Web |
 
 仓库现在有两种交付形态：
 
-- **Web 应用**（`server/` + `anchor_engine/` + `data/`）：团队共用的在线版，选场地、定语法点、
+- **Web 应用**（`server/` + `engine/` + `data/`）：团队共用的在线版，选场地、定语法点、
   挑话题，产出简报，后续接云端模型生成脚本。
-- **技能包**（`anchor-french/`、`anchor-spanish/`）：原 WorkBuddy 技能形态，整体复制进宿主
-  技能目录即可用；引擎由 `anchor_engine/` 同步过去，保持逐字节相同。
+- **技能包**（`french/`、`spanish/`）：原 WorkBuddy 技能形态，整体复制进宿主
+  技能目录即可用；引擎由 `engine/` 同步过去，保持逐字节相同。
 
 ## 本地运行
 
@@ -36,7 +36,7 @@ uvicorn server.app:app --host 0.0.0.0 --port "$PORT"
 
 ```text
 anchor/
-├── anchor_engine/          引擎主源：五份 corner_*.py + profile.py
+├── engine/          引擎主源：五份 corner_*.py + profile.py
 │   ├── draft.py            草稿契约（模型只出这份 JSON）
 │   ├── prompt.py           三段式提示词（大纲 / 单部分 / 生词表）
 │   ├── render.py           草稿 → 题库 → Markdown（出稿前自检）
@@ -51,9 +51,9 @@ anchor/
 │   ├── web/                原生前端（index.html / app.js / style.css）
 │   └── requirements.txt
 ├── tests/                  引擎回归 + HTTP 冒烟（unittest）
-├── anchor-french/          技能包（引擎由 sync 同步）
-├── anchor-spanish/
-├── anchor_core/            旧路径镜像（引擎 + schema 主源）
+├── french/          技能包（引擎由 sync 同步）
+├── spanish/
+├── core/            旧路径镜像（引擎 + schema 主源）
 └── tools/
     ├── sync_core.py        主源 → 各包 scripts/（--check 拦漂移）
     ├── parity_check.py     双生包一致性：字节 / 节骨架 / 配置形状
@@ -62,7 +62,7 @@ anchor/
 
 ## 单一真源
 
-`anchor_engine/` 是唯一可编辑的引擎副本，`data/<lang>/` 是唯一的语言数据。改完同步：
+`engine/` 是唯一可编辑的引擎副本，`data/<lang>/` 是唯一的语言数据。改完同步：
 
 ```bash
 python tools/sync_core.py            # 主源 → 三个镜像
@@ -99,7 +99,7 @@ Web 端由 `data/<lang>/profile.json` 提供，同一个进程可同时服务多
 ## 技能包自检
 
 ```bash
-cd anchor-french                          # 或 anchor-spanish
+cd french                          # 或 spanish
 python scripts/corner_config.py           # 加载并校验 assets/*-corner-config.json
 python scripts/corner_bank.py check       # 校验 assets/questions/ 下全部题库
 python scripts/corner_audit.py            # schema / 身份 / 文档 ↔ 配置 / 纯度

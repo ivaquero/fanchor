@@ -9,10 +9,10 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-from anchor_engine.corner_bank import validate_bank
-from anchor_engine.corner_config import ConfigError, load_config
-from anchor_engine.corner_skill import SkillSession
-from anchor_engine.profile import load_profile, use
+from engine.corner_bank import validate_bank
+from engine.corner_config import ConfigError, load_config
+from engine.corner_skill import SkillSession
+from engine.profile import load_profile, use
 
 ROOT = Path(__file__).resolve().parent.parent
 LANGS = ("fr", "es")
@@ -27,7 +27,11 @@ class IntakeTest(unittest.TestCase):
         for lang in LANGS:
             with use(profile(lang)):
                 cfg = load_config()
-                self.assertTrue(cfg.meta["skill_name"].startswith("anchor-"))
+                # 目录名 == SKILL.md 的 name == identity.SKILL_NAME，三者不一致宿主就不加载。
+                name = cfg.meta["skill_name"]
+                skill_md = ROOT / name / "SKILL.md"
+                self.assertTrue(skill_md.is_file(), f"技能包目录缺失：{name}")
+                self.assertIn(f"name: {name}", skill_md.read_text(encoding="utf-8"))
                 self.assertEqual(cfg.meta["skill_name"], profile(lang).skill_name)
 
     def test_full_intake_both_langs(self) -> None:
