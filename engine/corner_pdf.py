@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""corner_pdf — 把语言角主持脚本（Markdown）排成朗读用 A4 PDF。
+"""corner_pdf — 把外语角主持脚本（Markdown）排成朗读用 A4 PDF。
 
 只做版式转换，不改一个字：md 是唯一真源（先过 `corner_bank.py verify`）。
 本脚本是产出链的最后一环 —— 题库 → md → PDF，题文与提示词始终一致。
@@ -26,7 +26,7 @@
 
 语言由文件名前缀推断，可用语言、缺省回落与页眉小字都来自 `identity.py` 的
 `PDF_KICKER` / `PDF_DEFAULT_LANG` / `PDF_KICKER_FALLBACK`；脚本本身与语言无关，
-同一份字节相同的副本服务多个语言角技能包（改 `engine/` 后跑 sync_core 同步）。
+同一份字节相同的副本服务多个外语角技能包（改 `engine/` 后跑 sync_core 同步）。
 """
 
 from __future__ import annotations
@@ -561,7 +561,7 @@ def render_pdf_text(
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        prog="corner_pdf", description="语言角主持脚本 Markdown -> 朗读版 PDF"
+        prog="corner_pdf", description="外语角主持脚本 Markdown -> 朗读版 PDF"
     )
     ap.add_argument("src", type=Path, help="输入的 .md 文件")
     ap.add_argument("-o", "--out", type=Path, help="输出的 .pdf（默认与 md 同名）")

@@ -277,17 +277,26 @@ function renderSettings(notice = "") {
 
 /* ---------------- 入口 ---------------- */
 
+// 首屏那枚「十席环」：十个点围成一圈，朱红那颗是「你」，墨黑那颗是主持人。
+// 纯装饰（aria-hidden），不承载任何真实数据 —— 只说清「这是十人以内的圆桌」。
+function seatRing() {
+  const ring = el("div", { class: "seat-ring", "aria-hidden": "true" });
+  for (let i = 0; i < 10; i += 1) ring.append(el("span"));
+  return ring;
+}
+
 function renderPick() {
   const head = el(
     "div",
-    {},
+    { class: "sheet-head pick-head" },
     el("p", { class: "eyebrow" }, "ANCHOR"),
-    el("h1", {}, "把一次语言角，准备成一页可朗读的脚本"),
+    el("h1", {}, "把一次外语角，准备成一页可朗读的脚本"),
     el(
       "p",
       { class: "lede" },
       "选场地、定语法点、挑话题，生成带等级标注的讨论题与主持词。先选一门语言。",
     ),
+    seatRing(),
   );
   const cards = el("div", { class: "pick" });
   for (const profile of state.profiles) {
@@ -456,7 +465,19 @@ function customNode(item) {
 }
 
 function renderWizard() {
-  const nodes = [progressChips()];
+  // 每一屏都要有一个 h1：向导原先直接从题组开始，整页没有标题（读屏器与目录都缺锚点）。
+  const head = el(
+    "div",
+    { class: "sheet-head" },
+    el("p", { class: "eyebrow" }, "SETUP"),
+    el("h1", {}, "先把场地、水平与话题定下来"),
+    el(
+      "p",
+      { class: "lede" },
+      "每一屏只问一组：选完点「下一步」，直到简报成形。标着「推荐」的是这套等级的常用值。",
+    ),
+  );
+  const nodes = [head, progressChips()];
   for (const item of state.payload) {
     const card = el("section", {
       class: "q",
@@ -608,7 +629,7 @@ function renderBrief(notice = "") {
   );
   const head = el(
     "div",
-    {},
+    { class: "sheet-head" },
     el("p", { class: "eyebrow" }, "BRIEF"),
     el("h1", {}, "参数已收集，简报已就绪"),
     el(
@@ -621,13 +642,14 @@ function renderBrief(notice = "") {
           : "还没有可用的模型通道：填一个自己的 Key（DeepSeek / Kimi / OpenRouter 都行），或者先用题库里的样例走通渲染与 PDF。",
     ),
   );
-  $("#app").replaceChildren(
-    head,
-    progressChips(),
-    notice ? el("ul", { class: "warns" }, el("li", {}, notice)) : null,
+  // 注意：`replaceChildren` 会把 null 当成字符串插进去，页面上真会出现一行「null」。
+  const nodes = [head, progressChips()];
+  if (notice) nodes.push(el("ul", { class: "warns" }, el("li", {}, notice)));
+  nodes.push(
     el("pre", { class: "brief" }, state.brief),
     el("div", { class: "actions" }, build, setup, copy, restart),
   );
+  $("#app").replaceChildren(...nodes);
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -792,7 +814,7 @@ function renderResult() {
   );
   const head = el(
     "div",
-    {},
+    { class: "sheet-head" },
     el("p", { class: "eyebrow" }, "SCRIPT"),
     el("h1", {}, meta.title || "主持脚本"),
     el("p", { class: "lede" }, lede),
@@ -825,20 +847,18 @@ function renderResult() {
       "重新开始",
     ),
   );
-  const warn = state.warnings.length
-    ? el(
+  const nodes = [head, chips];
+  if (state.warnings.length) {
+    nodes.push(
+      el(
         "ul",
         { class: "warns" },
         state.warnings.map((w) => el("li", {}, w)),
-      )
-    : null;
-  $("#app").replaceChildren(
-    head,
-    chips,
-    warn,
-    el("pre", { class: "brief script" }, state.md),
-    actions,
-  );
+      ),
+    );
+  }
+  nodes.push(el("pre", { class: "brief script" }, state.md), actions);
+  $("#app").replaceChildren(...nodes);
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -910,7 +930,7 @@ function renderHistory(runs) {
   $("#app").replaceChildren(
     el(
       "div",
-      {},
+      { class: "sheet-head" },
       el("p", { class: "eyebrow" }, "HISTORY"),
       el("h1", {}, "本机生成记录"),
       el(
@@ -1002,7 +1022,7 @@ async function openRun(id) {
   $("#app").replaceChildren(
     el(
       "div",
-      {},
+      { class: "sheet-head" },
       el("p", { class: "eyebrow" }, "SAVED RUN"),
       el("h1", {}, run.title || "主持脚本"),
       el("p", { class: "lede" }, "这是历史记录里的原文，与当时生成的完全一致。"),

@@ -9,7 +9,7 @@
 > - 工作流正文：`SKILL.md`；生成框架与方法见其「附录 A · 生成框架与方法」
 >
 > **本包只服务法语。** 其中不含任何其它语言的配置、分支或文案。
-> 其它语言角是各自独立的技能包，彼此不共享文件、不做交叉校验。
+> 其它外语角是各自独立的技能包，彼此不共享文件、不做交叉校验。
 
 ## 技能包标准布局
 
@@ -116,7 +116,7 @@ assets/fr-corner-config.json   唯一数据源（可选项 + 提问编排 + 风�
 | `participant_levels` | array[Option]                     | `level` 水平选项（B1/B2/C1/C2/混合）                                                                                                                                  |
 | `scales`             | array[Option]                     | `scale` 规模选项（含 people_min/max/minutes）                                                                                                                         |
 | `topic_dimensions`   | array[Option]                     | 话题生成维度（方法论参考），含 `desc`                                                                                                                                 |
-| `topic_pool`         | array[Option]                     | `topics` 话题题库（选题库 / 🎲 随机 / 自定义来源），含 `desc`                                                                                                         |
+| `topic_pool`         | array[Option]                     | `topics` 话题题库（选题库 / 🎲 随机 / 自定义来源），含 `desc`                                                                                                          |
 | `scenarios`          | array[Option]                     | `scenario` 场地选项（圆桌 / 户外 / 历史博物馆 / 艺术博物馆 / 科技博物馆），含 `desc`、`recommended_grammar` 与非圆桌场地的 `topics`；首项为默认场地                   |
 | `cities`             | array[City]                       | **`city` 城市**（场馆两级定位的第一级）：`id` / `label` / `note`；未收录城市由 `allow_custom` 兜底                                                                    |
 | `venues`             | array[Venue]                      | **`venue` 场馆**：`id` / `scenario` / `city` / `label` / `note`，三段一起决定题库文件名                                                                               |
@@ -186,7 +186,7 @@ assets/fr-corner-config.json   唯一数据源（可选项 + 提问编排 + 风�
 | `ask_if`           | 条件提问：`{key, in[]}`，前置键命中其中任一取值才问；与 `depends_on`（选项依赖）分工不同                                    |
 | `allow_custom`     | 是否允许用户自定义                                                                                                          |
 | `mode`             | `select`（询问）或 `auto_recommend`（自动推荐）                                                                             |
-| `allow_random`     | 为 true 时在选项首位追加「🎲 随机选一个」哨兵项（`__random__`），由 `expand_choices()` 展开为题库随机话题                   |
+| `allow_random`     | 为 true 时在选项首位追加「🎲 随机选一个」哨兵项（`__random__`），由 `expand_choices()` 展开为题库随机话题                    |
 
 > 本包 `question_plan` 的八题：Q1 场地（`source: "scenarios"`，单选，取首项圆桌为默认）→
 > Q2 城市（`source: "cities"`，`ask_if` 限定三类博物馆，可自填）→
@@ -256,7 +256,7 @@ assets/fr-corner-config.json   唯一数据源（可选项 + 提问编排 + 风�
 | `participant_levels` | 水平档位（含「混合」）                                                    | `level`                                                                |
 | `scales`             | 规模（人数区间 + 总时长）                                                 | `scale`、时间分配校验                                                  |
 | `topic_dimensions`   | 三个通用生活维度                                                          | SKILL.md「话题生成方法」                                               |
-| `topic_pool`         | 话题题库（可选题库 / 🎲 随机一个 / 自定义输入）                           | `topics`                                                               |
+| `topic_pool`         | 话题题库（可选题库 / 🎲 随机一个 / 自定义输入）                            | `topics`                                                               |
 | `time_allocation`    | 环节占比与分钟数                                                          | 简报、SKILL.md「环节时间分配与规模备注」                               |
 | `vocab_targets`      | 各水平词汇量区间                                                          | 简报、SKILL.md「生成生词表」                                           |
 | `exam`               | DELF/DALF 等级、标注规则、rubric                                          | 简报、SKILL.md「30 题生成规则」                                        |

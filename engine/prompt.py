@@ -39,7 +39,7 @@ class Prompt:
     meta: dict[str, Any] = field(default_factory=dict)
 
 
-SYSTEM = """你是${language}语言角（cercle de conversation）的主持脚本作者。
+SYSTEM = """你是${language}外语角（cercle de conversation）的主持脚本作者。
 读者是主持人，参与者是成年学习者；语气自然、口语化，像朋友聊天，不像课堂练习。
 
 硬性要求：

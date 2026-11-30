@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "语言角配置 v1（corner-config）",
-  "description": "语言角技能包 assets/ 内配置文件的 JSON Schema。只描述结构与取值域，不含任何语言的具体取值：选项文案、标签、阶段名、语法点名等一概由各语言包自身的数据提供。本文件在各语言包之间逐字节一致（由仓库级守卫核对）。未列出的键被允许，以便向后兼容地扩展。",
+  "title": "外语角配置 v1（corner-config）",
+  "description": "外语角技能包 assets/ 内配置文件的 JSON Schema。只描述结构与取值域，不含任何语言的具体取值：选项文案、标签、阶段名、语法点名等一概由各语言包自身的数据提供。本文件在各语言包之间逐字节一致（由仓库级守卫核对）。未列出的键被允许，以便向后兼容地扩展。",
   "type": "object",
   "required": [
     "meta",

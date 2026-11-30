@@ -28,7 +28,7 @@ LANG = "es"
 # 本包资产的唯一配置文件名；审计会拦下引用了其它语言配置的文件。
 DEFAULT_CONFIG_NAME = "es-corner-config.json"
 
-# PDF 页眉小字，按语言键取。本包只保留自己这一支：别的语言角由各自的包持有
+# PDF 页眉小字，按语言键取。本包只保留自己这一支：别的外语角由各自的包持有
 # 同名脚本，互不交叉。
 PDF_KICKER = {"es": "TERCÍO DE CONVERSACIÓN ESPAÑOLA"}
 # 文件名推断不出语言时的回落语言，以及表里查不到时的页眉兜底文案。
