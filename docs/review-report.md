@@ -97,19 +97,21 @@ fanchor 的**核心架构承诺（服务端纯计算零存储、模型只出结�
 - 描述：`f"全篇共 {total} 题（含破冰）：破冰 1 题 + 三个部分合计 {total-1} 题"`，而 `part_count` 取自档案 `corner_parts`（`:184`）并在模板里以"分 ${part_count} 个部分"（`:59`）下发；若某档案 `corner_parts≠3`，同一提示词内自相矛盾。当前三份档案均为 3，暂无实际影响。
 - 判定：代码缺陷。
 
-#### G3 ｜ 骨架段 schema 与该段提示词承诺的输出形状矛盾
+#### G3 ｜ 骨架段 schema 与该段提示词承诺的输出形状矛盾（已修复）
 
-- 位置：`engine/prompt.py:307-317`（对照 `:66-69`）。
-- 描述：`_outline_schema` 直接复用完整 parts schema，要求每项 `required` 含 `questions` 且 `minItems=1`（`:371、:375`），但 `OUTLINE_USER` 要求模型只输出 `{"label","intro"}`（`:69`）。schema 字段实际不会发给模型（`llm.py:250-257` 的 payload 无 schema），运行时不会因此失败，但这是真实的 schema↔提示词脱节，按 `/api/prompt` 或 `/api/draft/schema` 自建客户端的契约会与生成端形状对不上。
-- 判定：代码缺陷（契约定义不一致）。
+- 位置：`engine/prompt.py:306`（对照 `:66-69`）。
+- 历史描述：`_outline_schema` 曾直接复用完整 parts schema，要求每项 `required` 含 `questions`，但 `OUTLINE_USER` 要求模型只输出 `{"label","intro"}`。
+- 当前状态：`_outline_schema` 已改用精简的 `outline_part`（只要求 `label`，允许 `intro`，`additionalProperties: False`），与提示词承诺一致。原判定「代码缺陷（契约定义不一致）」已不成立。
+- 处置：保留条目作历史记录，无需修复。
 
 ### 出站守卫
 
-#### G4 ｜ 未捕获的 500 响应不经过安全头中间件，会丢 CSP/nosniff 等头
+#### G4 ｜ 未捕获的 500 响应不经过安全头中间件，会丢 CSP/nosniff 等头（已修复）
 
-- 位置：`server/app.py:253-258`（`security_headers` 中间件）。
-- 描述：安全头通过 `@app.middleware("http")`（Starlette `BaseHTTPMiddleware`）下发。`HTTPException`/`ConfigError` 由内层 `ExceptionMiddleware` 处理，响应会回穿安全头中间件，头齐全；但**未捕获异常**会一路抛到最外层 `ServerErrorMiddleware`，其 500 响应在安全头中间件**之外**生成，`response.headers.update(SECURITY_HEADERS)` 不会执行，安全头缺失。
-- 判定：代码缺陷（条件触发，取决于是否存在未捕获异常路径）。建议在 `ServerErrorMiddleware` 层或全局兜底处理器里也补安全头。
+- 位置：`server/app.py:261-271`（`unhandled_exception` 兜底处理器）。
+- 历史描述：安全头经 `@app.middleware("http")` 下发；未捕获异常的 500 由最外层 `ServerErrorMiddleware` 生成，绕过安全头中间件，头缺失。
+- 当前状态：已注册 `@app.exception_handler(Exception)`，异常改由内层 `ExceptionMiddleware` 接住、响应回穿安全头中间件；处理器内还显式 `response.headers.update(SECURITY_HEADERS)` 双保险。本地实测 `/healthz` 的 CSP 与 nosniff 头齐全。原判定「代码缺陷」已不成立。
+- 处置：保留条目作历史记录，无需修复。
 
 ### 同步一致性
 

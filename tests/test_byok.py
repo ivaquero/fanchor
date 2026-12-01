@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import unittest
+import urllib.request
 from unittest import mock
 
 from server import llm
@@ -411,6 +412,28 @@ class BaseUrlGuardTest(unittest.TestCase):
 
     def test_missing_host_is_rejected(self) -> None:
         self._assert_rejected("http:///v1", "缺少主机名")
+
+    def test_pinned_connection_dials_the_validated_ip(self) -> None:
+        """校验出的 IP 必须真正用于拨号；只校验不固定等于没防 DNS 重绑定。"""
+        conn = llm._PinnedHTTPConnection("api.example.com", "93.184.216.34")
+        with mock.patch.object(llm.socket, "create_connection") as dial:
+            conn.connect()
+        self.assertEqual(dial.call_args.args[0][0], "93.184.216.34")
+
+    def test_pinned_handler_uses_same_ip_for_check_and_connect(self) -> None:
+        """https_open 解析出的 IP 要原样转给连接类，不能让 urllib 再解析一次主机名。"""
+        handler = llm._PinnedHTTPSHandler()
+        req = urllib.request.Request("https://api.example.com/v1/chat")
+        with (
+            mock.patch.object(
+                llm, "_resolve_validate_ip", return_value="93.184.216.34"
+            ) as resolve,
+            mock.patch.object(handler, "do_open") as open_conn,
+        ):
+            handler.https_open(req)
+        resolve.assert_called_once_with(req.full_url)
+        self.assertEqual(open_conn.call_args.args[0], llm._PinnedHTTPSConnection)
+        self.assertEqual(open_conn.call_args.kwargs["pinned_ip"], "93.184.216.34")
 
 
 @unittest.skipIf(TestClient is None, "未安装 fastapi / httpx")
