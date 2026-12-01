@@ -41,6 +41,9 @@ class ChatTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         for name in (llm.ENV_BASE, llm.ENV_KEY, llm.ENV_MODEL):
             os.environ.pop(name, None)
+        # 假上游住在 127.0.0.1，而 BYOK 固定 IP 处理器默认只放公网。这里显式打开
+        # 本机开关，让测试能连到 FakeLlm；守卫本身由 BaseUrlGuardTest 覆盖。
+        os.environ[llm.ENV_ALLOW_PRIVATE] = "1"
 
     def test_forwards_key_and_accumulates_sse(self) -> None:
         with FakeLlm('{"a": 1}') as fake:

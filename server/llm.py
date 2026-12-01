@@ -208,10 +208,12 @@ class _PinnedHTTPConnection(http.client.HTTPConnection):
 
     def connect(self):
         self.sock = socket.create_connection(
-            (self._pinned_ip, self.port), self.timeout, self.source_address
+            (self._pinned_ip, self.port),
+            self.timeout,
+            self.source_address,  # ty: ignore[missing-attribute]
         )
-        if self._tunnel_host:
-            self._tunnel()
+        if self._tunnel_host:  # ty: ignore[missing-attribute]
+            self._tunnel()  # ty: ignore[missing-attribute]
 
 
 class _PinnedHTTPSConnection(http.client.HTTPSConnection):
@@ -223,11 +225,15 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
 
     def connect(self):
         self.sock = socket.create_connection(
-            (self._pinned_ip, self.port), self.timeout, self.source_address
+            (self._pinned_ip, self.port),
+            self.timeout,
+            self.source_address,  # ty: ignore[missing-attribute]
         )
-        if self._tunnel_host:
-            self._tunnel()
-        self.sock = self._context.wrap_socket(self.sock, server_hostname=self.host)
+        if self._tunnel_host:  # ty: ignore[missing-attribute]
+            self._tunnel()  # ty: ignore[missing-attribute]
+        self.sock = self._context.wrap_socket(  # ty: ignore[missing-attribute]
+            self.sock, server_hostname=self.host
+        )
 
 
 class _PinnedHTTPHandler(urllib.request.HTTPHandler):
@@ -235,7 +241,11 @@ class _PinnedHTTPHandler(urllib.request.HTTPHandler):
 
     def http_open(self, req):
         ip = _resolve_validate_ip(req.full_url)
-        return self.do_open(_PinnedHTTPConnection, req, pinned_ip=ip)
+        return self.do_open(
+            _PinnedHTTPConnection,  # ty: ignore[invalid-argument-type]
+            req,
+            pinned_ip=ip,
+        )
 
 
 class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
@@ -244,7 +254,10 @@ class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
     def https_open(self, req):
         ip = _resolve_validate_ip(req.full_url)
         return self.do_open(
-            _PinnedHTTPSConnection, req, context=self._context, pinned_ip=ip
+            _PinnedHTTPSConnection,  # ty: ignore[invalid-argument-type]
+            req,
+            context=self._context,  # ty: ignore[missing-attribute]
+            pinned_ip=ip,
         )
 
 

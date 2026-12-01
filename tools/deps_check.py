@@ -78,9 +78,7 @@ def _local_names() -> set[str]:
         if SKIP_DIRS & set(path.parts):
             continue
         names.add(path.stem)
-    names |= {
-        p.name for p in ROOT.iterdir() if p.is_dir() and p.name not in SKIP_DIRS
-    }
+    names |= {p.name for p in ROOT.iterdir() if p.is_dir() and p.name not in SKIP_DIRS}
     return names
 
 

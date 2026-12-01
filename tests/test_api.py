@@ -277,7 +277,9 @@ class ApiTest(unittest.TestCase):
             },
         )
         self.assertEqual(res.status_code, 400, res.text)
-        self.assertIn("三项都要填", res.json()["detail"])
+        detail = res.json()["detail"]
+        self.assertEqual(detail["code"], "llm_bad_request")
+        self.assertIn("三项都要填", detail["message"])
 
         bad = self.client.post(
             "/api/generate",
@@ -288,7 +290,9 @@ class ApiTest(unittest.TestCase):
             },
         )
         self.assertEqual(bad.status_code, 400)
-        self.assertIn("http", bad.json()["detail"])
+        bad_detail = bad.json()["detail"]
+        self.assertEqual(bad_detail["code"], "llm_bad_base_url")
+        self.assertIn("http", bad_detail["message"])
 
     def test_generate_without_channel(self) -> None:
         """没配 FANCHOR_LLM_* 时必须明说不可用，而不是悄悄返回样例。"""

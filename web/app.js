@@ -637,15 +637,15 @@ function renderBrief(notice = "") {
   const ready = hasKey() || state.llmReady;
   const build = ready
     ? el(
-      "button",
-      { class: "btn", type: "button", onclick: () => generate(build) },
-      hasKey() ? "生成脚本" : "生成脚本（站方额度）",
-    )
+        "button",
+        { class: "btn", type: "button", onclick: () => generate(build) },
+        hasKey() ? "生成脚本" : "生成脚本（站方额度）",
+      )
     : el(
-      "button",
-      { class: "btn", type: "button", onclick: () => generate(null, { sample: true }) },
-      "用样例走通",
-    );
+        "button",
+        { class: "btn", type: "button", onclick: () => generate(null, { sample: true }) },
+        "用样例走通",
+      );
   const setup = el(
     "button",
     { class: "btn ghost", type: "button", onclick: () => renderSettings() },
@@ -969,7 +969,8 @@ function renderHistory(runs) {
       el(
         "span",
         { class: "run-meta" },
-        `${fmtTime(run.created_at)} · ${langLabel(run.lang)} · ${run.questions
+        `${fmtTime(run.created_at)} · ${langLabel(run.lang)} · ${
+          run.questions
         } 题 / ${run.minutes} 分钟`,
         run.mock ? el("em", { class: "run-tag" }, "样例") : null,
       ),

@@ -90,9 +90,7 @@ def asset_files() -> list[Path]:
 
     发现式而非硬编码枚举：新增一份 schema 会自动纳入同步，不会因为忘了改清单而漏同步。
     """
-    files = sorted(
-        p for p in MASTER_ASSETS.glob("*.schema.v1.json") if p.is_file()
-    )
+    files = sorted(p for p in MASTER_ASSETS.glob("*.schema.v1.json") if p.is_file())
     if not files:
         raise SyncError(f"主源没有 schema：{MASTER_ASSETS}")
     return files
@@ -199,9 +197,7 @@ def _identity_value(text: str, name: str) -> str:
     return match.group(2) if match else ""
 
 
-def identity_problems(
-    fork: Path, sources: dict[str, Path] | None = None
-) -> list[str]:
+def identity_problems(fork: Path, sources: dict[str, Path] | None = None) -> list[str]:
     """identity.py 缺失、缺名字，或取值与包布局不一致 —— 引擎在运行期才暴露，这里提前报。"""
     path = fork / SCRIPTS / IDENTITY
     if not path.is_file():
