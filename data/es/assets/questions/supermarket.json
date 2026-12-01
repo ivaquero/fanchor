@@ -1,0 +1,305 @@
+{
+  "$schema": "./question-bank.schema.v1.json",
+  "meta": {
+    "skill_name": "fanchor-spanish",
+    "lang": "es",
+    "kind": "field_script",
+    "slug": "supermarket",
+    "topic_id": "gastronomia",
+    "topic_in_pool": true,
+    "topic_label": "La gastronomía",
+    "title": "El supermercado en cinco paradas",
+    "source_doc": "docs/es-supermarket.md",
+    "source_title": "fanchor-spanish — El supermercado en cinco paradas",
+    "extracted_on": "2026-12-01",
+    "exam_family": "DELE",
+    "levels": [
+      "DELE B1",
+      "DELE B2",
+      "DELE C1",
+      "DELE C2"
+    ],
+    "level_span": "B1–C2",
+    "cefr_span": "B1–C2",
+    "grammar": [],
+    "hint_label": "Palabras clave",
+    "hint_count_range": [
+      3,
+      5
+    ],
+    "question_count": 15,
+    "part_count": 5
+  },
+  "phases": [
+    {
+      "id": "station",
+      "label": "Estación",
+      "order": 1,
+      "question_count": 15
+    }
+  ],
+  "parts": [
+    {
+      "index": 1,
+      "label": "La entrada y los carros",
+      "heading": "### Station 1 — La entrada y los carros",
+      "question_ids": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "index": 2,
+      "label": "Frutas y verduras",
+      "heading": "### Station 2 — Frutas y verduras",
+      "question_ids": [
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "index": 3,
+      "label": "La sección de refrigerados",
+      "heading": "### Station 3 — La sección de refrigerados",
+      "question_ids": [
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "index": 4,
+      "label": "Los estantes secos",
+      "heading": "### Station 4 — Los estantes secos",
+      "question_ids": [
+        10,
+        11,
+        12
+      ]
+    },
+    {
+      "index": 5,
+      "label": "Las cajas",
+      "heading": "### Station 5 — Las cajas",
+      "question_ids": [
+        13,
+        14,
+        15
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": 1,
+      "src_no": null,
+      "phase": "station",
+      "part": 1,
+      "text": "Acaban de entrar: ¿qué ven primero y qué les dan ganas de comprar?",
+      "cefr": "B1",
+      "hints": [
+        "la entrada",
+        "lo primero",
+        "el olor",
+        "la oferta"
+      ]
+    },
+    {
+      "id": 2,
+      "src_no": null,
+      "phase": "station",
+      "part": 1,
+      "text": "¿Por qué los carros son mucho más grandes que las cestas?",
+      "cefr": "B2",
+      "hints": [
+        "el carro",
+        "la cesta",
+        "el tamaño",
+        "el diseño"
+      ]
+    },
+    {
+      "id": 3,
+      "src_no": null,
+      "phase": "station",
+      "part": 1,
+      "text": "Con un carro grande, ¿se compra más? ¿Qué cambiarían?",
+      "cefr": "C1",
+      "hints": [
+        "comprar más",
+        "la lista",
+        "controlarse",
+        "cambiar"
+      ]
+    },
+    {
+      "id": 4,
+      "src_no": null,
+      "phase": "station",
+      "part": 2,
+      "text": "¿Cómo saben si esta fruta está madura sin tocarla?",
+      "cefr": "B1",
+      "hints": [
+        "madura",
+        "el color",
+        "el olor",
+        "la etiqueta"
+      ]
+    },
+    {
+      "id": 5,
+      "src_no": null,
+      "phase": "station",
+      "part": 2,
+      "text": "¿Cuál de estos cuesta más o menos lo mismo que un café y cuál lo mismo que una comida?",
+      "cefr": "B2",
+      "hints": [
+        "el precio",
+        "el kilo",
+        "comparar",
+        "más o menos"
+      ]
+    },
+    {
+      "id": 6,
+      "src_no": null,
+      "phase": "station",
+      "part": 2,
+      "text": "¿Debería un supermercado vender fruta fuera de temporada?",
+      "cefr": "C1",
+      "hints": [
+        "fuera de temporada",
+        "importar",
+        "el medio ambiente",
+        "la elección"
+      ]
+    },
+    {
+      "id": 7,
+      "src_no": null,
+      "phase": "station",
+      "part": 3,
+      "text": "Busquen el precio por litro de dos leches: ¿cuál es realmente más barata?",
+      "cefr": "B1",
+      "hints": [
+        "el litro",
+        "el precio unitario",
+        "la marca blanca",
+        "más barata"
+      ]
+    },
+    {
+      "id": 8,
+      "src_no": null,
+      "phase": "station",
+      "part": 3,
+      "text": "¿Por qué la leche está al fondo de la tienda y no cerca de la entrada?",
+      "cefr": "B2",
+      "hints": [
+        "al fondo",
+        "el recorrido",
+        "pasar por delante",
+        "la estrategia"
+      ]
+    },
+    {
+      "id": 9,
+      "src_no": null,
+      "phase": "station",
+      "part": 3,
+      "text": "Si no existieran las marcas blancas, ¿qué cambiaría para ustedes?",
+      "cefr": "C1",
+      "hints": [
+        "la marca blanca",
+        "cambiaría",
+        "la fidelidad",
+        "el precio"
+      ]
+    },
+    {
+      "id": 10,
+      "src_no": null,
+      "phase": "station",
+      "part": 4,
+      "text": "¿Qué estante está a la altura de los ojos y qué han puesto allí?",
+      "cefr": "B1",
+      "hints": [
+        "a la altura de los ojos",
+        "el estante",
+        "a mano",
+        "la marca"
+      ]
+    },
+    {
+      "id": 11,
+      "src_no": null,
+      "phase": "station",
+      "part": 4,
+      "text": "Comparen estas dos bolsas de arroz: ¿qué miran primero?",
+      "cefr": "B2",
+      "hints": [
+        "el peso",
+        "el origen",
+        "el precio",
+        "el envase"
+      ]
+    },
+    {
+      "id": 12,
+      "src_no": null,
+      "phase": "station",
+      "part": 4,
+      "text": "¿Debería ponerse el producto más barato a la altura de los ojos? ¿Por qué?",
+      "cefr": "C1",
+      "hints": [
+        "el más barato",
+        "justo",
+        "el margen",
+        "el argumento"
+      ]
+    },
+    {
+      "id": 13,
+      "src_no": null,
+      "phase": "station",
+      "part": 5,
+      "text": "¿Qué hay al lado de la caja y por qué está ahí?",
+      "cefr": "B1",
+      "hints": [
+        "la caja",
+        "la compra impulsiva",
+        "la cola",
+        "el formato pequeño"
+      ]
+    },
+    {
+      "id": 14,
+      "src_no": null,
+      "phase": "station",
+      "part": 5,
+      "text": "¿Caja automática o cajero: qué eligen y qué les cuesta?",
+      "cefr": "B2",
+      "hints": [
+        "la caja automática",
+        "el cajero",
+        "el tiempo",
+        "preferir"
+      ]
+    },
+    {
+      "id": 15,
+      "src_no": null,
+      "phase": "station",
+      "part": 5,
+      "text": "¿Les pasa salir con más de lo que pensaban? ¿Qué los hizo caer?",
+      "cefr": "C1",
+      "hints": [
+        "lo previsto",
+        "la compra impulsiva",
+        "la lista",
+        "el arrepentimiento"
+      ]
+    }
+  ]
+}

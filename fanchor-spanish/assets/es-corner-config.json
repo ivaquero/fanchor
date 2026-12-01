@@ -485,6 +485,30 @@
           "short": "应用前景"
         }
       ]
+    },
+    {
+      "id": "supermarket",
+      "label": "超市购物",
+      "desc": "按动线走 5 站：入口与推车、生鲜果蔬、冷藏乳品、粮油货架、收银台；每站先看价签再讨论，商品就是话题",
+      "topics": ["gastronomia"],
+      "recommended_grammar": [
+        {
+          "id": "frag_num",
+          "short": "价格与数量"
+        },
+        {
+          "id": "nf_infinitivo",
+          "short": "份量表达"
+        },
+        {
+          "id": "mode_imperativo",
+          "short": "询价与请求"
+        },
+        {
+          "id": "adj_comparative",
+          "short": "同类比较"
+        }
+      ]
     }
   ],
   "cities": [
@@ -562,7 +586,8 @@
       "outdoor",
       "museum",
       "gallery",
-      "science"
+      "science",
+      "supermarket"
     ],
     "stations": 5,
     "minutes_per_station": 14,
@@ -700,7 +725,7 @@
       "order": 1,
       "ask": true,
       "type": "single",
-      "title": "场地（圆桌 / 户外 / 历史·艺术·科技博物馆）",
+      "title": "场地（圆桌 / 户外 / 历史·艺术·科技博物馆 / 超市购物）",
       "header": "场地",
       "source": "scenarios",
       "max_choices": 1,
@@ -848,7 +873,7 @@
       "brief_title": "# Spanish Corner 主持简报（brief）",
       "brief_intro": "> 由 `corner_skill.py` 依据 intake 收集的参数自动生成，供 Spanish-Corner skill 主体读取并据此产出完整主持脚本（西班牙语）。",
       "constraints_header": "## 基础约束",
-      "constraint_form": "- 形式：平等参与（≤10 人 / 90 分钟），无教学、无作业；圆桌 / 户外 / 历史博物馆 / 艺术博物馆 / 科技博物馆五选一",
+      "constraint_form": "- 形式：平等参与（≤10 人 / 90 分钟），无教学、无作业；圆桌 / 户外 / 历史博物馆 / 艺术博物馆 / 科技博物馆 / 超市购物六选一",
       "constraint_output_lang": "- 产出语言：西班牙语（pure_spanish）",
       "exam_label": "评分体系标签",
       "collected_header": "## 已收集参数",

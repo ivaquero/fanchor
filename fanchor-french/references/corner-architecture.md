@@ -117,7 +117,7 @@ assets/fr-corner-config.json   唯一数据源（可选项 + 提问编排 + 风�
 | `scales`             | array[Option]                     | `scale` 规模选项（含 people_min/max/minutes）                                                                                                                         |
 | `topic_dimensions`   | array[Option]                     | 话题生成维度（方法论参考），含 `desc`                                                                                                                                 |
 | `topic_pool`         | array[Option]                     | `topics` 话题题库（选题库 / 🎲 随机 / 自定义来源），含 `desc`                                                                                                         |
-| `scenarios`          | array[Option]                     | `scenario` 场地选项（圆桌 / 户外 / 历史博物馆 / 艺术博物馆 / 科技博物馆），含 `desc`、`recommended_grammar` 与非圆桌场地的 `topics`；首项为默认场地                   |
+| `scenarios`          | array[Option]                     | `scenario` 场地选项（圆桌 / 户外 / 历史博物馆 / 艺术博物馆 / 科技博物馆 / 超市购物），含 `desc`、`recommended_grammar` 与非圆桌场地的 `topics`；首项为默认场地        |
 | `cities`             | array[City]                       | **`city` 城市**（场馆两级定位的第一级）：`id` / `label` / `note`；未收录城市由 `allow_custom` 兜底                                                                    |
 | `venues`             | array[Venue]                      | **`venue` 场馆**：`id` / `scenario` / `city` / `label` / `note`，三段一起决定题库文件名                                                                               |
 | `cities`             | array[City]                       | **`city` 城市**（场馆两级定位的第一级）：`id` / `label` / `note`；未收录城市由 `allow_custom` 兜底                                                                    |
@@ -248,24 +248,24 @@ assets/fr-corner-config.json   唯一数据源（可选项 + 提问编排 + 风�
 
 ### 顶层键的消费方
 
-| JSON 顶层键          | 内容                                                                      | 消费方 / 对应章节                                                      |
-| -------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `meta`               | 技能名、版本、简报文件名                                                  | `scripts/corner_skill.py` 落盘命名                                     |
-| `constraints`        | 人数、时长、选项上限、分组大小、提示词条数                                | 校验 / SKILL.md「交互契约」的选项分组规则                              |
-| `grammar_points`     | 一级章节 → 二级条目树                                                     | `grammar_primary`、`grammar_secondary`                                 |
-| `participant_levels` | 水平档位（含「混合」）                                                    | `level`                                                                |
-| `scales`             | 规模（人数区间 + 总时长）                                                 | `scale`、时间分配校验                                                  |
-| `topic_dimensions`   | 三个通用生活维度                                                          | SKILL.md「话题生成方法」                                               |
-| `topic_pool`         | 话题题库（可选题库 / 🎲 随机一个 / 自定义输入）                           | `topics`                                                               |
-| `time_allocation`    | 环节占比与分钟数                                                          | 简报、SKILL.md「环节时间分配与规模备注」                               |
-| `vocab_targets`      | 各水平词汇量区间                                                          | 简报、SKILL.md「生成生词表」                                           |
-| `exam`               | DELF/DALF 等级、标注规则、rubric                                          | 简报、SKILL.md「30 题生成规则」                                        |
-| `scenarios`          | 场地选项（圆桌 / 户外 / 博物馆 / 艺术馆 / 科技馆）+ 推荐语法点 / 默认话题 | `scenario`、语法点题排序、话题题跳过、简报「场景」「推荐」「话题」三行 |
-| `cities`             | 城市列表（两级定位第一级）                                                | `city`、简报「城市」行、题库文件名中段                                 |
-| `venues`             | 场馆列表（类型 × 城市）                                                   | `venue`、`venue_bank_slug()`、题库 `meta` 核对                         |
-| `field_visit`        | 站点数、单站时长、每站题量、站内节奏、环节分配                            | 实地场景的时间表与题库校验、PDF 之外的正文                             |
-| `question_plan`      | 提问编排（顺序 / 类型 / 依赖 / 上限 / 模式）                              | intake 状态机、SKILL.md「交互契约」                                    |
-| `style`              | 纯法文、无 `---`、输出路径模板、POS 分组、阶段名、i18n 文案               | 简报渲染、SKILL.md「风格约定」                                         |
+| JSON 顶层键          | 内容                                                                             | 消费方 / 对应章节                                                      |
+| -------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `meta`               | 技能名、版本、简报文件名                                                         | `scripts/corner_skill.py` 落盘命名                                     |
+| `constraints`        | 人数、时长、选项上限、分组大小、提示词条数                                       | 校验 / SKILL.md「交互契约」的选项分组规则                              |
+| `grammar_points`     | 一级章节 → 二级条目树                                                            | `grammar_primary`、`grammar_secondary`                                 |
+| `participant_levels` | 水平档位（含「混合」）                                                           | `level`                                                                |
+| `scales`             | 规模（人数区间 + 总时长）                                                        | `scale`、时间分配校验                                                  |
+| `topic_dimensions`   | 三个通用生活维度                                                                 | SKILL.md「话题生成方法」                                               |
+| `topic_pool`         | 话题题库（可选题库 / 🎲 随机一个 / 自定义输入）                                  | `topics`                                                               |
+| `time_allocation`    | 环节占比与分钟数                                                                 | 简报、SKILL.md「环节时间分配与规模备注」                               |
+| `vocab_targets`      | 各水平词汇量区间                                                                 | 简报、SKILL.md「生成生词表」                                           |
+| `exam`               | DELF/DALF 等级、标注规则、rubric                                                 | 简报、SKILL.md「30 题生成规则」                                        |
+| `scenarios`          | 场地选项（圆桌 / 户外 / 博物馆 / 艺术馆 / 科技馆 / 超市）+ 推荐语法点 / 默认话题 | `scenario`、语法点题排序、话题题跳过、简报「场景」「推荐」「话题」三行 |
+| `cities`             | 城市列表（两级定位第一级）                                                       | `city`、简报「城市」行、题库文件名中段                                 |
+| `venues`             | 场馆列表（类型 × 城市）                                                          | `venue`、`venue_bank_slug()`、题库 `meta` 核对                         |
+| `field_visit`        | 站点数、单站时长、每站题量、站内节奏、环节分配                                   | 实地场景的时间表与题库校验、PDF 之外的正文                             |
+| `question_plan`      | 提问编排（顺序 / 类型 / 依赖 / 上限 / 模式）                                     | intake 状态机、SKILL.md「交互契约」                                    |
+| `style`              | 纯法文、无 `---`、输出路径模板、POS 分组、阶段名、i18n 文案                      | 简报渲染、SKILL.md「风格约定」                                         |
 
 ## 解析层 `scripts/corner_config.py`
 
@@ -505,21 +505,21 @@ python scripts/corner_audit.py                         # 五段：schema → 身
 
 ## 本包实例取值
 
-| 项                          | 本包取值                                                                                                                                  |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `meta.skill_name`           | `fanchor-french`                                                                                                                          |
-| `meta.source_of_truth`      | `skills/fanchor-french/assets/fr-corner-config.json`（JSON 自身为唯一数据源）                                                             |
-| `meta.brief_filename`       | `fr-corner-brief.md`                                                                                                                      |
-| `grammar_points`（一级 id） | `adj_adv` / `indicatif` / `pronoms` / `relatives_conj` / `modes` / `nonfinis_passif` / `fragments`（各含法语二级条目）                    |
-| `exam.levels`               | `DELF B1` / `DELF B2` / `DALF C1` / `DALF C2`                                                                                             |
-| `question_plan`             | Q1 场地 → Q2 城市 → Q3 场馆 → Q4 一级语法点 → Q5 二级条目 → Q6 水平 → **Q7 话题 `ask:true, source:"topic_pool", allow_random`** → Q8 规模 |
-| `scenarios`                 | `table` 圆桌讨论（室内） / `outdoor` 户外行走 / `museum` 历史博物馆 / `gallery` 艺术博物馆 / `science` 科技博物馆                         |
-| `field_visit`               | `applies_to = [outdoor, museum, gallery, science]`；5 站 / 每站 14 分钟 / 每站 2–3 题；环节 8 + 70 + 12 = 90 分钟                         |
-| `cities` / `venues`         | `paris` / `beijing` / `shanghai` 三城；九馆按类型 × 城市挂在 `venues`，题库文件名 = 类型-城市-场馆                                        |
-| `style.pure_french`         | `true`（产出语言：法语）                                                                                                                  |
-| `style.phase_labels`        | `Ouverture` / `Brise-glace` / `Thème` / `Discussion` / `Clôture` / `Accueil` / `Station`                                                  |
-| `style.pos_groups`          | `Noms` / `Verbes` / `Adjectifs` / `Adverbes` / `Prépositions·Conjonctions` / `Pronoms` / `Autres`                                         |
-| `style.i18n`                | 所有简报展示文案（标题、约束、已收集参数、产出要求、rubric 行等）均为法语，由解析层统一渲染                                               |
+| 项                          | 本包取值                                                                                                                                   |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `meta.skill_name`           | `fanchor-french`                                                                                                                           |
+| `meta.source_of_truth`      | `skills/fanchor-french/assets/fr-corner-config.json`（JSON 自身为唯一数据源）                                                              |
+| `meta.brief_filename`       | `fr-corner-brief.md`                                                                                                                       |
+| `grammar_points`（一级 id） | `adj_adv` / `indicatif` / `pronoms` / `relatives_conj` / `modes` / `nonfinis_passif` / `fragments`（各含法语二级条目）                     |
+| `exam.levels`               | `DELF B1` / `DELF B2` / `DALF C1` / `DALF C2`                                                                                              |
+| `question_plan`             | Q1 场地 → Q2 城市 → Q3 场馆 → Q4 一级语法点 → Q5 二级条目 → Q6 水平 → **Q7 话题 `ask:true, source:"topic_pool", allow_random`** → Q8 规模  |
+| `scenarios`                 | `table` 圆桌讨论（室内） / `outdoor` 户外行走 / `museum` 历史博物馆 / `gallery` 艺术博物馆 / `science` 科技博物馆 / `supermarket` 超市购物 |
+| `field_visit`               | `applies_to = [outdoor, museum, gallery, science, supermarket]`；5 站 / 每站 14 分钟 / 每站 2–3 题；环节 8 + 70 + 12 = 90 分钟             |
+| `cities` / `venues`         | `paris` / `beijing` / `shanghai` 三城；九馆按类型 × 城市挂在 `venues`，题库文件名 = 类型-城市-场馆                                         |
+| `style.pure_french`         | `true`（产出语言：法语）                                                                                                                   |
+| `style.phase_labels`        | `Ouverture` / `Brise-glace` / `Thème` / `Discussion` / `Clôture` / `Accueil` / `Station`                                                   |
+| `style.pos_groups`          | `Noms` / `Verbes` / `Adjectifs` / `Adverbes` / `Prépositions·Conjonctions` / `Pronoms` / `Autres`                                          |
+| `style.i18n`                | 所有简报展示文案（标题、约束、已收集参数、产出要求、rubric 行等）均为法语，由解析层统一渲染                                                |
 
 ```python
 from corner_config import load_config
