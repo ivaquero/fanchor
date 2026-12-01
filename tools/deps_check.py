@@ -66,8 +66,21 @@ def _declared() -> tuple[set[str], set[str]]:
 
 
 def _local_names() -> set[str]:
-    names = {p.stem for p in ROOT.rglob("*.py")}
-    names |= {p.name for p in ROOT.iterdir() if p.is_dir()}
+    """仓库内模块名白名单：目录名 + 仓库内 `.py` 的 stem。
+
+    必须套用 `SKIP_DIRS`：`.venv/Lib/site-packages` 里传递依赖的同名 `.py`
+    （如 `fastapi/requests.py`、`httpcore/_backends/anyio.py`）会把 `requests`、
+    `anyio` 这类**未声明**的模块名混进白名单，让「代码 import 了但没声明」的检查
+    被静默跳过 —— 恰好击穿这个工具要防的「本机绿、干净沙箱 ModuleNotFoundError」。
+    """
+    names: set[str] = set()
+    for path in ROOT.rglob("*.py"):
+        if SKIP_DIRS & set(path.parts):
+            continue
+        names.add(path.stem)
+    names |= {
+        p.name for p in ROOT.iterdir() if p.is_dir() and p.name not in SKIP_DIRS
+    }
     return names
 
 

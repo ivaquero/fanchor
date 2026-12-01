@@ -46,9 +46,8 @@ SKIP_DIRS = {
 CRLF = b"\r\n"
 
 
-def classify(path: pathlib.Path) -> tuple[str, int, int, int] | None:
+def classify_bytes(raw: bytes) -> tuple[str, int, int, int] | None:
     """Return (kind, crlf, bare_lf, bare_cr), or None if the file is binary."""
-    raw = path.read_bytes()
     if b"\0" in raw:
         return None
     crlf = raw.count(CRLF)
@@ -63,6 +62,11 @@ def classify(path: pathlib.Path) -> tuple[str, int, int, int] | None:
     else:
         kind = "NONE"
     return kind, crlf, bare_lf, bare_cr
+
+
+def classify(path: pathlib.Path) -> tuple[str, int, int, int] | None:
+    """Read the file and classify its line endings."""
+    return classify_bytes(path.read_bytes())
 
 
 def walk(repo: pathlib.Path) -> list[pathlib.Path]:

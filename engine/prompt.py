@@ -190,7 +190,7 @@ def outline(cfg, answers: dict, *, structure: dict | None = None) -> Prompt:
             "part_count": part_count,
             "language": _language_name(profile),
             "structure_hint": (
-                f"全篇共 {total} 题（含破冰）：破冰 1 题 + 三个部分合计 {total - 1} 题。"
+                f"全篇共 {total} 题（含破冰）：破冰 1 题 + {part_count} 个部分合计 {total - 1} 题。"
             ),
         },
         "outline",
@@ -306,12 +306,27 @@ def assemble(outline_data: dict, parts: list[dict], vocab_items: list[dict]) -> 
 
 def _outline_schema() -> dict[str, Any]:
     full = draft_schema()
+    # 骨架段只要求模型给出各部分的 label / intro，题目由后续「逐部分」段生成，
+    # 所以这里的 parts 项不能用完整草稿 schema（它要求每项带 questions）。
+    outline_part = {
+        "type": "object",
+        "required": ["label"],
+        "properties": {
+            "label": {"type": "string"},
+            "intro": {"type": "string"},
+        },
+        "additionalProperties": False,
+    }
     return {
         "type": "object",
         "required": ["host", "parts"],
         "properties": {
             "host": full["properties"]["host"],
-            "parts": full["properties"]["parts"],
+            "parts": {
+                "type": "array",
+                "minItems": 1,
+                "items": outline_part,
+            },
         },
         "additionalProperties": False,
     }

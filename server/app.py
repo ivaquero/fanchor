@@ -258,6 +258,19 @@ async def security_headers(request: Request, call_next):
     return response
 
 
+@app.exception_handler(Exception)
+def unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
+    """未捕获异常也带安全头。
+
+    Starlette 的 `ServerErrorMiddleware` 在安全头中间件**之外**生成 500，直接返回
+    会丢掉 CSP / nosniff 等头。注册 `Exception` 处理器后，异常由内层
+    `ExceptionMiddleware` 接住，响应会回穿安全头中间件，头才齐全。
+    """
+    response = JSONResponse(status_code=500, content={"detail": "服务器内部错误"})
+    response.headers.update(SECURITY_HEADERS)
+    return response
+
+
 @app.get("/healthz")
 def healthz() -> dict[str, Any]:
     return {"ok": True, "version": __version__, "langs": sorted(PROFILES)}
@@ -352,7 +365,9 @@ def make_prompt(body: PromptIn) -> dict[str, Any]:
         elif body.stage == "vocab":
             prompt = prompt_mod.vocab(cfg, body.answers, body.outline or {})
         else:
-            prompt = prompt_mod.outline(cfg, body.answers)
+            # 与 /api/generate 用同一份 outline 提示词（含 Web 端追加的 meta 要求），
+            # 避免外部客户端按本端点拼草稿时缺 meta 指令。
+            prompt = generate_mod.outline_prompt(cfg, body.answers, profile=profile)
         return asdict(prompt)
 
 
@@ -422,10 +437,20 @@ def _llm_settings(body: GenerateIn) -> llm.LlmSettings | None:
     model = given.model.strip()
     if not (base and key and model):
         raise HTTPException(
-            400, "自带 Key 模式下 base_url / api_key / model 三项都要填"
+            400,
+            {
+                "code": "llm_bad_request",
+                "message": "自带 Key 模式下 base_url / api_key / model 三项都要填",
+            },
         )
     if not base.startswith(("https://", "http://")):
-        raise HTTPException(400, "base_url 要以 http:// 或 https:// 开头")
+        raise HTTPException(
+            400,
+            {
+                "code": "llm_bad_base_url",
+                "message": "base_url 要以 http:// 或 https:// 开头",
+            },
+        )
     # 这条地址由使用者给、由服务端去请求，等于一条出站通道：先挡住内网与环回。
     # 不合格会抛 LlmError(400)，由 `generate_script` 的统一分支转成 JSON。
     llm.check_base_url(base)

@@ -60,9 +60,6 @@ IDENTITY = "identity.py"
 # 与引擎一起分发、不含语言身份的新文件。
 ENGINE_EXTRA = ("profile.py",)
 
-# 与引擎一起分发、且必须在各包间逐字节相同的 schema。
-SCHEMAS = ("corner-config.schema.v1.json", "question-bank.schema.v1.json")
-
 # 引擎从 identity.py 读的名字。少一个就是运行时 ImportError，所以在同步这一步
 # 就拦下，而不是等某个包跑审计时才炸。
 IDENTITY_NAMES = (
@@ -89,11 +86,15 @@ def engine_files() -> list[Path]:
 
 
 def asset_files() -> list[Path]:
-    """主源 schema 清单；缺一份就报 —— 少同步一份等于让各包悄悄分叉。"""
-    files = [MASTER_ASSETS / name for name in SCHEMAS]
-    missing = [p.name for p in files if not p.is_file()]
-    if missing:
-        raise SyncError(f"主源缺 schema：{missing}（{MASTER_ASSETS}）")
+    """主源 schema 清单（发现式）：`assets/` 下全部 `*.schema.v1.json`。
+
+    发现式而非硬编码枚举：新增一份 schema 会自动纳入同步，不会因为忘了改清单而漏同步。
+    """
+    files = sorted(
+        p for p in MASTER_ASSETS.glob("*.schema.v1.json") if p.is_file()
+    )
+    if not files:
+        raise SyncError(f"主源没有 schema：{MASTER_ASSETS}")
     return files
 
 
@@ -192,17 +193,39 @@ def _rel(path: Path) -> str:
         return path.as_posix()
 
 
-def identity_problems(fork: Path) -> list[str]:
-    """identity.py 缺失或缺名字 —— 引擎在运行期才会 ImportError，这里提前报。"""
+def _identity_value(text: str, name: str) -> str:
+    """从 identity.py 里取某个常量的字符串值（取不到返回空）。"""
+    match = re.search(rf"^{name}\s*=\s*(['\"])(.*?)\1", text, re.MULTILINE)
+    return match.group(2) if match else ""
+
+
+def identity_problems(
+    fork: Path, sources: dict[str, Path] | None = None
+) -> list[str]:
+    """identity.py 缺失、缺名字，或取值与包布局不一致 —— 引擎在运行期才暴露，这里提前报。"""
     path = fork / SCRIPTS / IDENTITY
     if not path.is_file():
         return [f"{_rel(path)}: 缺失（引擎依赖它提供身份常量）"]
     text = path.read_text(encoding="utf-8")
-    return [
+    problems = [
         f"{_rel(path)}: 未定义 {name}"
         for name in IDENTITY_NAMES
         if not re.search(rf"^{name}\s*=", text, re.MULTILINE)
     ]
+    # 取值一致性：SKILL_NAME 必须等于包目录名，LANG 必须等于对应 data/<lang> 目录名。
+    skill = _identity_value(text, "SKILL_NAME")
+    if skill and skill != fork.name:
+        problems.append(
+            f"{_rel(path)}: SKILL_NAME={skill!r} 与包目录名 {fork.name!r} 不一致"
+        )
+    lang = _identity_value(text, "LANG")
+    if lang and sources is not None:
+        data_dir = sources.get(fork.name)
+        if data_dir is not None and lang != data_dir.parent.name:
+            problems.append(
+                f"{_rel(path)}: LANG={lang!r} 与数据目录 {data_dir.parent.name!r} 不一致"
+            )
+    return problems
 
 
 def check() -> list[str]:
@@ -218,15 +241,19 @@ def check() -> list[str]:
     ]
     problems += schema_problems()
     for fork in forks():
-        problems += identity_problems(fork)
+        problems += identity_problems(fork, sources)
         for src, sub in pairs_:
             dst = fork / sub / src.name
             if not dst.is_file():
                 problems.append(f"{_rel(dst)}: 缺失")
             elif dst.read_bytes() != src.read_bytes():
                 problems.append(f"{_rel(dst)}: 与主源 {_rel(src)} 不一致")
+        # 包内 scripts/ 的多余文件：全部 .py（除 identity.py）都必须来自主源，
+        # 否则手工塞进包的 helper.py 会悄悄绕过同步检查。
         extra = sorted(
-            p.name for p in (fork / SCRIPTS).glob("corner_*.py") if p.name not in names
+            p.name
+            for p in (fork / SCRIPTS).glob("*.py")
+            if p.name not in names and p.name != IDENTITY
         )
         problems += [
             f"{_rel(fork / SCRIPTS / name)}: 主源没有这个引擎文件（只该改主源）"

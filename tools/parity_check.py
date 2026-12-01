@@ -42,6 +42,7 @@ import sys
 from pathlib import Path
 
 from packages import PACKAGES
+from sync_core import ASSETS, SCRIPTS, asset_files, engine_files
 
 ROOT = Path(__file__).resolve().parent.parent
 # 包清单来自 data/*/profile.json（见 packages.py）；目录名 == SKILL.md 的 name
@@ -49,8 +50,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def _read(rel: str) -> str:
-    """Read a repo-relative file; return '' if missing (a missing file is itself
-    a parity failure the caller will surface via the empty hash / no-match)."""
+    """Read a repo-relative file as text; return '' if missing (a missing file is
+    itself a parity failure the caller will surface via the empty hash / no-match)."""
     path = ROOT / rel
     try:
         return path.read_text(encoding="utf-8")
@@ -60,8 +61,23 @@ def _read(rel: str) -> str:
         return ""
 
 
-def _sha(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+def _read_bytes(rel: str) -> bytes:
+    """Read a repo-relative file as raw bytes; return b'' if missing.
+
+    字节级比对必须读原始字节：文本模式会把 CRLF 归一化为 LF，行尾漂移对这一层
+    完全不可见，「byte-identical」的承诺就名存实亡。
+    """
+    path = ROOT / rel
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return b""
+    except IsADirectoryError:
+        return b""
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
 def _forks() -> list[str]:
@@ -71,17 +87,11 @@ def _forks() -> list[str]:
 # --------------------------------------------------------------------------- #
 # Tier 1 — byte-identical groups
 # --------------------------------------------------------------------------- #
+# 字节级一致分组：从 sync_core 的分发清单构建，单一真源，不重复维护。
 BYTE_IDENTICAL_GROUPS = [
     {
-        "name": "corner engine (five corner_*.py + profile.py)",
-        "files": [
-            "scripts/corner_config.py",
-            "scripts/corner_skill.py",
-            "scripts/corner_audit.py",
-            "scripts/corner_bank.py",
-            "scripts/corner_pdf.py",
-            "scripts/profile.py",
-        ],
+        "name": "corner engine",
+        "files": [f"{SCRIPTS}/{p.name}" for p in engine_files()],
         "note": (
             "byte-identical by construction: tools/sync_core.py copies this engine "
             "out of engine/ into every fork, so the only per-fork "
@@ -90,11 +100,8 @@ BYTE_IDENTICAL_GROUPS = [
         ),
     },
     {
-        "name": "editor schemas (both *.schema.v1.json)",
-        "files": [
-            "assets/corner-config.schema.v1.json",
-            "assets/question-bank.schema.v1.json",
-        ],
+        "name": "editor schemas",
+        "files": [f"{ASSETS}/{p.name}" for p in asset_files()],
         "note": (
             "byte-identical by construction: tools/sync_core.py copies them out of "
             "assets/. The question-bank schema's own description promises "
@@ -113,7 +120,7 @@ def check_byte_identical(forks: list[str]) -> list[str]:
             for fork in forks:
                 if not (ROOT / fork / rel).is_file():
                     continue
-                hashes[fork] = _sha(_read(f"{fork}/{rel}"))
+                hashes[fork] = _sha(_read_bytes(f"{fork}/{rel}"))
             missing = [
                 f"{fork}/{rel}"
                 for fork in forks

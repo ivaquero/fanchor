@@ -28,12 +28,14 @@
 
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import json
 import logging
 import os
 import re
 import socket
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -130,12 +132,15 @@ def _bad_base_url(message: str) -> LlmError:
     return LlmError(message, code="llm_bad_base_url", status=400)
 
 
-def check_base_url(base: str) -> None:
-    """只放行公网地址；不合格抛 `LlmError`（400）。
+def _resolve_validate_ip(base: str) -> str:
+    """解析并校验 base_url，返回应连接的 IP。
 
     判定看**解析后的 IP** 而不是域名：`127.0.0.1.nip.io` 这类域名长得像公网，
     解析出来还是环回。链路本地（`169.254.0.0/16`，云元数据）在任何模式下都拒绝
     —— 没有模型服务住在那儿，它只可能是打偏了的探测。
+
+    返回的 IP 供固定 IP 连接使用：校验与连接用**同一次**解析，消除「校验时是公网、
+    连接时被 DNS 重绑定到内网」的窗口。
     """
     try:
         parsed = urllib.parse.urlsplit(base)
@@ -154,6 +159,7 @@ def check_base_url(base: str) -> None:
         ) from exc
 
     allow_private = _allow_private()
+    chosen: str | None = None
     for info in infos:
         # IPv6 的 sockaddr 可能带 `%scope` 后缀（fe80::1%eth0），先摘掉再判。
         addr = str(info[4][0]).split("%", 1)[0]
@@ -168,6 +174,16 @@ def check_base_url(base: str) -> None:
                 f"base_url 指向内网或环回地址（{ip}）：随身 Key 模式只允许公网地址。"
                 "确实要连本机模型，请由部署者设置 FANCHOR_LLM_ALLOW_PRIVATE=1"
             )
+        if chosen is None:
+            chosen = addr
+    if chosen is None:
+        raise _bad_base_url("base_url 没有可用的解析地址")
+    return chosen
+
+
+def check_base_url(base: str) -> None:
+    """只放行公网地址；不合格抛 `LlmError`（400）。（解析与校验，不连接。）"""
+    _resolve_validate_ip(base)
 
 
 class _PublicOnlyRedirect(urllib.request.HTTPRedirectHandler):
@@ -183,6 +199,55 @@ class _PublicOnlyRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    """连到校验过的 IP，但 Host 头仍用原主机名（防 DNS 重绑定）。"""
+
+    def __init__(self, host, pinned_ip, **kwargs):
+        self._pinned_ip = pinned_ip
+        super().__init__(host, **kwargs)
+
+    def connect(self):
+        self.sock = socket.create_connection(
+            (self._pinned_ip, self.port), self.timeout, self.source_address
+        )
+        if self._tunnel_host:
+            self._tunnel()
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """同上；HTTPS 的 TLS SNI 与证书校验仍按原主机名。"""
+
+    def __init__(self, host, pinned_ip, **kwargs):
+        self._pinned_ip = pinned_ip
+        super().__init__(host, **kwargs)
+
+    def connect(self):
+        self.sock = socket.create_connection(
+            (self._pinned_ip, self.port), self.timeout, self.source_address
+        )
+        if self._tunnel_host:
+            self._tunnel()
+        self.sock = self._context.wrap_socket(self.sock, server_hostname=self.host)
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    """HTTP：解析、校验、连接一次完成，连到校验过的 IP。"""
+
+    def http_open(self, req):
+        ip = _resolve_validate_ip(req.full_url)
+        return self.do_open(_PinnedHTTPConnection, req, pinned_ip=ip)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    """HTTPS：同上，TLS 按原主机名做 SNI 与证书校验。"""
+
+    def https_open(self, req):
+        ip = _resolve_validate_ip(req.full_url)
+        return self.do_open(
+            _PinnedHTTPSConnection, req, context=self._context, pinned_ip=ip
+        )
+
+
 def chat(
     system: str,
     user: str,
@@ -190,10 +255,14 @@ def chat(
     temperature: float = 0.8,
     history: list[dict[str, str]] | None = None,
     settings_override: LlmSettings | None = None,
+    deadline: float | None = None,
 ) -> str:
     """一轮对话，返回全文。`history` 是 system 之后、本条 user 之前的补充轮次。
 
     `settings_override` 就是使用者随请求带来的 BYOK 配置；不给才回落到环境变量。
+    `deadline` 是整次生成的总预算时刻（`time.monotonic()` 的绝对值）：既用来把单次
+    超时钳到剩余量，也作为流式读取的硬截止 —— 否则上游以小于超时的间隔持续吐小块时，
+    单次调用可以无限拉长，总预算形同虚设。
     """
     cfg = settings_override or settings()
     if cfg is None:
@@ -210,7 +279,12 @@ def chat(
     byok = settings_override is not None
     try:
         return _request(
-            cfg, messages, temperature=temperature, json_mode=True, guard_redirects=byok
+            cfg,
+            messages,
+            temperature=temperature,
+            json_mode=True,
+            guard_redirects=byok,
+            deadline=deadline,
         )
     except urllib.error.HTTPError as exc:
         body = _error_body(exc)
@@ -226,6 +300,7 @@ def chat(
             temperature=temperature,
             json_mode=False,
             guard_redirects=byok,
+            deadline=deadline,
         )
     except urllib.error.HTTPError as exc:
         raise _http_failure(cfg, exc.code, _error_body(exc)) from exc
@@ -238,14 +313,18 @@ def _request(
     temperature: float,
     json_mode: bool,
     guard_redirects: bool = False,
+    deadline: float | None = None,
 ) -> str:
     """发一次 `/chat/completions`，SSE 累计成全文。
 
-    `guard_redirects` 打开时，跟随 302 之前先校验目标地址（BYOK 专用）。
+    `guard_redirects` 打开时，跟随 302 之前先校验目标地址（BYOK 专用）。BYOK 模式下
+    还启用固定 IP 处理器：解析、校验与连接用**同一次**解析结果，消除「校验时是公网、
+    连接时被 DNS 重绑定到内网」的窗口。
     `json_mode` 打开 `response_format: {"type": "json_object"}`：DeepSeek / OpenAI /
     Moonshot 都认，能显著减少「模型先说几句再给 JSON」这类坏输出 —— 一次
     `llm_bad_json` 重试等于一整份稿子的 token。`HTTPError` 故意不在这里映射：
     要不要「去掉这个字段再试一次」只有调用方知道。
+    `deadline` 作为流式读取的硬截止传给 `_collect`。
     """
     payload: dict[str, Any] = {
         "model": cfg.model,
@@ -265,18 +344,27 @@ def _request(
         },
         method="POST",
     )
-    # build_opener 遇到 HTTPRedirectHandler 的子类会跳过默认那个，所以 BYOK 模式下
-    # 只有上面校验过的跳转会被跟随。
-    handlers = (_PublicOnlyRedirect(),) if guard_redirects else ()
+    # BYOK 用固定 IP 处理器（解析+校验+连接一次完成）；站方通道是部署者配置，不守。
+    handlers: tuple = ()
+    if guard_redirects:
+        handlers = (
+            _PinnedHTTPHandler(),
+            _PinnedHTTPSHandler(),
+            _PublicOnlyRedirect(),
+        )
+    # build_opener 遇到 HTTPHandler / HTTPSHandler / HTTPRedirectHandler 的子类会跳过
+    # 默认那几个，所以 BYOK 模式下只有上面校验过的处理器会被跟随。
     opener = urllib.request.build_opener(*handlers)
     try:
         with opener.open(request, timeout=cfg.timeout) as resp:
-            return _collect(resp)
+            return _collect(resp, deadline=deadline)
     except urllib.error.HTTPError:
         # HTTPError 是 URLError 的子类，必须排在前面原样抛出去，否则会被下面当成
         # 「连不上」——那样 401 就永远到不了鉴权分支。
         raise
     except urllib.error.URLError as exc:
+        if isinstance(exc.reason, (TimeoutError, socket.timeout)):
+            raise LlmError("模型响应超时", code="llm_timeout", status=504) from exc
         raise LlmError(
             f"连不上模型服务：{exc.reason}", code="llm_unreachable", status=502
         ) from exc
@@ -325,10 +413,20 @@ def _format_unsupported(code: int, body: str) -> bool:
     return "response_format" in text or "json_object" in text
 
 
-def _collect(resp) -> str:
-    """逐帧累计 `delta.content`；`reasoning_content` 不进正文。"""
+def _collect(resp, deadline: float | None = None) -> str:
+    """逐帧累计 `delta.content`；`reasoning_content` 不进正文。
+
+    `deadline` 是整次生成总预算的绝对时刻：每读一帧前检查，过了就抛 `llm_timeout`。
+    否则上游以小于超时的间隔持续吐小块时，单次调用可以无限拉长，总预算形同虚设。
+    """
     parts: list[str] = []
     for raw in resp:
+        if deadline is not None and time.monotonic() > deadline:
+            raise LlmError(
+                "这次生成超出总时限：模型流式输出持续过久",
+                code="llm_timeout",
+                status=504,
+            )
         line = raw.decode("utf-8", "replace").strip()
         if not line.startswith("data:"):
             continue

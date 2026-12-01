@@ -109,6 +109,7 @@ def _ask(
                 temperature=temperature,
                 history=history or None,
                 settings_override=_clamp_timeout(settings, deadline),
+                deadline=deadline,
             )
             data = llm.extract_json(text)
             if check is not None:
@@ -204,6 +205,23 @@ def _outline_prompt(cfg, answers: dict, structure: dict, profile) -> prompt_mod.
         f'"grammar": ["本场主要语法点，用{language}的术语写"]}}。'
     )
     return dataclasses.replace(base, user=base.user + extra)
+
+
+def outline_prompt(
+    cfg,
+    answers: dict,
+    *,
+    structure: dict | None = None,
+    profile=None,
+) -> prompt_mod.Prompt:
+    """生成实际用于生成的 outline 提示词（基础模板 + Web 端追加的 meta 要求）。
+
+    `/api/prompt` 的 outline 段与 `/api/generate` 必须用同一份：否则外部客户端按
+    `/api/prompt` 拼草稿会缺 meta 指令，与生成端形状对不上。
+    """
+    profile = profile or render_mod.current()
+    structure = structure or render_mod.structure_of(profile)
+    return _outline_prompt(cfg, answers, structure, profile)
 
 
 def generate_draft(
