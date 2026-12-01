@@ -24,7 +24,10 @@
     "level_mixed_label": "混合（B1–C2）",
     "ask_options_per_question": 6,
     "questions_max_per_call": 4,
-    "hint_words_range": [3, 5]
+    "hint_words_range": [
+      3,
+      5
+    ]
   },
   "grammar_points": {
     "adj_adv": {
@@ -325,76 +328,167 @@
       "label": "圆桌讨论（室内）",
       "desc": "室内围坐，30 题 3 部分，平等圆桌（默认）",
       "recommended_grammar": [
-        { "id": "mode_subjonctif_9", "short": "观点与让步" },
-        { "id": "rel_concession", "short": "让步反驳" },
-        { "id": "pro_double_order", "short": "回指与承接" }
+        {
+          "id": "mode_subjonctif_9",
+          "short": "观点与让步"
+        },
+        {
+          "id": "rel_concession",
+          "short": "让步反驳"
+        },
+        {
+          "id": "pro_double_order",
+          "short": "回指与承接"
+        }
       ]
     },
     {
       "id": "outdoor",
       "label": "户外行走",
       "desc": "城市漫步 / 公园 / 集市：5 站，边走边谈，音量与安全优先",
-      "topics": ["vie_urbaine"],
+      "topics": [
+        "vie_urbaine"
+      ],
       "recommended_grammar": [
-        { "id": "pro_demonstrative_ci_la", "short": "现场指认" },
-        { "id": "adj_comparative", "short": "横向比较" },
-        { "id": "mode_conditionnel", "short": "假设与建议" },
-        { "id": "indic_present_common", "short": "即时描述" }
+        {
+          "id": "pro_demonstrative_ci_la",
+          "short": "现场指认"
+        },
+        {
+          "id": "adj_comparative",
+          "short": "横向比较"
+        },
+        {
+          "id": "mode_conditionnel",
+          "short": "假设与建议"
+        },
+        {
+          "id": "indic_present_common",
+          "short": "即时描述"
+        }
       ]
     },
     {
       "id": "museum",
       "label": "历史博物馆",
       "desc": "按展线走 5 站，年代与藏品背景为主，每站先观察再讨论；先定城市再定场馆",
-      "topics": ["lecture"],
+      "topics": [
+        "lecture"
+      ],
       "recommended_grammar": [
-        { "id": "indic_pc_vs_imp", "short": "年代与背景" },
-        { "id": "nf_passif_4", "short": "藏品被动态" },
-        { "id": "rel_5_pronouns", "short": "限定展品" },
-        { "id": "pro_demonstrative_ci_la", "short": "指认单件" }
+        {
+          "id": "indic_pc_vs_imp",
+          "short": "年代与背景"
+        },
+        {
+          "id": "nf_passif_4",
+          "short": "藏品被动态"
+        },
+        {
+          "id": "rel_5_pronouns",
+          "short": "限定展品"
+        },
+        {
+          "id": "pro_demonstrative_ci_la",
+          "short": "指认单件"
+        }
       ]
     },
     {
       "id": "gallery",
       "label": "艺术博物馆",
       "desc": "按展厅走 5 站，构图与色彩为主，每站先观察再讨论；先定城市再定场馆",
-      "topics": ["lecture"],
+      "topics": [
+        "lecture"
+      ],
       "recommended_grammar": [
-        { "id": "adj_multi_order", "short": "形容词叠用" },
-        { "id": "adj_comparative", "short": "作品对比" },
-        { "id": "pro_demonstrative_ci_la", "short": "并置两幅" },
-        { "id": "mode_subjonctif_9", "short": "感受与评价" }
+        {
+          "id": "adj_multi_order",
+          "short": "形容词叠用"
+        },
+        {
+          "id": "adj_comparative",
+          "short": "作品对比"
+        },
+        {
+          "id": "pro_demonstrative_ci_la",
+          "short": "并置两幅"
+        },
+        {
+          "id": "mode_subjonctif_9",
+          "short": "感受与评价"
+        }
       ]
     },
     {
       "id": "science",
       "label": "科技博物馆",
       "desc": "按展区走 5 站，原理与装置为主，每站先观察再讨论；先定城市再定场馆",
-      "topics": ["technologie"],
+      "topics": [
+        "technologie"
+      ],
       "recommended_grammar": [
-        { "id": "mode_si_3", "short": "原理推演" },
-        { "id": "mode_conditionnel", "short": "假设实验" },
-        { "id": "nf_passif_4", "short": "装置被动态" },
-        { "id": "indic_futur_simple", "short": "应用前景" }
+        {
+          "id": "mode_si_3",
+          "short": "原理推演"
+        },
+        {
+          "id": "mode_conditionnel",
+          "short": "假设实验"
+        },
+        {
+          "id": "nf_passif_4",
+          "short": "装置被动态"
+        },
+        {
+          "id": "indic_futur_simple",
+          "short": "应用前景"
+        }
       ]
     },
     {
       "id": "supermarket",
       "label": "超市购物",
       "desc": "按动线走 5 站：入口与推车、生鲜果蔬、冷藏乳品、粮油货架、收银台；每站先看价签再讨论，商品就是话题",
-      "topics": ["gastronomie"],
+      "topics": [
+        "gastronomie"
+      ],
       "recommended_grammar": [
-        { "id": "fr_passif_conj_num", "short": "价格与数量" },
-        { "id": "fr_cod_coi_en_y", "short": "份量表达" },
-        { "id": "mode_imperatif", "short": "询价与请求" },
-        { "id": "adj_comparative", "short": "同类比较" }
+        {
+          "id": "fr_passif_conj_num",
+          "short": "价格与数量"
+        },
+        {
+          "id": "fr_cod_coi_en_y",
+          "short": "份量表达"
+        },
+        {
+          "id": "mode_imperatif",
+          "short": "询价与请求"
+        },
+        {
+          "id": "adj_comparative",
+          "short": "同类比较"
+        }
       ]
     }
   ],
   "cities": [
-    { "id": "paris", "label": "Paris", "note": "法兰西岛" },
-    { "id": "beijing", "label": "Pékin", "note": "中国" },
-    { "id": "shanghai", "label": "Shanghai", "note": "中国" }
+    {
+      "id": "paris",
+      "label": "Paris",
+      "note": "法兰西岛"
+    },
+    {
+      "id": "beijing",
+      "label": "Pékin",
+      "note": "中国"
+    },
+    {
+      "id": "shanghai",
+      "label": "Shanghai",
+      "note": "中国"
+    }
   ],
   "venues": [
     {
@@ -471,7 +565,10 @@
     ],
     "stations": 5,
     "minutes_per_station": 14,
-    "questions_per_station": [2, 3],
+    "questions_per_station": [
+      2,
+      3
+    ],
     "station_rhythm": [
       {
         "phase": "observation",
@@ -622,7 +719,14 @@
       "source": "cities",
       "max_choices": 1,
       "depends_on": null,
-      "ask_if": { "key": "scenario", "in": ["museum", "gallery", "science"] },
+      "ask_if": {
+        "key": "scenario",
+        "in": [
+          "museum",
+          "gallery",
+          "science"
+        ]
+      },
       "allow_custom": true,
       "mode": "select"
     },
@@ -637,7 +741,14 @@
       "source": "venues",
       "max_choices": 1,
       "depends_on": null,
-      "ask_if": { "key": "scenario", "in": ["museum", "gallery", "science"] },
+      "ask_if": {
+        "key": "scenario",
+        "in": [
+          "museum",
+          "gallery",
+          "science"
+        ]
+      },
       "allow_custom": true,
       "mode": "select"
     },
