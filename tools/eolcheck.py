@@ -27,6 +27,8 @@ Pure LF and pure CRLF are both fine -- this repo deliberately mixes them.
 from __future__ import annotations
 
 import pathlib
+import shutil
+import subprocess
 import sys
 
 SKIP_DIRS = {
@@ -80,33 +82,77 @@ def walk(repo: pathlib.Path) -> list[pathlib.Path]:
     return out
 
 
+def _blob_bytes(root: pathlib.Path, path: pathlib.Path) -> bytes | None:
+    """读已提交的 blob；git 不可用或文件未跟踪时返回 None。
+
+    工作树可能被本机工具预先归一化，而提交的 blob 才是 CI 干净检出看到的内容。
+    只有查 blob 才能拦住「本地绿、CI 红」的行尾差异。
+    """
+    try:
+        rel = path.relative_to(root).as_posix()
+    except ValueError:
+        return None
+    git = shutil.which("git")
+    if git is None:
+        return None
+    proc = subprocess.run(
+        [git, "cat-file", "blob", f"HEAD:{rel}"],
+        cwd=root,
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    return proc.stdout
+
+
 def main(argv: list[str]) -> int:
     root = pathlib.Path(__file__).resolve().parents[1]
     targets = [pathlib.Path(a) for a in argv[1:]] or walk(root)
 
     bad: list[str] = []
     counts: dict[str, int] = {}
+    unreadable: list[str] = []
     for path in targets:
         try:
             result = classify(path)
         except OSError as exc:
             print(f"{path}: unreadable ({exc})")
+            unreadable.append(str(path))
             continue
         if result is None:
             continue
         kind, crlf, bare_lf, bare_cr = result
         counts[kind] = counts.get(kind, 0) + 1
+        rel = path.relative_to(root) if root in path.parents else path
         if kind == "MIXED" or bare_cr:
-            rel = path.relative_to(root) if root in path.parents else path
             bad.append(
                 f"  {rel}  kind={kind} CRLF={crlf} bare-LF={bare_lf} bare-CR={bare_cr}"
             )
+        # blob 级交叉校验：提交态行尾问题可被本地工作树掩盖，只有查 blob 才拦得住。
+        blob = _blob_bytes(root, path)
+        if blob is not None:
+            blob_result = classify_bytes(blob)
+            if blob_result is not None:
+                bkind, bcrlf, bbare_lf, bbare_cr = blob_result
+                if bkind == "MIXED" or bbare_cr:
+                    bad.append(
+                        f"  {rel}  [blob] kind={bkind} CRLF={bcrlf} "
+                        f"bare-LF={bbare_lf} bare-CR={bbare_cr}"
+                    )
 
     summary = "  ".join(f"{k}={v}" for k, v in sorted(counts.items()))
     print(f"checked {sum(counts.values())} text files  ({summary})")
     if bad:
         print("problems:")
         print("\n".join(bad))
+        return 1
+    if unreadable:
+        print(
+            f"有 {len(unreadable)} 个文件读不了，无法确认行尾（报不了的就是不能报绿）："
+        )
+        for u in unreadable:
+            print(f"  {u}")
         return 1
     print("全部纯净：无非纯行尾、无裸 CR ✓")
     return 0

@@ -25,7 +25,11 @@ def _venue_slug(cfg, answers: dict) -> str | None:
     return None
 
 
-def _pick(cfg, answers: dict, profile) -> Path | None:
+def _pick(cfg, answers: dict, profile) -> tuple[Path, dict] | None:
+    """选出要反推的题库，返回 (路径, 已加载的题库)。
+
+    返回已加载的题库，避免 `mock_draft` 再读一遍（同一文件读两次是纯粹的浪费）。
+    """
     files = sorted(profile.questions.glob("*.json"))
     if not files:
         return None
@@ -33,14 +37,14 @@ def _pick(cfg, answers: dict, profile) -> Path | None:
     if slug:
         hit = next((p for p in files if p.stem == slug), None)
         if hit:
-            return hit
+            return hit, load_bank(hit)
     scenario = (answers.get("scenario") or [""])[0]
     field_ids = set(cfg.field_scenario_ids())
     want = "field_script" if scenario in field_ids else "corner_script"
     # 先按用户选的话题找：之前只按 kind 取第一份，选了「美食」也会拿到「旅行」题，
     # 前端虽标了来源，但样例与简报对不上仍让人困惑。话题命中不了再退回 kind 匹配。
     topics = [str(t) for t in (answers.get("topics") or []) if t]
-    by_kind: Path | None = None
+    by_kind: tuple[Path, dict] | None = None
     for path in files:
         try:
             bank = load_bank(path)
@@ -50,19 +54,21 @@ def _pick(cfg, answers: dict, profile) -> Path | None:
         if meta.get("kind") != want:
             continue
         if by_kind is None:
-            by_kind = path
+            by_kind = (path, bank)
         if topics and meta.get("topic_id") in topics:
-            return path
-    return by_kind or files[0]
+            return path, bank
+    if by_kind is not None:
+        return by_kind
+    return files[0], load_bank(files[0])
 
 
 def mock_draft(cfg, answers: dict, profile=None) -> dict | None:
     """返回 (draft, 说明) 里的 draft；没有可用题库时返回 None。"""
     profile = profile or current()
-    path = _pick(cfg, answers, profile)
-    if path is None:
+    picked = _pick(cfg, answers, profile)
+    if picked is None:
         return None
-    bank = load_bank(path)
+    path, bank = picked
     draft = draft_mod.from_bank(bank)
     draft["_mock"] = {"source": path.stem, "lang": profile.lang}
     return draft

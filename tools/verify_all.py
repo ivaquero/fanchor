@@ -121,6 +121,29 @@ def build_steps() -> list[Step]:
     return out
 
 
+# 关键步骤自锚定：这些步骤一旦被从表里删掉，闸门会静默变短却仍报绿 ——
+# `--strict` 拦得住「跳过」，拦不住「没被加入」。这里钉住关键步骤必须在场。
+CRITICAL_STEPS = frozenset(
+    {
+        "引擎同步",
+        "双生包一致性",
+        "执行位",
+        "依赖声明",
+        "行尾",
+        "表格 docs/",
+        "表格 包内",
+        "本机历史",
+        "Web 自检",
+    }
+)
+
+
+def _self_anchor(steps: list[Step]) -> list[str]:
+    """检查关键步骤是否都在步骤表里；返回缺失清单（空 == 齐全）。"""
+    present = {s.name for s in steps}
+    return sorted(CRITICAL_STEPS - present)
+
+
 def run(step: Step) -> tuple[str, str]:
     """跑一步，返回 (状态, 摘要)。状态取 ok / fail / skip。"""
     exe = step.cmd[0]
@@ -152,6 +175,10 @@ def main(argv: list[str] | None = None) -> int:
     ns = parser.parse_args(argv)
 
     steps = build_steps()
+    missing = _self_anchor(steps)
+    if missing:
+        print(f"✗ 关键步骤缺失：{'、'.join(missing)}（步骤表被改动，闸门可能静默变短）")
+        return 2
     if ns.pattern:
         steps = [s for s in steps if ns.pattern in s.name]
         if not steps:
