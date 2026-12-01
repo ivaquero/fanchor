@@ -1,0 +1,305 @@
+{
+  "$schema": "./question-bank.schema.v1.json",
+  "meta": {
+    "skill_name": "fanchor-english",
+    "lang": "en",
+    "kind": "field_script",
+    "slug": "supermarket",
+    "topic_id": "food",
+    "topic_in_pool": true,
+    "topic_label": "Food",
+    "title": "Supermarket in five stops",
+    "source_doc": "docs/en-supermarket.md",
+    "source_title": "fanchor-english — Supermarket in five stops",
+    "extracted_on": "2026-12-01",
+    "exam_family": "CEFR",
+    "levels": [
+      "CEFR B1",
+      "CEFR B2",
+      "CEFR C1",
+      "CEFR C2"
+    ],
+    "level_span": "B1–C2",
+    "cefr_span": "B1–C2",
+    "grammar": [],
+    "hint_label": "Keywords",
+    "hint_count_range": [
+      3,
+      5
+    ],
+    "question_count": 15,
+    "part_count": 5
+  },
+  "phases": [
+    {
+      "id": "station",
+      "label": "Station",
+      "order": 1,
+      "question_count": 15
+    }
+  ],
+  "parts": [
+    {
+      "index": 1,
+      "label": "Entrance and trolleys",
+      "heading": "### Station 1 — Entrance and trolleys",
+      "question_ids": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "index": 2,
+      "label": "Fruit and vegetables",
+      "heading": "### Station 2 — Fruit and vegetables",
+      "question_ids": [
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "index": 3,
+      "label": "The chilled aisle",
+      "heading": "### Station 3 — The chilled aisle",
+      "question_ids": [
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "index": 4,
+      "label": "Dry goods",
+      "heading": "### Station 4 — Dry goods",
+      "question_ids": [
+        10,
+        11,
+        12
+      ]
+    },
+    {
+      "index": 5,
+      "label": "Checkout",
+      "heading": "### Station 5 — Checkout",
+      "question_ids": [
+        13,
+        14,
+        15
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": 1,
+      "src_no": null,
+      "phase": "station",
+      "part": 1,
+      "text": "You have just walked in: what do you notice first, and what does it make you want to buy?",
+      "cefr": "B1",
+      "hints": [
+        "entrance",
+        "first sight",
+        "offer",
+        "smell"
+      ]
+    },
+    {
+      "id": 2,
+      "src_no": null,
+      "phase": "station",
+      "part": 1,
+      "text": "Why are the trolleys so much bigger than the baskets?",
+      "cefr": "B2",
+      "hints": [
+        "trolley",
+        "basket",
+        "size",
+        "design"
+      ]
+    },
+    {
+      "id": 3,
+      "src_no": null,
+      "phase": "station",
+      "part": 1,
+      "text": "Does a big trolley make you buy more? What would you change?",
+      "cefr": "C1",
+      "hints": [
+        "buy more",
+        "self-control",
+        "list",
+        "change"
+      ]
+    },
+    {
+      "id": 4,
+      "src_no": null,
+      "phase": "station",
+      "part": 2,
+      "text": "How do you tell whether this fruit is ripe without touching it?",
+      "cefr": "B1",
+      "hints": [
+        "ripe",
+        "colour",
+        "smell",
+        "label"
+      ]
+    },
+    {
+      "id": 5,
+      "src_no": null,
+      "phase": "station",
+      "part": 2,
+      "text": "Which of these costs about the same as a coffee, and which costs about the same as a meal?",
+      "cefr": "B2",
+      "hints": [
+        "price",
+        "per kilo",
+        "compare",
+        "about"
+      ]
+    },
+    {
+      "id": 6,
+      "src_no": null,
+      "phase": "station",
+      "part": 2,
+      "text": "Should a supermarket sell fruit that is out of season?",
+      "cefr": "C1",
+      "hints": [
+        "out of season",
+        "import",
+        "environment",
+        "choice"
+      ]
+    },
+    {
+      "id": 7,
+      "src_no": null,
+      "phase": "station",
+      "part": 3,
+      "text": "Find the price per litre for two milks: which one is actually cheaper?",
+      "cefr": "B1",
+      "hints": [
+        "per litre",
+        "unit price",
+        "own brand",
+        "cheaper"
+      ]
+    },
+    {
+      "id": 8,
+      "src_no": null,
+      "phase": "station",
+      "part": 3,
+      "text": "Why is the milk at the back of the shop instead of near the door?",
+      "cefr": "B2",
+      "hints": [
+        "at the back",
+        "layout",
+        "walk past",
+        "design"
+      ]
+    },
+    {
+      "id": 9,
+      "src_no": null,
+      "phase": "station",
+      "part": 3,
+      "text": "If the shop had no own-brand products, what would change for you?",
+      "cefr": "C1",
+      "hints": [
+        "own brand",
+        "would change",
+        "loyalty",
+        "price"
+      ]
+    },
+    {
+      "id": 10,
+      "src_no": null,
+      "phase": "station",
+      "part": 4,
+      "text": "Which shelf is at your eye level, and what has been put there?",
+      "cefr": "B1",
+      "hints": [
+        "eye level",
+        "shelf",
+        "reach",
+        "brand"
+      ]
+    },
+    {
+      "id": 11,
+      "src_no": null,
+      "phase": "station",
+      "part": 4,
+      "text": "Compare these two bags of rice: what do you look at first?",
+      "cefr": "B2",
+      "hints": [
+        "weight",
+        "origin",
+        "price",
+        "packaging"
+      ]
+    },
+    {
+      "id": 12,
+      "src_no": null,
+      "phase": "station",
+      "part": 4,
+      "text": "Should the cheapest product be placed at eye level? Why or why not?",
+      "cefr": "C1",
+      "hints": [
+        "cheapest",
+        "fair",
+        "profit",
+        "argument"
+      ]
+    },
+    {
+      "id": 13,
+      "src_no": null,
+      "phase": "station",
+      "part": 5,
+      "text": "What is displayed next to the till, and why is it there?",
+      "cefr": "B1",
+      "hints": [
+        "till",
+        "impulse",
+        "queue",
+        "small item"
+      ]
+    },
+    {
+      "id": 14,
+      "src_no": null,
+      "phase": "station",
+      "part": 5,
+      "text": "Self-checkout or a cashier: which do you choose, and what does it cost you?",
+      "cefr": "B2",
+      "hints": [
+        "self-checkout",
+        "cashier",
+        "time",
+        "prefer"
+      ]
+    },
+    {
+      "id": 15,
+      "src_no": null,
+      "phase": "station",
+      "part": 5,
+      "text": "Do you ever leave with more than you planned? What made you do it?",
+      "cefr": "C1",
+      "hints": [
+        "planned",
+        "impulse buy",
+        "list",
+        "regret"
+      ]
+    }
+  ]
+}

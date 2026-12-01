@@ -79,8 +79,8 @@ class ApiTest(unittest.TestCase):
         body = self.client.get("/api/profiles").json()
         native = {item["lang"]: item["native"] for item in body}
         self.assertEqual(native["en"], "English")
-        self.assertEqual(native["fr"], "français")
-        self.assertEqual(native["es"], "español")
+        self.assertEqual(native["fr"], "Français")
+        self.assertEqual(native["es"], "Español")
 
     def test_intake_to_brief(self) -> None:
         for lang in ("en", "fr", "es"):

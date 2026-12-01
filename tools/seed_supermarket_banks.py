@@ -241,7 +241,12 @@ SEEDS = [
             ),
             (
                 "¿Les pasa salir con más de lo que pensaban? ¿Qué los hizo caer?",
-                ["lo previsto", "la compra impulsiva", "la lista", "el arrepentimiento"],
+                [
+                    "lo previsto",
+                    "la compra impulsiva",
+                    "la lista",
+                    "el arrepentimiento",
+                ],
             ),
         ],
     ),
@@ -268,7 +273,9 @@ def main() -> int:
                 "fr": "Le supermarché en cinq stations",
                 "es": "El supermercado en cinco paradas",
             }[lang]
-            bank["meta"]["source_title"] = f"{profile.skill_name} — {bank['meta']['title']}"
+            bank["meta"]["source_title"] = (
+                f"{profile.skill_name} — {bank['meta']['title']}"
+            )
             phase_id = bank["phases"][0]["id"]
             bank["questions"] = [
                 {

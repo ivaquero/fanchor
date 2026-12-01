@@ -1,0 +1,305 @@
+{
+  "$schema": "./question-bank.schema.v1.json",
+  "meta": {
+    "skill_name": "fanchor-french",
+    "lang": "fr",
+    "kind": "field_script",
+    "slug": "supermarket",
+    "topic_id": "gastronomie",
+    "topic_in_pool": true,
+    "topic_label": "Gastronomie",
+    "title": "Le supermarché en cinq stations",
+    "source_doc": "docs/fr-supermarket.md",
+    "source_title": "fanchor-french — Le supermarché en cinq stations",
+    "extracted_on": "2026-12-01",
+    "exam_family": "DELF/DALF",
+    "levels": [
+      "DELF B1",
+      "DELF B2",
+      "DALF C1",
+      "DALF C2"
+    ],
+    "level_span": "B1–C2",
+    "cefr_span": "B1–C2",
+    "grammar": [],
+    "hint_label": "Mots-clés",
+    "hint_count_range": [
+      3,
+      5
+    ],
+    "question_count": 15,
+    "part_count": 5
+  },
+  "phases": [
+    {
+      "id": "station",
+      "label": "Station",
+      "order": 1,
+      "question_count": 15
+    }
+  ],
+  "parts": [
+    {
+      "index": 1,
+      "label": "L'entrée et les chariots",
+      "heading": "### Station 1 — L'entrée et les chariots",
+      "question_ids": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "index": 2,
+      "label": "Fruits et légumes",
+      "heading": "### Station 2 — Fruits et légumes",
+      "question_ids": [
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "index": 3,
+      "label": "Le rayon frais",
+      "heading": "### Station 3 — Le rayon frais",
+      "question_ids": [
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "index": 4,
+      "label": "Les rayons secs",
+      "heading": "### Station 4 — Les rayons secs",
+      "question_ids": [
+        10,
+        11,
+        12
+      ]
+    },
+    {
+      "index": 5,
+      "label": "Les caisses",
+      "heading": "### Station 5 — Les caisses",
+      "question_ids": [
+        13,
+        14,
+        15
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": 1,
+      "src_no": null,
+      "phase": "station",
+      "part": 1,
+      "text": "Vous venez d'entrer : qu'est-ce que vous remarquez en premier, et qu'est-ce que cela vous donne envie d'acheter ?",
+      "cefr": "B1",
+      "hints": [
+        "l'entrée",
+        "première impression",
+        "l'odeur",
+        "l'offre"
+      ]
+    },
+    {
+      "id": 2,
+      "src_no": null,
+      "phase": "station",
+      "part": 1,
+      "text": "Pourquoi les chariots sont-ils tellement plus grands que les paniers ?",
+      "cefr": "B2",
+      "hints": [
+        "le chariot",
+        "le panier",
+        "la taille",
+        "le choix"
+      ]
+    },
+    {
+      "id": 3,
+      "src_no": null,
+      "phase": "station",
+      "part": 1,
+      "text": "Avec un grand chariot, achète-t-on davantage ? Que changeriez-vous ?",
+      "cefr": "C1",
+      "hints": [
+        "acheter plus",
+        "la liste",
+        "se retenir",
+        "changer"
+      ]
+    },
+    {
+      "id": 4,
+      "src_no": null,
+      "phase": "station",
+      "part": 2,
+      "text": "Comment savoir si ce fruit est mûr sans le toucher ?",
+      "cefr": "B1",
+      "hints": [
+        "mûr",
+        "la couleur",
+        "l'odeur",
+        "l'étiquette"
+      ]
+    },
+    {
+      "id": 5,
+      "src_no": null,
+      "phase": "station",
+      "part": 2,
+      "text": "Lequel de ces produits coûte à peu près le prix d'un café, et lequel le prix d'un repas ?",
+      "cefr": "B2",
+      "hints": [
+        "le prix",
+        "le kilo",
+        "comparer",
+        "environ"
+      ]
+    },
+    {
+      "id": 6,
+      "src_no": null,
+      "phase": "station",
+      "part": 2,
+      "text": "Un supermarché devrait-il vendre des fruits hors saison ?",
+      "cefr": "C1",
+      "hints": [
+        "hors saison",
+        "importer",
+        "l'environnement",
+        "le choix"
+      ]
+    },
+    {
+      "id": 7,
+      "src_no": null,
+      "phase": "station",
+      "part": 3,
+      "text": "Cherchez le prix au litre de deux laits : lequel est vraiment le moins cher ?",
+      "cefr": "B1",
+      "hints": [
+        "le litre",
+        "le prix au kilo",
+        "la marque",
+        "le moins cher"
+      ]
+    },
+    {
+      "id": 8,
+      "src_no": null,
+      "phase": "station",
+      "part": 3,
+      "text": "Pourquoi le lait est-il au fond du magasin et non près de l'entrée ?",
+      "cefr": "B2",
+      "hints": [
+        "au fond",
+        "le parcours",
+        "passer devant",
+        "la stratégie"
+      ]
+    },
+    {
+      "id": 9,
+      "src_no": null,
+      "phase": "station",
+      "part": 3,
+      "text": "S'il n'y avait plus de marques distributeur, qu'est-ce qui changerait pour vous ?",
+      "cefr": "C1",
+      "hints": [
+        "la marque distributeur",
+        "changerait",
+        "la fidélité",
+        "le prix"
+      ]
+    },
+    {
+      "id": 10,
+      "src_no": null,
+      "phase": "station",
+      "part": 4,
+      "text": "Quel rayon est à hauteur des yeux, et qu'y a-t-on mis ?",
+      "cefr": "B1",
+      "hints": [
+        "hauteur des yeux",
+        "le rayon",
+        "à portée",
+        "la marque"
+      ]
+    },
+    {
+      "id": 11,
+      "src_no": null,
+      "phase": "station",
+      "part": 4,
+      "text": "Comparez ces deux paquets de riz : que regardez-vous en premier ?",
+      "cefr": "B2",
+      "hints": [
+        "le poids",
+        "l'origine",
+        "le prix",
+        "l'emballage"
+      ]
+    },
+    {
+      "id": 12,
+      "src_no": null,
+      "phase": "station",
+      "part": 4,
+      "text": "Faut-il placer le produit le moins cher à hauteur des yeux ? Pourquoi ?",
+      "cefr": "C1",
+      "hints": [
+        "le moins cher",
+        "juste",
+        "la marge",
+        "l'argument"
+      ]
+    },
+    {
+      "id": 13,
+      "src_no": null,
+      "phase": "station",
+      "part": 5,
+      "text": "Qu'y a-t-il à côté de la caisse, et pourquoi est-ce là ?",
+      "cefr": "B1",
+      "hints": [
+        "la caisse",
+        "l'achat impulsif",
+        "la file",
+        "le petit format"
+      ]
+    },
+    {
+      "id": 14,
+      "src_no": null,
+      "phase": "station",
+      "part": 5,
+      "text": "Caisse automatique ou caissier : que choisissez-vous, et qu'est-ce que cela vous coûte ?",
+      "cefr": "B2",
+      "hints": [
+        "la caisse automatique",
+        "le caissier",
+        "le temps",
+        "préférer"
+      ]
+    },
+    {
+      "id": 15,
+      "src_no": null,
+      "phase": "station",
+      "part": 5,
+      "text": "Est-ce qu'il vous arrive de sortir avec plus que prévu ? Qu'est-ce qui vous a fait craquer ?",
+      "cefr": "C1",
+      "hints": [
+        "prévu",
+        "l'achat impulsif",
+        "la liste",
+        "le regret"
+      ]
+    }
+  ]
+}
