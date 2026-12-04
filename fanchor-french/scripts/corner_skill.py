@@ -915,7 +915,7 @@ if __name__ == "__main__":
                 "grammar_secondary": [],
                 "topics": [cfg_s.topic_pool[0].id],
             }
-            resolved = cfg_s._resolve_answers(stale)
+            resolved = cfg_s.resolve_answers(stale)
             _check(
                 not resolved["city_label"] and not resolved["venue_bank"],
                 "不适用的城市 / 场馆进了简报："
@@ -940,7 +940,7 @@ if __name__ == "__main__":
             _check(False, "缺必需语义键的题单被接受")
         print("  ✓ 缺必需语义键：load_config 抛 ConfigError 并点名")
 
-        # 键名是契约：`_resolve_answers` 直接按名取 `answers["level"]`，允许配置改
+        # 键名是契约：`resolve_answers` 直接按名取 `answers["level"]`，允许配置改
         # 名只会让简报某一栏悄悄变空。改 `cities` 的 key（不在 REQUIRED_KEYS 里，
         # 不会被上一条规则先拦）才能单独验到 SOURCE_KEYS 这条。
         raw_cfg = _json.loads(current().config_path.read_text(encoding="utf-8"))

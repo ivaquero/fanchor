@@ -86,9 +86,7 @@ def render_brief(cfg, answers: dict) -> str:
     )
     L.extend(
         (
-            t("phases_line", "- **阶段**：{v}").format(
-                v=", ".join(r["phases"]) or "—"
-            ),
+            t("phases_line", "- **阶段**：{v}").format(v=", ".join(r["phases"]) or "—"),
             t("pos_line", "- **词性分组**：{v}").format(
                 v=", ".join(r["pos_groups"]) or "—"
             ),

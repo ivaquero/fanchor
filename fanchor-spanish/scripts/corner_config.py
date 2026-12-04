@@ -24,7 +24,6 @@ try:  # 作为包导入（Web 端）
     from .corner_brief import render_brief as _render_brief  # ty: ignore[import-not-found]
     from .corner_memory import (  # ty: ignore[import-not-found]
         STATE_DIR_ENV,
-        STATE_VERSION,
         Place,
         SkillMemory,
         legacy_memory_path,

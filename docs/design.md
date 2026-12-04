@@ -61,7 +61,13 @@ flowchart TB
 
 ```text
 fanchor/
-├── engine/          引擎主源：五份 corner_*.py + profile.py
+├── engine/          引擎主源：七份 corner_*.py + profile.py
+│   ├── corner_config.py    配置解析 / 校验 / intake 状态机（单一事实来源）
+│   ├── corner_memory.py    运行期记忆：上次的城市 / 场馆 / 水平（包外落盘）
+│   ├── corner_brief.py     简报排版（answers → 一页 Markdown）
+│   ├── corner_bank.py      题库：校验 / 骨架 / dump / verify
+│   ├── corner_audit.py     包自检：身份 / 文档 ↔ 配置 / 引用 / 题库
+│   ├── corner_skill.py     intake 会话与自检（技能包入口）
 │   ├── draft.py            草稿契约（模型只出这份 JSON）
 │   ├── prompt.py           三段式提示词（大纲 / 单部分 / 生词表）
 │   ├── render.py           草稿 → 题库 → Markdown（出稿前自检）

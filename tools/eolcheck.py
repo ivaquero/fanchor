@@ -86,33 +86,62 @@ def walk(repo: pathlib.Path) -> list[pathlib.Path]:
     return out
 
 
-def _blob_bytes(root: pathlib.Path, path: pathlib.Path) -> bytes | None:
-    """读已提交的 blob；git 不可用或文件未跟踪时返回 None。
+def _blob_map(root: pathlib.Path, paths: list[pathlib.Path]) -> dict[str, bytes]:
+    """一次 `git cat-file --batch` 取回所有文件的提交态内容（相对路径 → 字节）。
 
-    工作树可能被本机工具预先归一化，而提交的 blob 才是 CI 干净检出看到的内容。
+    工作树可能被本机工具预先归一化，而提交的 blob 才是 CI 干净检出看到的内容；
     只有查 blob 才能拦住「本地绿、CI 红」的行尾差异。
+
+    这里刻意批量：以前每个文件起一次 `git cat-file blob`，149 个文件就是 149 个
+    子进程。`--batch` 从 stdin 读 `<rev>:<path>`，按 `<sha> <type> <size>\\n<内容>\\n`
+    逐条回；`missing` 表示该路径不在 HEAD（未跟踪 / 已删除），跳过即可。
     """
-    try:
-        rel = path.relative_to(root).as_posix()
-    except ValueError:
-        return None
     git = shutil.which("git")
-    if git is None:
-        return None
+    if git is None or not paths:
+        return {}
+    rels: list[str] = []
+    for path in paths:
+        try:
+            rels.append(path.relative_to(root).as_posix())
+        except ValueError:
+            continue
+    if not rels:
+        return {}
     proc = subprocess.run(
-        [git, "cat-file", "blob", f"HEAD:{rel}"],
+        [git, "cat-file", "--batch"],
         cwd=root,
+        input="".join(f"HEAD:{rel}\n" for rel in rels).encode(),
         capture_output=True,
         check=False,
     )
     if proc.returncode != 0:
-        return None
-    return proc.stdout
+        return {}
+    out = proc.stdout
+    found: dict[str, bytes] = {}
+    pos = 0
+    for rel in rels:
+        newline = out.find(b"\n", pos)
+        if newline < 0:
+            break
+        header = out[pos:newline].split(b" ")
+        pos = newline + 1
+        if len(header) == 2 and header[1] == b"missing":
+            continue
+        if len(header) != 3:
+            continue
+        try:
+            size = int(header[2])
+        except ValueError:
+            continue
+        found[rel] = out[pos : pos + size]
+        pos += size + 1  # 内容后面跟一个换行
+    return found
 
 
 def main(argv: list[str]) -> int:
     root = pathlib.Path(__file__).resolve().parents[1]
     targets = [pathlib.Path(a) for a in argv[1:]] or walk(root)
+    blobs = _blob_map(root, targets)
 
     bad: list[str] = []
     counts: dict[str, int] = {}
@@ -134,7 +163,7 @@ def main(argv: list[str]) -> int:
                 f"  {rel}  kind={kind} CRLF={crlf} bare-LF={bare_lf} bare-CR={bare_cr}"
             )
         # blob 级交叉校验：提交态行尾问题可被本地工作树掩盖，只有查 blob 才拦得住。
-        blob = _blob_bytes(root, path)
+        blob = blobs.get(str(rel).replace("\\", "/"))
         if blob is not None:
             blob_result = classify_bytes(blob)
             if blob_result is not None:
