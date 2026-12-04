@@ -12,20 +12,47 @@
 
 from __future__ import annotations
 
-import contextlib
 import json
-import os
 import random
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 
 try:  # 作为包导入（Web 端）
+    from .corner_brief import render_brief as _render_brief  # ty: ignore[import-not-found]
+    from .corner_memory import (  # ty: ignore[import-not-found]
+        STATE_DIR_ENV,
+        Place,
+        SkillMemory,
+        legacy_memory_path,
+        load_memory,
+        memory_path,
+        remember_answers,
+        remember_location,
+        save_memory,
+        state_dir,
+        tag_note as _tag_note,  # ty: ignore[import-not-found]
+    )
     from .profile import current  # ty: ignore[import-not-found]
 except ImportError:  # 作为技能包脚本直接执行
     from profile import current  # type: ignore[no-redef]  # ty: ignore[missing-module-member]
+
+    from corner_brief import render_brief as _render_brief  # ty: ignore[import-not-found]
+    from corner_memory import (  # ty: ignore[import-not-found]
+        STATE_DIR_ENV,
+        Place,
+        SkillMemory,
+        legacy_memory_path,
+        load_memory,
+        memory_path,
+        remember_answers,
+        remember_location,
+        save_memory,
+        state_dir,
+        tag_note as _tag_note,  # ty: ignore[import-not-found]
+    )
 
 # AskUserQuestion 规范要求 header ≤ 12 字符（与宿主 UI 渲染一致）；
 # 提为常量便于将来调整一处即可。
@@ -96,37 +123,7 @@ def assets_dir() -> Path:
 
 
 # ───────────────── 运行期记忆的位置（包外状态） ─────────────────
-# 包内只读是硬约定：技能包会被整体同步到宿主技能目录，运行产物写回包内等于污染
-# 源仓库（`export_brief()` 落盘到 cwd 也是同一个理由）。城市 / 场馆的「上次选择」
-# 同样属于运行产物，因此存在用户目录，`assets/` 里不出现任何状态文件。
-
-STATE_DIRNAME = "fanchor-state"
-STATE_DIR_ENV = "CORNER_STATE_DIR"
-
-
-def state_dir() -> Path:
-    """记忆目录：`$CORNER_STATE_DIR`（自检 / 测试重定向）否则 `~/.workbuddy/fanchor-state`。
-
-    每次都重新读环境变量，不做缓存 —— 自检要能在已经 import 之后把目录改到临时区，
-    否则一次自检就会把模拟选择写进真实记忆。
-    """
-    override = os.environ.get(STATE_DIR_ENV)
-    if override:
-        return Path(override)
-    return Path.home() / ".workbuddy" / STATE_DIRNAME
-
-
-def memory_path() -> Path:
-    """本语言的记忆文件；一个语言一份，同族语言互不覆盖。"""
-    return state_dir() / f"{current().skill_name}-memory.json"
-
-
-def legacy_memory_path() -> Path:
-    """旧版记忆文件名：只记城市 / 场馆时叫 `-location.json`。
-
-    只读不写 —— 改文件名不该把用户已经记下的地点丢掉，读到就迁到新名。
-    """
-    return state_dir() / f"{current().skill_name}-location.json"
+# 记忆文件在 `corner_memory.py`；这里只做再导出，调用方（skill / Web）不必改 import。
 
 
 def read_text_or_error(path: Path, what: str) -> str:
@@ -395,218 +392,10 @@ class QuestionSpec:
     mode: str = "select"  # "select" | "auto_recommend"
 
 
-# ─────────────────────── 运行期记忆（地点与常用选项） ───────────────────────
-# 只存「上次选了什么」，用于下次把那一项置顶并标注。它不是配置：不参与审计，
-# 缺文件、坏 JSON、更高版本一律读成空记忆 —— 记忆是加速器，不该拦住 intake。
-
-STATE_VERSION = 2
-
-
-@dataclass(frozen=True)
-class Place:
-    """一次地点选择：id + 标签 + 是否在配置里。
-
-    `known=False` 表示用户当时自填的值（城市或场馆）：它没有稳定的配置 id，
-    下次只能按标签造一个合成选项，`venue_bank_slug()` 也走 slug 化那条路。
-    """
-
-    id: str
-    label: str = ""
-    known: bool = True
-
-    @classmethod
-    def from_dict(cls, d: object) -> Place | None:
-        if not isinstance(d, dict):
-            return None
-        pid = d.get("id")
-        if not isinstance(pid, str) or not pid:
-            return None
-        label = d.get("label")
-        return cls(
-            id=pid,
-            label=label if isinstance(label, str) and label else pid,
-            known=bool(d.get("known", True)),
-        )
-
-    def to_dict(self) -> dict:
-        return {"id": self.id, "label": self.label, "known": self.known}
-
-
-@dataclass(frozen=True)
-class SkillMemory:
-    """按场景记录的「上次选择」：地点两级 + 静态选项题的答案 id。
-
-    - `by_scenario[sid]["city" | "venue"]`：城市与场馆（只有博物馆类场地有）；
-    - `answers[sid][key]`：该场景下静态选项题上次选的 id（`level` / `scale`），
-      下次把那一项置顶。它只影响排序，**不代答**：题照问，答照收。
-    """
-
-    last_city: Place | None = None
-    by_scenario: dict[str, dict[str, Place]] = field(default_factory=dict)
-    answers: dict[str, dict[str, tuple[str, ...]]] = field(default_factory=dict)
-
-    def city_for(self, scenario: str | None) -> Place | None:
-        """该场景上次的城市；没有就回落到全局最近城市。
-
-        回落到全局是刻意的：人通常还在同一个城市，只是换了个馆；先看场景记录
-        是为了尊重「上次在巴黎看历史馆、在上海看科技馆」这种跨城使用。
-        """
-        rec = self.by_scenario.get(scenario or "") or {}
-        return rec.get("city") or self.last_city
-
-    def venue_for(self, scenario: str | None, city: str | None = None) -> Place | None:
-        """该场景上次的场馆；给了城市且与记录不符时返回 None。
-
-        换了城市就不能再拿旧场馆置顶（巴黎的卢浮宫不该出现在北京那一屏）。
-        """
-        rec = self.by_scenario.get(scenario or "") or {}
-        spot = rec.get("venue")
-        if spot is None:
-            return None
-        rec_city = rec.get("city")
-        if city and rec_city is not None and rec_city.id != city:
-            return None
-        return spot
-
-    def answers_for(self, scenario: str | None, key: str) -> tuple[str, ...]:
-        """某题上次的答案 id：先看该场景，再看「与场地无关」那一桶。
-
-        两层是有原因的：城市 / 场馆属于场地（换个馆就得重问），而水平与规模是
-        人群属性 —— 这次 6 个 B2 在博物馆，下次同一批人来圆桌，还是 B2。旧记录
-        一律按场景分桶，于是「博物馆选 B2 → 圆桌首项仍是 B1」；旧文件不迁移，
-        先读场景桶即兼容（见 `remember_answers`）。
-        """
-        for bucket in dict.fromkeys((scenario or "", "")):
-            values = self.answers.get(bucket, {}).get(key)
-            if values:
-                return values
-        return ()
-
-    def to_dict(self) -> dict:
-        out: dict = {"version": STATE_VERSION, "skill": current().skill_name}
-        if self.last_city:
-            out["last_city"] = self.last_city.to_dict()
-        if self.by_scenario:
-            out["by_scenario"] = {
-                sid: {k: v.to_dict() for k, v in rec.items() if v is not None}
-                for sid, rec in self.by_scenario.items()
-            }
-        kept = {sid: rec for sid, rec in self.answers.items() if any(rec.values())}
-        if kept:
-            out["answers"] = {
-                sid: {k: list(v) for k, v in rec.items() if v}
-                for sid, rec in kept.items()
-            }
-        return out
-
-    @classmethod
-    def from_dict(cls, d: object) -> SkillMemory:
-        if not isinstance(d, dict):
-            return cls()
-        # 版本比本模块新：含义未知，宁可当没记过，也不按旧语义猜。
-        ver = d.get("version")
-        if isinstance(ver, int) and ver > STATE_VERSION:
-            return cls()
-        last = Place.from_dict(d.get("last_city"))
-        raw = d.get("by_scenario")
-        by_scenario: dict[str, dict[str, Place]] = {}
-        if isinstance(raw, dict):
-            for sid, rec in raw.items():
-                if not isinstance(rec, dict) or not isinstance(sid, str):
-                    continue
-                parsed = {
-                    key: Place.from_dict(rec.get(key)) for key in ("city", "venue")
-                }
-                clean = {k: v for k, v in parsed.items() if v is not None}
-                if clean:
-                    by_scenario[sid] = clean
-        answers: dict[str, dict[str, tuple[str, ...]]] = {}
-        raw_ans = d.get("answers")
-        if isinstance(raw_ans, dict):
-            for sid, rec in raw_ans.items():
-                if not isinstance(rec, dict) or not isinstance(sid, str):
-                    continue
-                parsed_ans = {
-                    str(key): tuple(str(x) for x in values)
-                    for key, values in rec.items()
-                    if isinstance(values, list)
-                    and values
-                    and all(isinstance(x, str) and x for x in values)
-                }
-                if parsed_ans:
-                    answers[sid] = parsed_ans
-        return cls(last_city=last, by_scenario=by_scenario, answers=answers)
-
-
-def _read_memory(path: Path) -> SkillMemory | None:
-    """读一份记忆文件；读不了返回 None（不抛 —— 记忆是加速器）。"""
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except OSError:
-        return None
-    except UnicodeDecodeError:
-        return None
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError:
-        return None
-    return SkillMemory.from_dict(data)
-
-
-def load_memory(path: str | Path | None = None) -> SkillMemory:
-    """读记忆；读不了就当没有。
-
-    刻意不抛 `ConfigError`：记忆文件是运行产物，用户删了、截断了、被更高版本
-    写坏都不该让 intake 起不来。真要看错误原因，`save_memory()` 的返回值更直接。
-
-    `path=None` 时先看现名、再看旧名（`-location.json`）：换文件名不该把已经
-    记下的城市与场馆丢掉，读到的旧文件下次写盘时自然迁到新名。
-
-    Web 端（`profile.memory_enabled=False`）不读盘：记忆由调用方从请求 / 云库注入，
-    这里返回空记忆，避免一个进程读到上一个用户的选择。
-    """
-    if path is not None:
-        return _read_memory(Path(path)) or SkillMemory()
-    if not current().memory_enabled:
-        return SkillMemory()
-    for candidate in (memory_path(), legacy_memory_path()):
-        memory = _read_memory(candidate)
-        if memory is not None:
-            return memory
-    return SkillMemory()
-
-
-def save_memory(memory: SkillMemory, path: str | Path | None = None) -> bool:
-    """原子写入记忆文件，返回是否成功（失败不抛）。
-
-    先写 `.tmp` 再 `os.replace`：避免掉电 / 并发写留下半截 JSON，那会被
-    `load_memory()` 读成空记忆 —— 悄无声息地把用户的上次选择弄丢。
-
-    Web 端不落盘：返回 False，由调用方把记忆写进自己的存储（云库 / localStorage）。
-    """
-    if path is None and not current().memory_enabled:
-        return False
-    target = Path(path) if path is not None else memory_path()
-    payload = json.dumps(memory.to_dict(), ensure_ascii=False, indent=2) + "\n"
-    try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_name(target.name + ".tmp")
-        tmp.write_text(payload, encoding="utf-8")
-        os.replace(tmp, target)
-    except OSError:
-        return False
-    if path is None:
-        # 旧文件名（`-location.json`）里那份是同一批数据的上一代副本。留着两份，
-        # 「删掉新文件重新开始」会把过期值复活 —— 新文件写成功了就送走旧的。
-        # 删不掉（只读目录等）不算失败：迁移已经完成，旧文件顶多躺在原地。
-        with contextlib.suppress(OSError):
-            legacy_memory_path().unlink()
-    return True
-
-
-def _tag_note(note: str | None, tag: str) -> str:
-    """把「上次」标注并进已有备注，而不是覆盖掉配置里写的那句。"""
-    return f"{tag} · {note}" if note else tag
+# 运行期记忆与简报渲染各自独立成模块：这里只保留「配置解析 / 校验 / intake」。
+# 两者都以本模块的 `SkillConfig` 为输入，不反向依赖它；`Place` / `SkillMemory` /
+# `load_memory` 这批名字在上面**再导出**，既有调用方（skill 脚本 / Web / 测试）
+# 继续从本模块 import，不必改一行。
 
 
 def _promote(options: list[Option], spot: Place | None, tag: str) -> list[Option]:
@@ -642,75 +431,6 @@ def _promote_ids(options: list[Option], ids: tuple[str, ...], tag: str) -> list[
         return options
     head = [Option(o.id, o.label, _tag_note(o.note, tag)) for o in picked]
     return [*head, *(o for o in options if o.id not in rank)]
-
-
-def remember_location(
-    memory: SkillMemory,
-    *,
-    scenario: str | None,
-    city: Place | None = None,
-    venue: Place | None = None,
-) -> SkillMemory:
-    """把这次的地点选择并进记忆，返回新实例（原实例不变）。
-
-    与 `remember_answers()` 分家：这里只处理城市 / 场馆的**两级结构** —— 换城市
-    要连带作废旧场馆；那边记的是单一键值（水平 / 规模），彼此不作废。
-
-    - 只给城市（换了城市）：该场景的旧场馆作废 —— 它属于上一个城市；
-    - 给场馆：城市一并记下（场馆自带城市，免得两处不一致）；
-    - `scenario` 为空时不写：不知道属于哪类场地，记下来只会误导下一次。
-    """
-    if scenario is None:
-        return memory
-    by_scenario = {sid: dict(rec) for sid, rec in memory.by_scenario.items()}
-    rec = by_scenario.setdefault(scenario, {})
-    last_city = memory.last_city
-    if venue is not None:
-        rec["venue"] = venue
-        if city is not None:
-            rec["city"] = city
-            last_city = city
-    elif city is not None:
-        # 同一城市不必清场馆：用户重复确认城市是常态，清了等于每轮都把场馆记忆作废
-        same_city = rec.get("city")
-        rec["city"] = city
-        last_city = city
-        if same_city is None or same_city.id != city.id:
-            # 换了城市：旧场馆属于上一个城市，留着会被下一次置顶误用
-            rec.pop("venue", None)
-    by_scenario[scenario] = rec
-    return SkillMemory(
-        last_city=last_city, by_scenario=by_scenario, answers=memory.answers
-    )
-
-
-def remember_answers(
-    memory: SkillMemory,
-    *,
-    scenario: str | None,
-    key: str,
-    values: list[str],
-) -> SkillMemory:
-    """记下某场景里一道静态选项题本次的答案 id；空答案等于没选。
-
-    只给 `level` / `scale` 这类「每周重复、与场地无关」的题调用：语法点与话题
-    各有自己的置顶规则（★ 推荐 / 随机哨兵），再插一条只会互相插队。
-
-    `scenario=None` 写进空串桶（`answers[""]`）：这两项是人群属性，换场地仍该
-    置顶。传了场景则照旧写该场景的桶 —— 旧版记忆文件就是那种形态，读的时候
-    `answers_for()` 两层都看，不需要迁移脚本。
-    """
-    if not values:
-        return memory
-    bucket = scenario or ""
-    answers = {sid: dict(rec) for sid, rec in memory.answers.items()}
-    rec = answers.setdefault(bucket, {})
-    rec[key] = tuple(values)
-    return SkillMemory(
-        last_city=memory.last_city,
-        by_scenario=memory.by_scenario,
-        answers=answers,
-    )
 
 
 # ─────────────────────────── SkillConfig ───────────────────────────
@@ -1020,7 +740,7 @@ class SkillConfig:
     def key_applies(self, key: str, state: dict) -> bool:
         """按语义键问「这题此刻适用吗」；配置里没这题时恒 True。
 
-        `_resolve_answers` 用它给城市 / 场馆的取值把关：场地改成圆桌后，state 里
+        `resolve_answers` 用它给城市 / 场馆的取值把关：场地改成圆桌后，state 里
         残留的巴黎与卢浮宫不该再被算进简报（否则会写出
         `table-paris-louvre.json` 这种不存在的题库名）。
         """
@@ -1324,7 +1044,7 @@ class SkillConfig:
         values = answers.get(key) or []
         return str(values[0]) if values else ""
 
-    def _resolve_answers(self, answers: dict) -> dict:
+    def resolve_answers(self, answers: dict) -> dict:
         """把原始 answers（{语义key: [choice_id]}）解析为可读标签字典。
 
         先过 `_require_complete`：简报的每一行都必须来自用户的选择。缺场地就
@@ -1388,117 +1108,12 @@ class SkillConfig:
         }
 
     def build_markdown_brief(self, answers: dict) -> str:
-        """把 intake 收集的参数整理为清晰的 Markdown 简报，交给 skill 主体读取。
+        """简报 Markdown；排版在 `corner_brief.render_brief()`，这里只做转接。
 
-        返回 Markdown 字符串（不调用任何 LLM / openai）。所有展示文本均取自
-        `style.i18n`，本模块不硬编码任何语言文案。
-
-        简报由 skill 主体读取后，据此产出完整主持脚本，把「参数收集」与
-        「内容生成」彻底解耦。
+        `resolve_answers()` 仍留在本层：把一个选题解析成「场景 / 城市 / 场馆 /
+        水平」的可读标签属于配置语义，`corner_skill` 的自检也直接用它。
         """
-        i18n = self.style.get("i18n", {}) or {}
-        t = i18n.get
-
-        r = self._resolve_answers(answers)
-        L: list[str] = []
-        L.extend((t("brief_title", "# Corner 主持简报（brief）"), ""))
-        intro = t("brief_intro")
-        if intro:
-            L.extend((intro, ""))
-        L.append(t("constraints_header", "## 基础约束"))
-        form = t("constraint_form")
-        if form:
-            L.append(form)
-        lang = t("constraint_output_lang")
-        if lang:
-            L.append(lang)
-        exam_levels = "、".join(r["exam_levels"]) or "—"
-        L.extend(
-            (
-                f"- {t('exam_label', '评分体系标签')}：{exam_levels}",
-                "",
-                t("collected_header", "## 已收集参数"),
-            )
-        )
-        L.append(t("scenario_line", "- **场景**：{v}").format(v=r["scenario_label"]))
-        rec = r["recommend_labels"]
-        if rec:
-            L.append(
-                t("recommend_line", "- **推荐语法点（{site}）**：{v}").format(
-                    site=r["scenario_label"], v="、".join(rec)
-                )
-            )
-        if r["city_label"]:
-            L.append(t("city_line", "- **城市**：{v}").format(v=r["city_label"]))
-        if r["venue_label"]:
-            L.append(t("venue_line", "- **场馆**：{v}").format(v=r["venue_label"]))
-            L.append(
-                t("venue_bank_line", "- **题库**：{v}").format(
-                    v=f"assets/questions/{r['venue_bank']}.json"
-                )
-            )
-        L.append(t("level_line", "- **水平**：{v}").format(v=r["level_label"]))
-        gp1 = ", ".join(r["grammar_primary_labels"]) or "—"
-        L.append(t("grammar1_line", "- **一级语法点**：{v}").format(v=gp1))
-        gp2 = ", ".join(r["grammar_secondary_labels"]) or "—"
-        L.append(t("grammar2_line", "- **二级语法点**：{v}").format(v=gp2))
-        sujets = ", ".join(r["topics"]) or "—"
-        if r["topics_derived"]:
-            sujets += t("topic_derived_note", "")
-        L.extend(
-            (
-                t("topics_line", "- **话题**：{v}").format(v=sujets),
-                t("scale_line", "- **规模**：{v}").format(v=r["scale_label"]),
-            )
-        )
-        L.append(
-            t("vocab_line", "- **词汇量目标**：{lo}–{hi} 词").format(
-                lo=r["vocab"][0], hi=r["vocab"][1]
-            )
-        )
-        L.extend(
-            (
-                t("phases_line", "- **阶段**：{v}").format(
-                    v=", ".join(r["phases"]) or "—"
-                ),
-                t("pos_line", "- **词性分组**：{v}").format(
-                    v=", ".join(r["pos_groups"]) or "—"
-                ),
-                "",
-                t("output_req_header", "## 产出要求（交给 skill 主体）"),
-            )
-        )
-        ori = t("output_req_intro")
-        if ori:
-            L.append(ori)
-        structure = t("structure_line_field" if r["is_field"] else "structure_line")
-        if structure:
-            if r["is_field"]:
-                structure = structure.format(v=r["field_summary"])
-            L.append(f"- {structure}")
-        vocab_note = t("vocab_note_line")
-        if vocab_note:
-            L.append(f"- {vocab_note}")
-        if r["is_field"]:
-            field_note = t("field_note_line")
-            if field_note:
-                L.append(f"- {field_note}")
-        rules = r.get("exam_rules", "")
-        if rules:
-            # 前缀以全角「：」结尾，其后不再补空格（避免渲染出「： 」）
-            L.append(f"{t('exam_rules_prefix', '- **评分标注规则**：')}{rules}")
-        L.extend(
-            t("rubric_line", "- **{level}**：{abilities}（{feature}）").format(
-                level=rb.get("level", ""),
-                abilities=rb.get("abilities", ""),
-                feature=rb.get("feature", ""),
-            )
-            for rb in r.get("exam_rubric", [])
-        )
-        no_hr = t("no_hr_rule")
-        if no_hr:
-            L.append(no_hr)
-        return "\n".join(L) + "\n"
+        return _render_brief(self, answers)
 
     # ─────────────── 内部工具 ───────────────
 
@@ -1908,12 +1523,12 @@ _VALID_SOURCES = frozenset(
 )
 
 
-# 简报渲染写死取这几题的值（见 `_resolve_answers`）：缺一个就是运行期裸 KeyError。
+# 简报渲染写死取这几题的值（见 `resolve_answers`）：缺一个就是运行期裸 KeyError。
 # 加题随便加，但这几个语义键是契约 —— 改名必须同时改引擎。
 REQUIRED_KEYS = ("scenario", "level", "scale", "grammar_primary", "topics")
 
 
-# `source` → 它必须用的语义键。键名是**契约**：`_resolve_answers()` 直接按名取
+# `source` → 它必须用的语义键。键名是**契约**：`resolve_answers()` 直接按名取
 # `answers["level"]`，`derive_scenario_answers()` 直接读写 `answers["topics"]`。
 # 允许配置改名，就等于把「哪道题对应哪个键」分散到两处实现里 —— 一旦不同步，
 # 表现为「简报里某一栏空的」，而不是报错。所以改名这条路直接封死：
@@ -1959,7 +1574,7 @@ def _static_ids(config: SkillConfig, source: str) -> set[str]:
 def _validate_question_plan(config: SkillConfig) -> None:
     """question_plan 校验：必需语义键齐备、source 在分派白名单内、ask 与 mode 一致。
 
-    前两条都是「静默失败」的来源：缺 `level` / `scale` 这类键时，`_resolve_answers`
+    前两条都是「静默失败」的来源：缺 `level` / `scale` 这类键时，`resolve_answers`
     会抛裸 `KeyError`（宿主按 `ConfigError` 捕获就漏接）；未知 source 会让
     `_resolve_options` 返回空选项，进而被误判为「intake 完成」，导出缺字段的简报。
     ask / mode 不一致则走错分支，同样产出坏简报。载入期校验让错误提前暴露。
