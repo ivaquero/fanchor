@@ -407,7 +407,14 @@ def mock(body: MockIn) -> dict[str, Any]:
         cfg = load_config()
         draft = sample_mod.mock_draft(cfg, body.answers, profile)
     if draft is None:
-        raise HTTPException(404, "该语言下没有可用题库，无法生成示例草稿")
+        # 样例只负责演示：所选场地没有对应题库时说清楚，不要拿别的场地的题顶上。
+        raise HTTPException(
+            404,
+            {
+                "code": "mock_unavailable",
+                "message": "这个场地还没有样例题库；换一个场地，或填 Key 真正生成一次",
+            },
+        )
     source = (draft.get("_mock") or {}).get("source")
     draft.pop("_mock", None)
     return {"mock": True, "source": source, "draft": draft}
@@ -463,8 +470,12 @@ def _run_generate(profile: Profile, body: GenerateIn) -> dict[str, Any]:
         settings = _llm_settings(body)
         with use(profile):
             cfg = load_config()
-            if not body.answers:
-                raise HTTPException(409, "intake 尚未完成：没有可用的答题参数")
+            # 与 `/api/brief` 同一条门：答题没答完就生成，模型收到的简报会退化成
+            # 「简报生成失败，请按已答参数自行判断」，几轮上游调用换回一份无场景、
+            # 无语法点、无规模的稿子 —— 花的还是使用者自己的额度。
+            target = _session(profile, body.answers, None)
+            if not target.is_intake_done():
+                raise HTTPException(409, "intake 尚未完成：还有题目没有回答")
             draft, info = generate_mod.generate_draft(
                 cfg,
                 body.answers,

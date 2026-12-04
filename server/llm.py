@@ -268,11 +268,16 @@ def chat(
     temperature: float = 0.8,
     history: list[dict[str, str]] | None = None,
     settings_override: LlmSettings | None = None,
+    byok: bool | None = None,
     deadline: float | None = None,
 ) -> str:
     """一轮对话，返回全文。`history` 是 system 之后、本条 user 之前的补充轮次。
 
-    `settings_override` 就是使用者随请求带来的 BYOK 配置；不给才回落到环境变量。
+    `settings_override` 是这次要用的一份通道配置（不给才回落到环境变量）。
+    `byok` 说明它是不是**使用者随请求带来的** Key：`None` 时按「给了 override 就是
+    BYOK」推断，给 `False` 表示这是站方通道。两者必须分开 —— 部署者把站方通道
+    指向本机 Ollama 是正常用法，不该被「只许公网」那道门挡住；而生成链路会把
+    站方通道配置也作为 override 传下来，只看 override 就会误判。
     `deadline` 是整次生成的总预算时刻（`time.monotonic()` 的绝对值）：既用来把单次
     超时钳到剩余量，也作为流式读取的硬截止 —— 否则上游以小于超时的间隔持续吐小块时，
     单次调用可以无限拉长，总预算形同虚设。
@@ -289,14 +294,14 @@ def chat(
     messages += list(history or [])
     messages.append({"role": "user", "content": user})
     # BYOK 的地址来自使用者，整条链路（含重定向）都要守；站方通道是部署者配置，不守。
-    byok = settings_override is not None
+    guarded = settings_override is not None if byok is None else bool(byok)
     try:
         return _request(
             cfg,
             messages,
             temperature=temperature,
             json_mode=True,
-            guard_redirects=byok,
+            guard_redirects=guarded,
             deadline=deadline,
         )
     except urllib.error.HTTPError as exc:
@@ -312,7 +317,7 @@ def chat(
             messages,
             temperature=temperature,
             json_mode=False,
-            guard_redirects=byok,
+            guard_redirects=guarded,
             deadline=deadline,
         )
     except urllib.error.HTTPError as exc:

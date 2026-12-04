@@ -85,53 +85,10 @@ class ApiTest(unittest.TestCase):
     def test_intake_to_brief(self) -> None:
         for lang in ("en", "fr", "es"):
             with self.subTest(lang=lang):
-                answers: dict[str, list[str]] = {}
-                memory: dict = {}
-                done = False
-                for _ in range(12):
-                    res = self.client.post(
-                        "/api/answer",
-                        json={"lang": lang, "answers": answers, "memory": memory},
-                    )
-                    self.assertEqual(res.status_code, 200, res.text)
-                    data = res.json()
-                    answers, memory = data["answers"], data["memory"]
-                    if data["done"]:
-                        done = True
-                        break
-                    seen: set[str] = set()
-                    submits = []
-                    for item in data["payload"]:
-                        if item["parent_key"] in seen:
-                            continue
-                        seen.add(item["parent_key"])
-                        picks = [
-                            o["value"] for o in item["options"] if o["recommended"]
-                        ] or [item["options"][0]["value"]]
-                        submits.append(
-                            {
-                                "key": item["id"],
-                                "choices": picks[: item["maxChoices"] or 1],
-                            }
-                        )
-                    res = self.client.post(
-                        "/api/answer",
-                        json={
-                            "lang": lang,
-                            "answers": answers,
-                            "memory": memory,
-                            "submits": submits,
-                        },
-                    )
-                    self.assertEqual(res.status_code, 200, res.text)
-                    data = res.json()
-                    answers, memory = data["answers"], data["memory"]
-                    done = data["done"]
-                self.assertTrue(done, "12 轮内没有走完 intake")
-
+                answers = self._intake(lang)
                 res = self.client.post(
                     "/api/brief",
-                    json={"lang": lang, "answers": answers, "memory": memory},
+                    json={"lang": lang, "answers": answers, "memory": {}},
                 )
                 self.assertEqual(res.status_code, 200, res.text)
                 self.assertIn("## 已收集参数", res.json()["brief"])
@@ -308,6 +265,39 @@ class ApiTest(unittest.TestCase):
             )
         self.assertEqual(res.status_code, 503, res.text)
         self.assertEqual(res.json()["detail"]["code"], "llm_unavailable")
+
+    def test_generate_rejects_unfinished_intake(self) -> None:
+        """答题没答完就生成，会拿着「简报生成失败」的占位文案去烧额度。"""
+        res = self.client.post(
+            "/api/generate",
+            json={
+                "lang": "en",
+                "answers": {"level": ["B2"]},
+                "llm": {
+                    "base_url": "https://example.com/v1",
+                    "api_key": "k" * 12,
+                    "model": "m",
+                },
+            },
+        )
+        self.assertEqual(res.status_code, 409, res.text)
+        self.assertIn("intake", res.json()["detail"])
+
+    def test_mock_says_so_when_the_scenario_has_no_bank(self) -> None:
+        """样例没有这个场地的题库时明说，不要拿别的场地的题顶上。"""
+        res = self.client.post(
+            "/api/mock", json={"lang": "en", "answers": {"scenario": ["outdoor"]}}
+        )
+        self.assertEqual(res.status_code, 404, res.text)
+        self.assertEqual(res.json()["detail"]["code"], "mock_unavailable")
+
+    def test_mock_matches_the_chosen_scenario(self) -> None:
+        res = self.client.post(
+            "/api/mock",
+            json={"lang": "en", "answers": {"scenario": ["supermarket"]}},
+        )
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(res.json()["draft"]["meta"]["kind"], "field_script")
 
 
 if __name__ == "__main__":

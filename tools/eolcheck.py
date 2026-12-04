@@ -44,6 +44,10 @@ SKIP_DIRS = {
     # `pip install .` 在源码树里留下的 setuptools 副产物（内容是我们文件的副本）
     "build",
     "fanchor.egg-info",
+    # 工作区私有的笔记 / 缓存（被 gitignore）。它们不进仓库、也不进 CI，
+    # 扫进来只会让本机闸门红在一个与代码无关的文件上 —— 本机红、CI 绿，
+    # 红得没有意义，久了就没人看闸门了。tablecheck 早就这么跳过。
+    ".workbuddy",
 }
 CRLF = b"\r\n"
 

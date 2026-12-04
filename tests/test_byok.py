@@ -151,6 +151,24 @@ class ChatTest(unittest.TestCase):
             llm.chat("说明", "问题")
         self.assertFalse(req.call_args.kwargs["guard_redirects"])
 
+    def test_explicit_byok_false_keeps_site_settings_unguarded(self) -> None:
+        """生成链路会把站方通道配置也当 override 传下来，必须能显式说「这不是 BYOK」。"""
+        site = llm.LlmSettings(
+            base_url="http://127.0.0.1:11434/v1", api_key=KEY, model="m"
+        )
+        with mock.patch("server.llm._request", return_value='{"a": 1}') as req:
+            llm.chat("说明", "问题", settings_override=site, byok=False)
+        self.assertFalse(req.call_args.kwargs["guard_redirects"])
+
+    def test_explicit_byok_true_guards_even_without_env(self) -> None:
+        """反过来：说明了是使用者的 Key，就必须过公网门。"""
+        byok = llm.LlmSettings(
+            base_url="https://api.example.com/v1", api_key=KEY, model="m"
+        )
+        with mock.patch("server.llm._request", return_value='{"a": 1}') as req:
+            llm.chat("说明", "问题", settings_override=byok, byok=True)
+        self.assertTrue(req.call_args.kwargs["guard_redirects"])
+
 
 def _answers(client, lang: str = "fr") -> dict[str, list[str]]:
     """走完 intake，拿到 `/api/generate` 需要的答题参数。"""

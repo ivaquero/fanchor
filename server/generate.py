@@ -27,7 +27,7 @@ from engine.draft import slugify
 
 from . import llm
 
-__all__ = ["generate_draft", "part_sizes"]
+__all__ = ["draft_shape", "generate_draft", "part_sizes", "station_sizes"]
 
 # 每段最多问两次：第一次失败时把坏输出和错误原因回传，第二次仍失败就放弃。
 # 「一次」指一次 `_ask`；上游不认 response_format 时它还会再发一次请求，所以最坏
@@ -39,9 +39,10 @@ ATTEMPTS = 2
 # 翻倍就是 6 分钟）并多烧一次额度 —— 所以直接抛。
 RETRYABLE = frozenset({"llm_bad_json", "llm_truncated", "llm_empty", "llm_bad_outline"})
 
-# 整次生成的总时限。一次生成是 5–6 次连续上游调用，单次 180 s 乘起来能到半小时，
-# 而浏览器里那个人等不了那么久（也分不清「慢」和「卡死」）。超预算就抛
-# `llm_timeout`，前端能明确说「这次太慢了」，而不是一直转圈。
+# 整次生成的总时限。一次生成是 5–7 次连续上游调用（圆桌 5 次左右、实地 5–7 站更
+# 多），单次 180 s 乘起来能到半小时，而浏览器里那个人等不了那么久（也分不清
+# 「慢」和「卡死」）。超预算就抛 `llm_timeout`，前端能明确说「这次太慢了」，
+# 而不是一直转圈。
 ENV_DEADLINE = "FANCHOR_LLM_DEADLINE"
 DEFAULT_DEADLINE = 240.0
 
@@ -60,6 +61,35 @@ def part_sizes(total: int, parts: int) -> list[int]:
     body = max(total - 1, parts)
     base, rem = divmod(body, parts)
     return [base + (1 if i < rem else 0) for i in range(parts)]
+
+
+def station_sizes(
+    stations: int, per_station: tuple[int, int] | list[int] | None
+) -> list[int]:
+    """实地稿的每站题数：取 `questions_per_station` 的上限，站站相同。
+
+    圆桌按「30 题摊三段」算，实地稿不是这个形状：每站 2–3 题、站数由
+    `field_visit.stations` 决定，站点之间不摊题。以前这里直接套 `part_sizes`，
+    于是实地稿必然拿到每站 10 题，撞上「每站 2–3 题」的契约 —— 五类场地全都
+    生成不出稿子。
+    """
+    stations = max(1, int(stations))
+    upper = 3
+    if isinstance(per_station, (list, tuple)) and len(per_station) == 2:
+        upper = max(1, int(per_station[1]))
+    return [upper] * stations
+
+
+def draft_shape(cfg, answers: dict, structure: dict) -> tuple[int, list[int] | None]:
+    """按稿件类型给出（段数, 每段题数）。
+
+    圆桌：段数取 `corner_parts`，每段题数返回 `None` —— 要等骨架回来才摊。
+    实地：站数与每站题数都来自 `field_visit`，当场算得出。
+    """
+    if prompt_mod.scene_kind(cfg, answers) == "field_script":
+        stations = int(structure.get("stations") or 5)
+        return stations, station_sizes(stations, structure.get("per_station"))
+    return int(structure.get("corner_parts") or 3), None
 
 
 def _clamp_timeout(
@@ -88,6 +118,7 @@ def _ask(
     *,
     temperature: float = 0.8,
     settings: llm.LlmSettings | None = None,
+    byok: bool | None = None,
     deadline: float | None = None,
     check: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
@@ -96,6 +127,10 @@ def _ask(
     `check` 是内容校验（目前用在骨架上）：不合格的同样进重试，把坏输出与原因一起
     回传。拦在骨架阶段比让 30 道题跑完再 422 便宜得多 —— 那是四五次白烧的调用。
 
+    `byok` 说明 `settings` 是不是使用者随请求带来的 Key：站方通道传 False ——
+    地址由部署者配置，指向本机 Ollama 是正常用法，不该过「只许公网」那道门。
+    缺省 `None` 时沿用 `llm.chat` 的推断（给了 override 就当 BYOK），
+    免得漏传时把使用者的地址放过去。
     `deadline` 是 `time.monotonic()` 的绝对时刻，每次调用前按剩余预算钳制单次超时。
     """
     history: list[dict[str, str]] = []
@@ -109,6 +144,7 @@ def _ask(
                 temperature=temperature,
                 history=history or None,
                 settings_override=_clamp_timeout(settings, deadline),
+                byok=byok,
                 deadline=deadline,
             )
             data = llm.extract_json(text)
@@ -132,13 +168,16 @@ def _ask(
     raise last or llm.LlmError("模型没有给出可用输出", code="llm_empty")
 
 
-def _outline_parts(data: dict[str, Any], parts_n: int) -> list[dict[str, Any]]:
+def _outline_parts(
+    data: dict[str, Any], parts_n: int, *, unit: str = "个部分"
+) -> list[dict[str, Any]]:
     """校验骨架的 `parts`，返回可用的部分列表（纯函数，不合格就抛）。
 
     「字符串数组」是模型最常见的走样：`"parts": ["Intro", "Body", "Close"]`。
     以前这里直接 `(declared[i] or {}).get(...)`，`str.get` 一炸就是 500，前端只看到
     「请求失败」而拿不到任何可重试的信号。段数也要在这里对：契约要求正好
-    `corner_parts` 段，少了等 30 题全生成完才在 `/api/render` 拦下来。
+    `parts_n` 段（圆桌是部分、实地是站点），少了等全部题生成完才在 `/api/render`
+    拦下来。
     """
     raw = data.get("parts")
     if not isinstance(raw, list) or not raw:
@@ -152,7 +191,7 @@ def _outline_parts(data: dict[str, Any], parts_n: int) -> list[dict[str, Any]]:
         )
     if len(raw) != parts_n:
         raise llm.LlmError(
-            f"骨架应有 {parts_n} 个部分，收到 {len(raw)} 个",
+            f"骨架应有 {parts_n} {unit}，收到 {len(raw)} 个",
             code="llm_bad_outline",
             status=502,
         )
@@ -176,12 +215,12 @@ def _meta(cfg, outline_data: dict, answers: dict) -> dict[str, Any]:
     if not topic:
         topic = topics[0] if topics else "corner"
     grammar = [str(g).strip() for g in (meta.get("grammar") or []) if str(g).strip()]
-    scenario = str((answers.get("scenario") or [""])[0])
-    is_field = bool(scenario) and cfg.is_field_scenario(scenario)
+    # 模型只有声明 drill（题目不分段）时才作数；场地形状由配置决定。
+    model_kind = str(meta.get("kind") or "").strip()
+    kind = "drill" if model_kind == "drill" else prompt_mod.scene_kind(cfg, answers)
     return {
         "slug": str(meta.get("slug") or "").strip() or slugify(topic),
-        "kind": str(meta.get("kind") or "").strip()
-        or ("field_script" if is_field else "corner_script"),
+        "kind": kind,
         "topic_label": topic,
         "title": str(meta.get("title") or "").strip() or topic,
         "grammar": grammar,
@@ -251,22 +290,25 @@ def generate_draft(
 
     structure = render_mod.structure_of(profile)
     total = int(structure.get("corner_total") or 30)
-    parts_n = int(structure.get("corner_parts") or 3)
+    parts_n, fixed_sizes = draft_shape(cfg, answers, structure)
+    field = fixed_sizes is not None
+    unit = "个站点" if field else "个部分"
 
     def check_outline(data: dict[str, Any]) -> None:
         """骨架不合格要走 `_ask` 的重试，所以校验必须作为回调传进去。"""
-        _outline_parts(data, parts_n)
+        _outline_parts(data, parts_n, unit=unit)
 
     outline_data = _ask(
         _outline_prompt(cfg, answers, structure, profile),
         temperature=temperature,
         settings=active,
+        byok=settings is not None,
         deadline=deadline,
         check=check_outline,
     )
     # 已经过校验（纯函数，不会再失败），这里只是取回清洗后的列表。
-    declared = _outline_parts(outline_data, parts_n)
-    sizes = part_sizes(total, len(declared))
+    declared = _outline_parts(outline_data, parts_n, unit=unit)
+    sizes = fixed_sizes or part_sizes(total, len(declared))
 
     parts: list[dict[str, Any]] = []
     previous: list[str] = []
@@ -281,7 +323,11 @@ def generate_draft(
             cfg, answers, outline_data, index, count, previous=previous
         )
         data = _ask(
-            part_prompt, temperature=temperature, settings=active, deadline=deadline
+            part_prompt,
+            temperature=temperature,
+            settings=active,
+            byok=settings is not None,
+            deadline=deadline,
         )
         questions = [q for q in (data.get("questions") or []) if isinstance(q, dict)]
         entry = declared[index - 1]
@@ -298,6 +344,7 @@ def generate_draft(
         prompt_mod.vocab(cfg, answers, outline_data),
         temperature=0.7,
         settings=active,
+        byok=settings is not None,
         deadline=deadline,
     )
     draft = prompt_mod.assemble(

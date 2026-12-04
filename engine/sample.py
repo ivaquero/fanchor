@@ -25,10 +25,26 @@ def _venue_slug(cfg, answers: dict) -> str | None:
     return None
 
 
+def _bank_scenario(meta: dict, cfg, stem: str) -> str:
+    """题库属于哪类场地。
+
+    场馆题库写在 `meta.scenario`；按场地直接建的非场馆题库（`supermarket.json`）
+    没有这个字段，但文件名首段就是场地 id —— 两者都要认，否则样例会把
+    「超市购物」的题发给「户外行走」。
+    """
+    explicit = str(meta.get("scenario") or "")
+    if explicit:
+        return explicit
+    head = stem.split("-", 1)[0]
+    return head if head in set(cfg.field_scenario_ids()) else ""
+
+
 def _pick(cfg, answers: dict, profile) -> tuple[Path, dict] | None:
     """选出要反推的题库，返回 (路径, 已加载的题库)。
 
     返回已加载的题库，避免 `mock_draft` 再读一遍（同一文件读两次是纯粹的浪费）。
+    匹配不到同场地的题库就返回 `None` —— 宁可让前端说「这场地没有样例」，
+    也不拿别的场地的题顶上。
     """
     files = sorted(profile.questions.glob("*.json"))
     if not files:
@@ -38,11 +54,11 @@ def _pick(cfg, answers: dict, profile) -> tuple[Path, dict] | None:
         hit = next((p for p in files if p.stem == slug), None)
         if hit:
             return hit, load_bank(hit)
-    scenario = (answers.get("scenario") or [""])[0]
+    scenario = str((answers.get("scenario") or [""])[0])
     field_ids = set(cfg.field_scenario_ids())
     want = "field_script" if scenario in field_ids else "corner_script"
     # 先按用户选的话题找：之前只按 kind 取第一份，选了「美食」也会拿到「旅行」题，
-    # 前端虽标了来源，但样例与简报对不上仍让人困惑。话题命中不了再退回 kind 匹配。
+    # 前端虽标了来源，但样例与简报对不上仍让人困惑。话题命中不了再退回同场地的第一份。
     topics = [str(t) for t in (answers.get("topics") or []) if t]
     by_kind: tuple[Path, dict] | None = None
     for path in files:
@@ -53,13 +69,13 @@ def _pick(cfg, answers: dict, profile) -> tuple[Path, dict] | None:
         meta = bank.get("meta") or {}
         if meta.get("kind") != want:
             continue
+        if want == "field_script" and _bank_scenario(meta, cfg, path.stem) != scenario:
+            continue
         if by_kind is None:
             by_kind = (path, bank)
         if topics and meta.get("topic_id") in topics:
             return path, bank
-    if by_kind is not None:
-        return by_kind
-    return files[0], load_bank(files[0])
+    return by_kind
 
 
 def mock_draft(cfg, answers: dict, profile=None) -> dict | None:

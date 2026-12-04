@@ -8,7 +8,14 @@ from __future__ import annotations
 import time
 import unittest
 
-from server.generate import _clamp_timeout, _meta, _outline_parts, part_sizes
+from server.generate import (
+    _clamp_timeout,
+    _meta,
+    _outline_parts,
+    draft_shape,
+    part_sizes,
+    station_sizes,
+)
 from server.llm import LlmError, LlmSettings, extract_json
 
 
@@ -25,6 +32,33 @@ class PartSizesTest(unittest.TestCase):
         sizes = part_sizes(4, 5)
         self.assertEqual(len(sizes), 5)
         self.assertTrue(all(n >= 1 for n in sizes))
+
+
+class StationSizesTest(unittest.TestCase):
+    """实地稿不摊 30 题：站数由 `field_visit.stations` 定，每站 2–3 题。"""
+
+    def test_upper_bound_repeated_per_station(self) -> None:
+        self.assertEqual(station_sizes(5, (2, 3)), [3, 3, 3, 3, 3])
+        self.assertEqual(station_sizes(4, [2, 2]), [2, 2, 2, 2])
+
+    def test_missing_range_falls_back_to_three(self) -> None:
+        self.assertEqual(station_sizes(2, None), [3, 3])
+
+    def test_draft_shape_differs_by_scenario(self) -> None:
+        class _Cfg:
+            def is_field_scenario(self, sid: str) -> bool:
+                return sid == "supermarket"
+
+        structure = {
+            "corner_parts": 3,
+            "stations": 5,
+            "per_station": (2, 3),
+        }
+        parts, sizes = draft_shape(_Cfg(), {"scenario": ["table"]}, structure)
+        self.assertEqual((parts, sizes), (3, None))
+        parts, sizes = draft_shape(_Cfg(), {"scenario": ["supermarket"]}, structure)
+        self.assertEqual(parts, 5)
+        self.assertEqual(sizes, [3, 3, 3, 3, 3])
 
 
 class OutlinePartsTest(unittest.TestCase):
@@ -118,7 +152,25 @@ class MetaKindTest(unittest.TestCase):
         # 只要场景 id 不叫 table，就默认 5 站。
         self.assertEqual(self._kind(cfg, "rooftop"), "corner_script")
 
-    def test_model_meta_wins_if_it_declares_a_kind(self) -> None:
+    def test_model_meta_cannot_override_the_declared_kind(self) -> None:
+        """模型写 `kind: corner_script` 不能把实地稿改回圆桌稿。
+
+        以前这里「模型的 kind 优先」：一次「超市购物」会被悄悄写成 30 题围坐稿，
+        而圆桌契约对 31 题是合法的，于是没有任何地方报错。
+        """
+        cfg = self._Cfg({"outdoor", "supermarket"})
+        for declared in ("corner_script", "field_script"):
+            with self.subTest(declared=declared):
+                meta = _meta(
+                    cfg,
+                    {"meta": {"kind": declared}},
+                    {"scenario": ["supermarket"]},
+                )
+                self.assertEqual(meta["kind"], "field_script")
+        meta = _meta(cfg, {"meta": {"kind": "corner_script"}}, {"scenario": ["table"]})
+        self.assertEqual(meta["kind"], "corner_script")
+
+    def test_drill_is_the_only_kind_a_model_may_choose(self) -> None:
         cfg = self._Cfg({"outdoor"})
         meta = _meta(cfg, {"meta": {"kind": "drill"}}, {"scenario": ["outdoor"]})
         self.assertEqual(meta["kind"], "drill")

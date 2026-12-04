@@ -24,6 +24,7 @@ __all__ = [
     "draft_schema",
     "outline",
     "part",
+    "scene_kind",
     "vocab",
 ]
 
@@ -79,6 +80,40 @@ ${outline}
 现在只写第 ${index} 部分「${label}」的题目，共 ${count} 道。
 - 引导语（供参考，不要重复进题目）：${intro}
 - 本部分要练的语法点：${grammar}
+- 难度：从 ${cefr_lo} 起步，逐步到 ${cefr_hi}；不要连续三题同档。
+
+${avoid_block}
+
+输出 JSON：{"questions": [{"text": "...", "cefr": "B1", "hints": ["...", "..."]}]}
+"""
+
+OUTLINE_FIELD_USER = """下面是这位主持人的简报（已定场地、水平、语法点与话题）：
+
+${brief}
+
+请先给出这条实地路线的骨架：
+- 分 ${station_count} 个站点，按空间顺路排（入口 → 深处 → 出口），不按难度递进。
+- 每站给一个简短站名（名词短语，${language}，6 词以内）和一句给主持人的引导语（1–2 句）。
+- 主持词两段：集合与讲介（欢迎、路线、现场礼仪，2–3 句）、收尾（回到终点，复述与预告，2–3 句）。
+- **不要破冰题**：实地稿没有破冰环节。
+
+${structure_hint}
+
+输出 JSON，形状如下：
+{"host": {"ouverture": "...", "cloture": "..."},
+ "parts": [{"label": "...", "intro": "..."}]}
+"""
+
+PART_FIELD_USER = """简报：
+
+${brief}
+
+整体骨架：
+${outline}
+
+现在只写第 ${index} 站「${label}」的题目，共 ${count} 道。
+- 引导语（供参考，不要重复进题目）：${intro}
+- 这一站要练的语法点：${grammar}
 - 难度：从 ${cefr_lo} 起步，逐步到 ${cefr_hi}；不要连续三题同档。
 
 ${avoid_block}
@@ -153,10 +188,14 @@ def _grammar(cfg, answers: dict) -> str:
 
 
 def _brief(cfg, answers: dict) -> str:
-    try:
-        return str(cfg.build_markdown_brief(answers)).strip()
-    except Exception:  # noqa: BLE001
-        return "（简报生成失败，请按已答参数自行判断）"
+    """简报正文。答题没答完就**抛**，不再编一句「请自行判断」蒙混过去。
+
+    以前这里吞掉所有异常并返回一句占位文案：`/api/generate` 收到半套参数时，
+    模型照样被调用 5–6 次，产出一份无场景、无语法点、无规模的稿子。调用方
+    （`server/app.py`）现在会先校验 intake 是否完成，所以走到这里的
+    `ConfigError` 一定是真配置问题 —— 让它带着题号冒上去，由全局处理器转 400。
+    """
+    return str(cfg.build_markdown_brief(answers)).strip()
 
 
 def _system(cfg, answers: dict) -> str:
@@ -177,10 +216,45 @@ def _system(cfg, answers: dict) -> str:
     )
 
 
+def scene_kind(cfg, answers: dict) -> str:
+    """这一场是圆桌稿还是实地稿 —— 只看配置与所选场地。
+
+    模型不该决定这件事：它会照着提示词里的字面数字写 `parts`，一旦把场地判断也
+    交给它，用户选了「超市购物」却可能收到一份 30 题围坐稿。所以这里是唯一判据，
+    提示词、骨架校验与最终 `meta` 都用它。
+    """
+    scenario = str((answers.get("scenario") or [""])[0])
+    is_field = bool(scenario) and cfg.is_field_scenario(scenario)
+    return "field_script" if is_field else "corner_script"
+
+
 def outline(cfg, answers: dict, *, structure: dict | None = None) -> Prompt:
-    """第一段：整篇骨架（部分标题、破冰题、主持词）。"""
+    """第一段：整篇骨架（部分 / 站点标题、主持词；圆桌另有破冰题）。"""
     profile = current()
     st = structure or (getattr(profile, "structure", None) or {})
+    if scene_kind(cfg, answers) == "field_script":
+        stations = int(st.get("stations") or 5)
+        user = _fill(
+            OUTLINE_FIELD_USER,
+            {
+                "brief": _brief(cfg, answers),
+                "station_count": stations,
+                "language": _language_name(profile),
+                "structure_hint": (
+                    f"全篇共 {stations} 站：每站先观察再讨论，站点之间不摊题量，"
+                    "每站题数由后续单独给。"
+                ),
+            },
+            "outline",
+        )
+        return Prompt(
+            stage="outline",
+            system=_system(cfg, answers),
+            user=user,
+            schema=_outline_schema(),
+            meta={"parts": stations, "total": stations},
+        )
+
     part_count = int(st.get("corner_parts") or 3)
     total = int(st.get("corner_total") or 30)
     user = _fill(
@@ -213,28 +287,34 @@ def part(
     *,
     previous: list[str] | None = None,
 ) -> Prompt:
-    """第二段：单部分题目。`previous` 是已经写好的题文，用来去重。"""
+    """第二段：单部分（或单站）题目。`previous` 是已经写好的题文，用来去重。"""
     parts = outline_data.get("parts") or []
     spec = parts[index - 1] if 0 < index <= len(parts) else {}
     lo, hi = _target_cefr(cfg, answers)
+    field = scene_kind(cfg, answers) == "field_script"
     avoid = [q for q in (previous or []) if q][-12:]
     avoid_block = (
         "已经写过的题（不要重复，也不要换个说法重复）：\n"
         + "\n".join(f"- {q}" for q in avoid)
         if avoid
-        else "这是第一部分，没有前文需要避开。"
+        else (
+            "这一站是第一站，没有前文需要避开。"
+            if field
+            else "这是第一部分，没有前文需要避开。"
+        )
     )
     skeleton = json.dumps(
         [{"label": p.get("label", ""), "intro": p.get("intro", "")} for p in parts],
         ensure_ascii=False,
     )
     user = _fill(
-        PART_USER,
+        PART_FIELD_USER if field else PART_USER,
         {
             "brief": _brief(cfg, answers),
             "outline": skeleton,
             "index": index,
-            "label": spec.get("label") or f"Part {index}",
+            "label": spec.get("label")
+            or (f"Station {index}" if field else f"Part {index}"),
             "intro": spec.get("intro") or "—",
             "count": count,
             "grammar": _grammar(cfg, answers),
