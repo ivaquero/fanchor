@@ -785,13 +785,21 @@ def main() -> int:
             fails.append(f"[{current().skill_name}] {ref_err}")
         else:
             refs[path.name] = text
-    fails.extend(audit_schema(cfg))
-    fails.extend(audit_identity(cfg, md))
-    fails.extend(audit(cfg, md))
-    # `SKILL.md` 一并送去：它也要守「题号存在」「submit 引用合法」两条，
-    # 而它原先只有逐项取值比对，没有引用检查。
-    fails.extend(audit_reference_refs(cfg, {SKILL_MD_NAME: md, **refs}))
-    fails.extend(audit_banks(cfg))
+    # 各段内部大量直接下标嵌套键（cfg["meta"]["version"] 等）。schema 只校验顶层
+    # required，嵌套缺键会放行到这里，让自检自己抛 KeyError —— 那不是「包内容有问题」
+    # （1），而是「自检跑不下去」（2）。统一兜住，别让它冒栈。
+    try:
+        fails.extend(audit_schema(cfg))
+        fails.extend(audit_identity(cfg, md))
+        fails.extend(audit(cfg, md))
+        # `SKILL.md` 一并送去：它也要守「题号存在」「submit 引用合法」两条，
+        # 而它原先只有逐项取值比对，没有引用检查。
+        fails.extend(audit_reference_refs(cfg, {SKILL_MD_NAME: md, **refs}))
+        fails.extend(audit_banks(cfg))
+    except (KeyError, TypeError, IndexError) as exc:
+        return _report(
+            [f"配置结构不完整，自检无法完成：{type(exc).__name__}: {exc}"], code=2
+        )
     notes: list[str] = []
     remote = _remote_schema_ref(cfg)
     if remote:

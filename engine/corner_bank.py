@@ -144,7 +144,12 @@ def load_bank(path: str | Path) -> dict:
     p = Path(path)
     if not p.exists():
         raise BankError(f"题库不存在: {p}")
-    text = p.read_text(encoding="utf-8")
+    # 读盘与解码也得收进 BankError：CLI 契约是「错误一行 ✗ + 退出码 2」，
+    # 非 UTF-8 文件或传进来的目录不该让 UnicodeDecodeError / IsADirectoryError 冒栈。
+    try:
+        text = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as e:
+        raise BankError(f"题库读不出来: {p}（{e}）") from e
     try:
         doc = json.loads(text)
     except json.JSONDecodeError as e:

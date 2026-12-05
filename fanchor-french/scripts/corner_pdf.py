@@ -173,7 +173,10 @@ def parse(lines: list[str]):
                 if not all(TABLE_SEP.fullmatch(c) for c in cells):
                     rows.append(cells)
                 i += 1
-            blocks.append(("table", rows))
+            # 全是分隔行（或空表头）时 rows 为空，table_cols 的 max() 会炸：
+            # 没有可渲染的行，就不产出这个 block。
+            if rows:
+                blocks.append(("table", rows))
             continue
 
         blocks.append(("p", s))
@@ -297,6 +300,8 @@ PREAMBLE = """
 
 def table_cols(rows) -> tuple[str, str]:
     """按列数给出 (columns, align) 的 Typst 表达式。"""
+    if not rows:  # 防御：parse 已不产出空表格，直接调用也要有确定结果
+        return "1fr", "left"
     n = max(len(r) for r in rows)
     if n <= 1:
         return "1fr", "left"
@@ -476,7 +481,8 @@ def _compile(typ: Path, pdf: Path, workdir: Path) -> None:
         if r.returncode == 0:
             return
         failed.append((r.stderr or "").strip() or "typst CLI 编译失败")
-    typ.unlink(missing_ok=True)
+    # 中间文件的清理交给 render_pdf_text：它才知道 keep_typ / typ_out。
+    # 在这里无条件删，会让「编译失败 + --keep-typ」这一最需要看 .typ 的场景反被删掉。
     if failed:
         raise PdfError("；".join(failed))
     raise PdfUnavailable(
@@ -552,10 +558,13 @@ def render_pdf_text(
     typ.write_text(doc, encoding="utf-8")
 
     pdf_path.parent.mkdir(parents=True, exist_ok=True)
-    _compile(typ, pdf_path, workdir)
-
-    if drop_typ:
-        typ.unlink(missing_ok=True)
+    try:
+        _compile(typ, pdf_path, workdir)
+    finally:
+        # 无论编译成功失败都按调用方意图处理中间文件。keep_typ 或 typ_out 指定时
+        # drop_typ=False，.typ 保留下来供排查 —— 失败路径尤其需要它。
+        if drop_typ:
+            typ.unlink(missing_ok=True)
     return pdf_path
 
 
@@ -583,8 +592,13 @@ def main(argv: list[str] | None = None) -> int:
         pdf = pdf.resolve()
 
     try:
+        md = src.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        print(f"✗ md 读不出来：{src}（{exc}）", file=sys.stderr)
+        return 2
+    try:
         out = render_pdf_text(
-            src.read_text(encoding="utf-8"),
+            md,
             pdf,
             lang=a.lang,
             kicker=a.kicker,
@@ -596,6 +610,10 @@ def main(argv: list[str] | None = None) -> int:
         )
     except PdfError as exc:
         print(f"✗ {exc}", file=sys.stderr)
+        return 2
+    except (ValueError, OSError) as exc:
+        # 解析/排版阶段的坏输入（如畸形表格）不该冒栈；仍是「稿件有问题」→ 2。
+        print(f"✗ md 排版失败：{exc}", file=sys.stderr)
         return 2
 
     if not a.quiet:

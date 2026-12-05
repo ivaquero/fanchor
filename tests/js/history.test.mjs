@@ -82,4 +82,34 @@ describe("本机历史", () => {
     delete globalThis.indexedDB;
     await assert.rejects(() => db.listRuns(), /本地存储/);
   });
+
+  it("打开数据库失败时拒绝，而不是永远挂起", async () => {
+    globalThis.indexedDB = makeFakeIndexedDb({ openError: "存储被禁用" });
+    await assert.rejects(() => db.listRuns(), /存储被禁用/);
+  });
+
+  it("事务中止（配额满）时拒绝，saveRun 不会假装成功", async () => {
+    globalThis.indexedDB = makeFakeIndexedDb({ transactionError: "配额已满" });
+    await assert.rejects(() => db.saveRun(row()), /配额已满/);
+  });
+
+  it("损坏的非对象记录被跳过，不拖垮整个列表", async () => {
+    globalThis.indexedDB = makeFakeIndexedDb();
+    await db.saveRun(row({ title: "好的" }));
+    // 直接塞一条坏数据进底层 Map（模拟旧版本残留 / 手工改库）。
+    const store = globalThis.indexedDB.open("fanchor.history", 1);
+    await new Promise((resolve) => {
+      store.onsuccess = () => resolve(store.result);
+    });
+    const dbHandle = store.result;
+    const tx = dbHandle.transaction("runs", "readwrite");
+    tx.objectStore("runs").put(null, "broken-1");
+    await new Promise((resolve) => {
+      tx.oncomplete = resolve;
+      tx.onerror = resolve;
+    });
+    const items = await db.listRuns();
+    assert.equal(items.length, 1);
+    assert.equal(items[0].title, "好的");
+  });
 });

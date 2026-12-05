@@ -27,17 +27,29 @@ function openDb() {
         db.createObjectStore(STORE, { keyPath: "id" });
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    // 另一个标签页持有旧连接时，升级请求会永远挂起且不 reject。明确报错，
+    // 让调用方提示「关掉其它标签页」，而不是让历史读写 Promise 永不 settle。
+    req.onblocked = () => reject(new Error("本机数据库被其它标签页占用，请关掉后重试"));
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
     req.onerror = () => reject(req.error || new Error("打不开本机数据库"));
   });
 }
 
-/** 一个事务，成功取 request.result，失败按事务错误拒绝。 */
+/** 一个事务，成功取 request.result，失败按事务错误拒绝。
+ *  work 也可返回 Promise（游标遍历）：此时以 Promise 结果为准，事务完成只负责收尾。 */
 function run(db, mode, work) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, mode);
-    const req = work(tx.objectStore(STORE));
-    tx.oncomplete = () => resolve(req ? req.result : undefined);
+    const outcome = work(tx.objectStore(STORE));
+    const isPromise = outcome && typeof outcome.then === "function";
+    tx.oncomplete = () => {
+      if (isPromise) outcome.then(resolve, reject);
+      else resolve(outcome ? outcome.result : undefined);
+    };
     tx.onerror = () => reject(tx.error || new Error("本机数据库操作失败"));
     tx.onabort = () => reject(tx.error || new Error("本机数据库事务被中止"));
   });
@@ -71,28 +83,50 @@ export async function saveRun(record) {
   return { id: row.id, created_at: row.created_at };
 }
 
-/** 列表不带正文：80 份脚本的 Markdown 没必要一次读进内存。 */
+/** 一条记录的列表投影：只留展示需要的字段，正文一律不带。 */
+function toListItem(row) {
+  if (!row || typeof row !== "object") return null;
+  const { id, created_at, lang, title, slug, mock, stats } = row;
+  return {
+    id,
+    created_at,
+    lang,
+    title,
+    slug,
+    mock: Boolean(mock),
+    questions: stats?.questions ?? 0,
+    minutes: stats?.minutes ?? 0,
+  };
+}
+
+/** 列表不带正文：用游标逐条投影，不把 80 份 Markdown 一次性反序列化进内存。 */
 export async function listRuns(limit = 80) {
   const db = await openDb();
-  let rows;
   try {
-    rows = await run(db, "readonly", (store) => store.getAll());
+    const items = await run(db, "readonly", (store) => {
+      if (typeof store.openCursor !== "function") {
+        // 退化路径（老浏览器 / 测试替身）：仍可用，只是内存峰值高一些。
+        return store.getAll().then((rows) => rows.map(toListItem).filter(Boolean));
+      }
+      return new Promise((resolve, reject) => {
+        const out = [];
+        const req = store.openCursor();
+        req.onerror = () => reject(req.error || new Error("读取历史失败"));
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if (!cursor) return resolve(out);
+          const item = toListItem(cursor.value);
+          if (item) out.push(item);
+          cursor.continue();
+        };
+      });
+    });
+    return items
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+      .slice(0, limit);
   } finally {
     db.close();
   }
-  return rows
-    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
-    .slice(0, limit)
-    .map(({ id, created_at, lang, title, slug, mock, stats }) => ({
-      id,
-      created_at,
-      lang,
-      title,
-      slug,
-      mock: Boolean(mock),
-      questions: stats?.questions ?? 0,
-      minutes: stats?.minutes ?? 0,
-    }));
 }
 
 export async function getRun(id) {

@@ -1497,6 +1497,11 @@ def _validate_i18n(config: SkillConfig) -> None:
     """
     i18n = config.style.get("i18n", {}) or {}
     for key, val in i18n.items():
+        # 非字符串模板直接 TypeError，加载期冒栈；坏配置应转成 ConfigError 或跳过。
+        if not isinstance(val, str):
+            raise ConfigError(
+                f"style.i18n['{key}'] 应为字符串，实际 {type(val).__name__}"
+            )
         if "{" not in val:
             continue
         try:

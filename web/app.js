@@ -2,11 +2,46 @@ import * as db from "./history.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
+// localStorage 本身在隐私模式 / 沙箱 iframe 里会直接抛 SecurityError，配额满时 setItem 也会抛。
+// 任何一处裸调用都可能让整个模块求值失败（ topping 的 state.lang 就是顶层读）。统一走这一层：
+// 失败降级到内存，并只提示一次 —— 本次会话还能用，刷新后丢失，明确告知而不是静默。
+const memStore = new Map();
+let storageWarned = false;
+function storageWarn() {
+  if (storageWarned) return;
+  storageWarned = true;
+  toast("本机存储不可用，本次进度只保留在当前页面");
+}
+function safeGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    storageWarn();
+    return memStore.get(key) ?? null;
+  }
+}
+function safeSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    storageWarn();
+    memStore.set(key, value);
+  }
+}
+function safeRemove(key) {
+  memStore.delete(key);
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    storageWarn();
+  }
+}
+
 // localStorage 里的 JSON 可能是旧版本残留或手工改坏的：一处坏数据不该让整个向导起不来。
 // 三处用法都期望对象，所以非对象形状与解析失败一起回落到 fallback。
 function readJson(key, fallback) {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = safeGet(key);
     if (!raw) return fallback;
     const value = JSON.parse(raw);
     return value && typeof value === "object" && !Array.isArray(value) ? value : fallback;
@@ -60,7 +95,7 @@ function hasKey() {
 
 const state = {
   profiles: [],
-  lang: localStorage.getItem("fanchor.lang") || "",
+  lang: safeGet("fanchor.lang") || "",
   answers: {},
   memory: {},
   payload: [],
@@ -77,15 +112,35 @@ const state = {
   llmReady: false,
   busy: false,
   savedMd: "",
+  genToken: 0, // 生成代次：切语言/切换流程时递增，让在途结果失效（F1/F2）
+  activeAbort: null, // 会话级取消入口：切页/切语言时调用，不依赖具体按钮是否还在 DOM
 };
 
-async function api(path, body, { signal } = {}) {
-  const res = await fetch(path, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
+// 每次请求都带超时：没有它，上游一挂 fetch 就永不 settle，state.busy 只在 finally
+// 复位，界面看着像死机。外部 signal（取消按钮）与内部超时合并成一个信号。
+async function api(path, body, { signal, timeoutMs = 30000 } = {}) {
+  const ctl = new AbortController();
+  const relay = () => ctl.abort(signal.reason);
+  if (signal) {
+    if (signal.aborted) ctl.abort(signal.reason);
+    else signal.addEventListener("abort", relay, { once: true });
+  }
+  const timer = setTimeout(
+    () => ctl.abort(new DOMException("请求超时", "TimeoutError")),
+    timeoutMs,
+  );
+  let res;
+  try {
+    res = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: ctl.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", relay);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const detail = data.detail;
@@ -116,6 +171,15 @@ function el(tag, attrs = {}, ...children) {
     node.append(child.nodeType ? child : document.createTextNode(String(child)));
   }
   return node;
+}
+
+async function copyText(text, okMessage) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(okMessage);
+  } catch {
+    toast("复制失败：浏览器不允许访问剪贴板，请手动选中文本复制");
+  }
 }
 
 function toast(message) {
@@ -183,6 +247,7 @@ function renderWho() {
 }
 
 function renderSettings(notice = "") {
+  leaveFlow();
   const saved = llmCfg();
   const preset = el(
     "select",
@@ -226,7 +291,7 @@ function renderSettings(notice = "") {
       class: "btn ghost",
       type: "button",
       onclick: () => {
-        localStorage.removeItem("fanchor.llm");
+        safeRemove("fanchor.llm");
         renderWho();
         toast("已清除本机的 Key");
         renderSettings();
@@ -268,7 +333,7 @@ function renderSettings(notice = "") {
       error.textContent = "三项都要填：接口地址、模型、Key";
       return;
     }
-    localStorage.setItem(
+    safeSet(
       "fanchor.llm",
       JSON.stringify({
         preset: preset.value,
@@ -326,11 +391,13 @@ function renderPick() {
 
 async function chooseLang(lang, force = false) {
   if (lang === state.lang && state.payload.length && !force) return;
+  // 让在途生成的快照失效并中断请求：结果回来时代次已变，不串语言、不写错历史。
+  leaveFlow();
   state.lang = lang;
   state.answers = {};
   state.memory = readJson(`fanchor.memory.${lang}`, {});
   state.error = "";
-  localStorage.setItem("fanchor.lang", lang);
+  safeSet("fanchor.lang", lang);
   renderLangs();
   await loadStep([], { initial: true });
 }
@@ -358,7 +425,7 @@ async function loadStep(submits, { initial = false } = {}) {
     state.memory = data.memory;
     state.progress = data.progress;
     state.payload = data.payload;
-    localStorage.setItem(`fanchor.memory.${state.lang}`, JSON.stringify(state.memory));
+    safeSet(`fanchor.memory.${state.lang}`, JSON.stringify(state.memory));
     if (data.done) {
       await showBrief();
     } else {
@@ -598,7 +665,29 @@ async function submitStep() {
 
 function renderWizardError(message) {
   const node = document.querySelector(".actions .error");
-  if (node) node.textContent = message;
+  if (node) {
+    node.textContent = message;
+  } else if ($("#app .loading") || !document.querySelector(".wizard, .brief")) {
+    // 首屏 / 切语言时 #app 里只有 .loading，没有 .actions .error 可写：
+    // 若只 toast，占位会永远停在「正在准备」。换成带重试入口的错误页。
+    $("#app").replaceChildren(
+      el(
+        "section",
+        { class: "error-page", role: "alert" },
+        el("h2", {}, "加载失败"),
+        el("p", {}, message),
+      ),
+      el(
+        "div",
+        { class: "actions" },
+        el(
+          "button",
+          { class: "btn", type: "button", onclick: () => chooseLang(state.lang, true) },
+          "重试",
+        ),
+      ),
+    );
+  }
   toast(message);
 }
 
@@ -627,10 +716,7 @@ function renderBrief(notice = "") {
     {
       class: "btn ghost",
       type: "button",
-      onclick: async () => {
-        await navigator.clipboard.writeText(state.brief);
-        toast("简报已复制");
-      },
+      onclick: () => copyText(state.brief, "简报已复制"),
     },
     "复制简报",
   );
@@ -696,12 +782,14 @@ function startTicker(button) {
   }, 4500);
 }
 
-async function applyResult(draft, { mock, source, signal } = {}) {
+async function applyResult(draft, { mock, source, signal, snap, token } = {}) {
   const data = await api(
     "/api/render",
-    { lang: state.lang, answers: state.answers, draft },
+    { lang: snap.lang, answers: snap.answers, draft },
     { signal },
   );
+  // 渲染请求在途期间用户可能切了语言：代次已变就把结果丢掉，别覆盖新语言的状态。
+  if (token !== state.genToken) return;
   state.draft = draft;
   state.md = data.md;
   state.bank = data.bank;
@@ -710,16 +798,21 @@ async function applyResult(draft, { mock, source, signal } = {}) {
   state.mock = Boolean(mock);
   state.source = source || "";
   renderResult();
-  void saveRun();
+  void saveRun(snap);
 }
 
 async function generate(button, { sample = false } = {}) {
   if (state.busy) return;
   state.busy = true;
+  // 快照本次生成的语言与答题：结果回来时若用户已切语言，用快照渲染/存档，
+  // 并按 genToken 丢弃过期结果。这样「生成中切语言」不会串语言、不会写错历史。
+  const snap = { lang: state.lang, answers: { ...state.answers } };
+  const token = state.genToken;
   // 一次生成最长要几分钟，而且没有服务端推送可等。没有取消按钮时，上游挂住就只能
   // 刷新页面 —— 连接不断、按钮不回来、看上去像死了。
   const ctl = new AbortController();
   const { signal } = ctl;
+  state.activeAbort = () => ctl.abort(new DOMException("已切换流程", "AbortError"));
   const label = button?.textContent || "生成脚本";
   let ticker = null;
   let cancel = null;
@@ -736,16 +829,18 @@ async function generate(button, { sample = false } = {}) {
   }
   try {
     if (sample) {
-      const data = await api("/api/mock", { lang: state.lang, answers: state.answers }, { signal });
-      await applyResult(data.draft, { mock: true, source: data.source, signal });
+      const data = await api("/api/mock", snap, { signal });
+      await applyResult(data.draft, { mock: true, source: data.source, signal, snap, token });
       return;
     }
     const cfg = llmCfg();
-    const payload = { lang: state.lang, answers: state.answers };
+    const payload = { ...snap };
     if (hasKey()) {
       payload.llm = { base_url: cfg.base, api_key: cfg.key, model: cfg.model };
     }
-    const data = await api("/api/generate", payload, { signal });
+    // 真实生成按服务端 240s 预算放宽超时；其余 api 调用保持 30s 默认。
+    const data = await api("/api/generate", payload, { signal, timeoutMs: 300000 });
+    if (token !== state.genToken) return; // 切了语言：丢掉这次结果
     state.draft = data.draft;
     state.md = data.md;
     state.bank = data.bank;
@@ -754,7 +849,7 @@ async function generate(button, { sample = false } = {}) {
     state.mock = false;
     state.source = data.info?.model || "";
     renderResult();
-    void saveRun();
+    void saveRun(snap);
   } catch (err) {
     if (err.name === "AbortError") {
       toast("已取消这次生成");
@@ -784,6 +879,7 @@ async function generate(button, { sample = false } = {}) {
   } finally {
     if (ticker) clearInterval(ticker);
     cancel?.remove();
+    state.activeAbort = null;
     if (button?.isConnected) {
       button.disabled = false;
       button.textContent = label;
@@ -872,7 +968,11 @@ function renderResult() {
   const actions = el(
     "div",
     { class: "actions" },
-    el("button", { class: "btn", type: "button", onclick: () => savePdf() }, "下载 PDF"),
+    el(
+      "button",
+      { class: "btn", type: "button", onclick: (e) => savePdf(e.currentTarget) },
+      "下载 PDF",
+    ),
     el(
       "button",
       { class: "btn ghost", type: "button", onclick: () => saveMarkdown() },
@@ -883,10 +983,7 @@ function renderResult() {
       {
         class: "btn ghost",
         type: "button",
-        onclick: async () => {
-          await navigator.clipboard.writeText(state.md);
-          toast("脚本已复制");
-        },
+        onclick: () => copyText(state.md, "脚本已复制"),
       },
       "复制全文",
     ),
@@ -925,11 +1022,13 @@ function fmtTime(iso) {
 }
 
 // 只写本机：服务端已经没有任何存储，发布、重启、换沙箱都碰不到这份数据。
-async function saveRun() {
+async function saveRun(snap) {
   if (!state.md || state.md === state.savedMd) return;
+  // 存档语言固定用生成时的快照，不用此刻的 state.lang（切语言后可能已经变了）。
+  const lang = snap?.lang || state.lang;
   try {
     const data = await db.saveRun({
-      lang: state.lang,
+      lang,
       md: state.md,
       stats: state.stats || {},
       answers: state.answers || {},
@@ -945,6 +1044,7 @@ async function saveRun() {
 }
 
 async function showHistory() {
+  leaveFlow();
   $("#app").replaceChildren(el("section", { class: "loading" }, "正在读取历史…"));
   try {
     renderHistory(await db.listRuns(80));
@@ -1001,6 +1101,7 @@ function renderHistory(runs) {
 }
 
 async function openRun(id) {
+  leaveFlow();
   $("#app").replaceChildren(el("section", { class: "loading" }, "正在打开…"));
   let run;
   try {
@@ -1043,7 +1144,11 @@ async function openRun(id) {
   const actions = el(
     "div",
     { class: "actions" },
-    el("button", { class: "btn", type: "button", onclick: () => savePdf() }, "下载 PDF"),
+    el(
+      "button",
+      { class: "btn", type: "button", onclick: (e) => savePdf(e.currentTarget) },
+      "下载 PDF",
+    ),
     el(
       "button",
       { class: "btn ghost", type: "button", onclick: () => saveMarkdown() },
@@ -1054,10 +1159,7 @@ async function openRun(id) {
       {
         class: "btn ghost",
         type: "button",
-        onclick: async () => {
-          await navigator.clipboard.writeText(state.md);
-          toast("脚本已复制");
-        },
+        onclick: () => copyText(state.md, "脚本已复制"),
       },
       "复制全文",
     ),
@@ -1096,7 +1198,15 @@ async function removeRun(run) {
 
 /* ---------------- 启动 ---------------- */
 
+// 离开当前流程（历史 / 设置 / 重新选语言）时，取消在途生成：
+// 否则请求没完，按钮已从 DOM 移除，state.busy 卡死，后续生成再点不动。
+function leaveFlow() {
+  state.genToken += 1;
+  state.activeAbort?.();
+}
+
 async function startFlow() {
+  leaveFlow();
   try {
     if (!state.profiles.length) {
       const [res, cap] = await Promise.all([
@@ -1118,7 +1228,19 @@ async function startFlow() {
       renderPick();
     }
   } catch (err) {
-    $("#app").replaceChildren(el("section", { class: "loading" }, err.message));
+    $("#app").replaceChildren(
+      el(
+        "section",
+        { class: "error-page", role: "alert" },
+        el("h2", {}, "启动失败"),
+        el("p", {}, err.message),
+      ),
+      el(
+        "div",
+        { class: "actions" },
+        el("button", { class: "btn", type: "button", onclick: () => startFlow() }, "重试"),
+      ),
+    );
   }
 }
 

@@ -4,8 +4,9 @@
 // 数据放在模块级 Map 里，模拟「关掉连接数据还在」；每次 makeFakeIndexedDb()
 // 拿到的是一个空库。
 
-export function makeFakeIndexedDb() {
+export function makeFakeIndexedDb(hooks = {}) {
   const databases = new Map();
+  // hooks.openError / hooks.transactionError 供测试注入：打开失败、事务中止/配额满。
 
   class Request {
     constructor(result) {
@@ -21,12 +22,31 @@ export function makeFakeIndexedDb() {
       this.rows = rows;
       this.keyPath = keyPath;
     }
-    put(value) {
-      this.rows.set(value[this.keyPath], structuredClone(value));
-      return new Request(value[this.keyPath]);
+    put(value, key) {
+      const id = key ?? value?.[this.keyPath];
+      this.rows.set(id, value === null ? null : structuredClone(value));
+      return new Request(id);
     }
     getAll() {
       return new Request([...this.rows.values()].map((row) => structuredClone(row)));
+    }
+    openCursor() {
+      const values = [...this.rows.values()].map((row) => structuredClone(row));
+      const req = new Request(undefined);
+      let i = 0;
+      const step = () => {
+        if (i >= values.length) {
+          req.result = null;
+          queueMicrotask(() => req.onsuccess?.());
+          return;
+        }
+        const value = values[i];
+        i += 1;
+        req.result = { value, continue: () => queueMicrotask(step) };
+        queueMicrotask(() => req.onsuccess?.());
+      };
+      queueMicrotask(step);
+      return req;
     }
     get(key) {
       const row = this.rows.get(key);
@@ -45,7 +65,16 @@ export function makeFakeIndexedDb() {
       this.onerror = null;
       this.onabort = null;
       // 真实实现里 complete 在请求成功之后、异步触发；这里用微任务对齐时序。
-      queueMicrotask(() => this.oncomplete?.());
+      // 注入错误时用 abort + error，模拟配额满 / 事务被中止。
+      if (hooks.transactionError) {
+        queueMicrotask(() => {
+          this.error = new Error(hooks.transactionError);
+          this.onerror?.(this.error);
+          this.onabort?.(this.error);
+        });
+      } else {
+        queueMicrotask(() => this.oncomplete?.());
+      }
     }
     objectStore() {
       return this.store;
@@ -82,6 +111,11 @@ export function makeFakeIndexedDb() {
       const req = new Request(undefined);
       req.onupgradeneeded = null;
       queueMicrotask(() => {
+        if (hooks.openError) {
+          req.error = new Error(hooks.openError);
+          req.onerror?.();
+          return;
+        }
         let entry = databases.get(name);
         const fresh = !entry || entry.version < version;
         if (!entry) {

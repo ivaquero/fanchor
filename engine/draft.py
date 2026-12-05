@@ -14,7 +14,7 @@ import re
 import unicodedata
 from typing import Any
 
-from .corner_bank import KINDS, RANK
+from .corner_bank import CJK, KINDS, RANK
 
 __all__ = [
     "DraftError",
@@ -29,8 +29,9 @@ DRAFT_VERSION = 2
 # 只允许「小写字母 / 数字 / 连字符」，与题库文件名一致 —— 文件名就是 slug。
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
-# 与题库闸门同一条底线：目标语言的脚本里不该出现中日韩字符或全角标点。
-CJK = re.compile(r"[\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]")
+# CJK 直接从 corner_bank 导入：草稿层与题库闸门必须守同一条底线。曾有两套正则，
+# 草稿层的窄一截（漏 \u2e80-\u2fff 与 \u3000-\u303f），让全角标点过得了草稿校验、
+# 却在渲染后的题库自检里才炸 —— 错误分类从「可回传模型重试」变成「要人看」。
 
 # 提示词条数：配置里叫 `hint_count_range`，默认 3–5。
 DEFAULT_HINTS = (3, 5)
@@ -138,7 +139,8 @@ def normalize(raw: object) -> dict:
         )
 
     vocab: list[dict] = []
-    for item in raw.get("vocab") or []:
+    vocab_raw = raw.get("vocab")
+    for item in vocab_raw if isinstance(vocab_raw, list) else []:
         if not isinstance(item, dict):
             continue
         word = _text(item.get("word"))
@@ -152,13 +154,19 @@ def normalize(raw: object) -> dict:
             }
         )
 
+    grammar_raw = meta.get("grammar")
+    grammar = (
+        [_text(g) for g in grammar_raw if _text(g)]
+        if isinstance(grammar_raw, list)
+        else []
+    )
     return {
         "meta": {
             "slug": slug,
             "kind": kind,
             "topic_label": topic_label,
             "title": _text(meta.get("title")) or topic_label,
-            "grammar": [_text(g) for g in (meta.get("grammar") or []) if _text(g)],
+            "grammar": grammar,
         },
         "host": host,
         "parts": parts,
