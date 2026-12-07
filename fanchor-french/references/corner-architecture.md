@@ -11,6 +11,17 @@
 > **本包只服务法语。** 其中不含任何其它语言的配置、分支或文案。
 > 其它外语角是各自独立的技能包，彼此不共享文件、不做交叉校验。
 
+**按需跳读**（这是一份参考手册，不必从头读）：
+
+| 你要做的事                             | 直接看                                                    |
+| -------------------------------------- | --------------------------------------------------------- |
+| 改配置选项 / 加场地、语法点、场馆      | `JSON 字段结构`、`顶层键的消费方`、`本包实例取值`         |
+| 查某个字段被谁读、改了会断哪里         | `顶层键的消费方`、`question_plan`、`style.i18n`           |
+| 理解 intake 状态机、题号与 submit 行为 | `question_plan`、`JSON ↔ skill 主体数据接口与调用约定`    |
+| 改引擎代码（三包同步的那份）           | `解析层 scripts/corner_config.py`、`运行时管线`           |
+| 排查上次选择为什么没记住               | `运行期记忆（包外状态）`                                  |
+| 查审计为什么红                         | `技能包文件清单`末尾的五段说明、`SKILL.md`「踩坑点」      |
+
 ## 技能包标准布局
 
 本包是**自包含技能包**（skill-creator 标准结构），可整体复制进宿主的技能目录使用：
@@ -118,8 +129,6 @@ assets/fr-corner-config.json   唯一数据源（可选项 + 提问编排 + 风�
 | `topic_dimensions`   | array[Option]                     | 话题生成维度（方法论参考），含 `desc`                                                                                                                                 |
 | `topic_pool`         | array[Option]                     | `topics` 话题题库（选题库 / 🎲 随机 / 自定义来源），含 `desc`                                                                                                         |
 | `scenarios`          | array[Option]                     | `scenario` 场地选项（圆桌 / 户外 / 历史博物馆 / 艺术博物馆 / 科技博物馆 / 超市购物），含 `desc`、`recommended_grammar` 与非圆桌场地的 `topics`；首项为默认场地        |
-| `cities`             | array[City]                       | **`city` 城市**（场馆两级定位的第一级）：`id` / `label` / `note`；未收录城市由 `allow_custom` 兜底                                                                    |
-| `venues`             | array[Venue]                      | **`venue` 场馆**：`id` / `scenario` / `city` / `label` / `note`，三段一起决定题库文件名                                                                               |
 | `cities`             | array[City]                       | **`city` 城市**（场馆两级定位的第一级）：`id` / `label` / `note`；未收录城市由 `allow_custom` 兜底                                                                    |
 | `venues`             | array[Venue]                      | **`venue` 场馆**：`id` / `scenario` / `city` / `label` / `note`，三段一起决定题库文件名                                                                               |
 | `field_visit`        | object                            | 实地场景参数：`applies_to` / `stations` / `minutes_per_station` / `questions_per_station` / `station_rhythm[]` / `time_allocation[]`；整键缺省即未启用                |
