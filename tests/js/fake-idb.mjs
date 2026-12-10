@@ -7,6 +7,8 @@
 export function makeFakeIndexedDb(hooks = {}) {
   const databases = new Map();
   // hooks.openError / hooks.transactionError 供测试注入：打开失败、事务中止/配额满。
+  // hooks.noCursor 关掉游标，模拟不支持 openCursor 的老浏览器 / 精简实现，
+  // 用来逼 history.js 的 getAll 退化分支上场。
 
   class Request {
     constructor(result) {
@@ -21,6 +23,7 @@ export function makeFakeIndexedDb(hooks = {}) {
     constructor(rows, keyPath) {
       this.rows = rows;
       this.keyPath = keyPath;
+      if (hooks.noCursor) this.openCursor = undefined;
     }
     put(value, key) {
       const id = key ?? value?.[this.keyPath];
@@ -28,7 +31,10 @@ export function makeFakeIndexedDb(hooks = {}) {
       return new Request(id);
     }
     getAll() {
-      return new Request([...this.rows.values()].map((row) => structuredClone(row)));
+      const req = new Request([...this.rows.values()].map((row) => structuredClone(row)));
+      // 真实 IDBRequest 是异步回调；history.js 的退化分支靠 onsuccess 取结果。
+      queueMicrotask(() => req.onsuccess?.());
+      return req;
     }
     openCursor() {
       const values = [...this.rows.values()].map((row) => structuredClone(row));

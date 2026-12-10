@@ -103,10 +103,18 @@ function toListItem(row) {
 export async function listRuns(limit = 80) {
   const db = await openDb();
   try {
+    // 两条分支都返回「投影后的条目数组」交给 run()（run 认 thenable，等它 settle）。
+    // getAll() 返回的是 IDBRequest 而不是 Promise —— 在它上面 .then 会 TypeError，
+    // 必须像游标分支那样挂 onsuccess / onerror。
     const items = await run(db, "readonly", (store) => {
       if (typeof store.openCursor !== "function") {
-        // 退化路径（老浏览器 / 测试替身）：仍可用，只是内存峰值高一些。
-        return store.getAll().then((rows) => rows.map(toListItem).filter(Boolean));
+        // 退化路径（老浏览器 / 精简实现）：整表一次读进内存再投影，仍可用，
+        // 只是内存峰值高一些。
+        return new Promise((resolve, reject) => {
+          const req = store.getAll();
+          req.onerror = () => reject(req.error || new Error("读取历史失败"));
+          req.onsuccess = () => resolve(req.result.map(toListItem).filter(Boolean));
+        });
       }
       return new Promise((resolve, reject) => {
         const out = [];

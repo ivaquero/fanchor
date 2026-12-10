@@ -118,7 +118,10 @@ const state = {
 
 // 每次请求都带超时：没有它，上游一挂 fetch 就永不 settle，state.busy 只在 finally
 // 复位，界面看着像死机。外部 signal（取消按钮）与内部超时合并成一个信号。
-async function api(path, body, { signal, timeoutMs = 30000 } = {}) {
+//
+// 这是全站唯一的出网入口：PDF（二进制响应）与首屏的两个 GET 复用不了 api()，
+// 但必须复用这套 signal + 超时 + 收尾，否则漏掉的分支一挂就永久停在「正在…」上。
+async function request(path, init = {}, { signal, timeoutMs = 30000 } = {}) {
   const ctl = new AbortController();
   const relay = () => ctl.abort(signal.reason);
   if (signal) {
@@ -129,18 +132,24 @@ async function api(path, body, { signal, timeoutMs = 30000 } = {}) {
     () => ctl.abort(new DOMException("请求超时", "TimeoutError")),
     timeoutMs,
   );
-  let res;
   try {
-    res = await fetch(path, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-      signal: ctl.signal,
-    });
+    return await fetch(path, { ...init, signal: ctl.signal });
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", relay);
   }
+}
+
+async function api(path, body, opts = {}) {
+  const res = await request(
+    path,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    },
+    opts,
+  );
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const detail = data.detail;
@@ -667,9 +676,11 @@ function renderWizardError(message) {
   const node = document.querySelector(".actions .error");
   if (node) {
     node.textContent = message;
-  } else if ($("#app .loading") || !document.querySelector(".wizard, .brief")) {
+  } else if ($("#app .loading") || !document.querySelector(".q, .brief")) {
     // 首屏 / 切语言时 #app 里只有 .loading，没有 .actions .error 可写：
     // 若只 toast，占位会永远停在「正在准备」。换成带重试入口的错误页。
+    // 这里查的是向导与简报的真实容器类名（仓库里没有 .wizard 这个类，
+    // 向导屏的签名是 .q 卡片；曾经写成 .wizard 时这一项永远为假）。
     $("#app").replaceChildren(
       el(
         "section",
@@ -912,11 +923,18 @@ async function savePdf(button) {
     button.textContent = "正在排版…";
   }
   try {
-    const res = await fetch("/api/pdf", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ lang: state.lang, md: state.md, filename: mdName() }),
-    });
+    // PDF 是二进制响应，套不进 api()（它会 res.json()），但走同一个 request()：
+    // 之前这里直接 fetch，服务端一挂按钮就永远停在「正在排版…」。typst 冷启动
+    // 慢，给 2 分钟；再久就当失败，让按钮恢复、把错误说给人听。
+    const res = await request(
+      "/api/pdf",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ lang: state.lang, md: state.md, filename: mdName() }),
+      },
+      { timeoutMs: 120000 },
+    );
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       // 建议由服务端给：编不出来该改稿子（422），装不上 typst 才该去打印（503）。
@@ -1209,9 +1227,12 @@ async function startFlow() {
   leaveFlow();
   try {
     if (!state.profiles.length) {
+      // 同样必须带超时：这两个是首屏唯二的请求，裸 fetch 一挂界面就永远停在
+      // 「正在读取语言配置…」，而且下面的 catch 只在抛错时才触发。
+      // 能力探测是可选的，超时按「没有模型」处理，不该拖住首屏。
       const [res, cap] = await Promise.all([
-        fetch("/api/profiles"),
-        fetch("/api/capabilities").catch(() => null),
+        request("/api/profiles", { method: "GET" }),
+        request("/api/capabilities", { method: "GET" }, { timeoutMs: 10000 }).catch(() => null),
       ]);
       if (!res.ok) throw new Error(`语言清单读取失败（${res.status}）`);
       state.profiles = await res.json();

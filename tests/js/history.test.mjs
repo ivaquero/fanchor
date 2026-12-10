@@ -93,6 +93,19 @@ describe("本机历史", () => {
     await assert.rejects(() => db.saveRun(row()), /配额已满/);
   });
 
+  it("库不支持游标时走退化路径，列表照样可用", async () => {
+    globalThis.indexedDB = makeFakeIndexedDb({ noCursor: true });
+    await db.saveRun(row({ created_at: "2026-11-01T10:00:00.000Z", title: "旧" }));
+    await db.saveRun(row({ created_at: "2026-11-30T10:00:00.000Z", title: "新" }));
+
+    const items = await db.listRuns();
+    assert.deepEqual(
+      items.map((run) => run.title),
+      ["新", "旧"],
+    );
+    assert.equal(items[0].md, undefined, "退化路径也不该把正文读进列表");
+  });
+
   it("损坏的非对象记录被跳过，不拖垮整个列表", async () => {
     globalThis.indexedDB = makeFakeIndexedDb();
     await db.saveRun(row({ title: "好的" }));

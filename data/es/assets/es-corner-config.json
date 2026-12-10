@@ -394,7 +394,9 @@
       "id": "outdoor",
       "label": "户外行走",
       "desc": "城市漫步 / 公园 / 集市：5 站，边走边谈，音量与安全优先",
-      "topics": ["vida_urbana"],
+      "topics": [
+        "vida_urbana"
+      ],
       "recommended_grammar": [
         {
           "id": "frag_interrog",
@@ -418,7 +420,9 @@
       "id": "museum",
       "label": "历史博物馆",
       "desc": "按展线走 5 站，年代与藏品背景为主，每站先观察再讨论；先定城市再定场馆",
-      "topics": ["lectura"],
+      "topics": [
+        "lectura"
+      ],
       "recommended_grammar": [
         {
           "id": "frag_pasados",
@@ -442,7 +446,9 @@
       "id": "gallery",
       "label": "艺术博物馆",
       "desc": "按展厅走 5 站，构图与色彩为主，每站先观察再讨论；先定城市再定场馆",
-      "topics": ["lectura"],
+      "topics": [
+        "lectura"
+      ],
       "recommended_grammar": [
         {
           "id": "adj_agreement",
@@ -466,7 +472,9 @@
       "id": "science",
       "label": "科技博物馆",
       "desc": "按展区走 5 站，原理与装置为主，每站先观察再讨论；先定城市再定场馆",
-      "topics": ["tecnologia"],
+      "topics": [
+        "tecnologia"
+      ],
       "recommended_grammar": [
         {
           "id": "mode_si",
@@ -490,7 +498,9 @@
       "id": "supermarket",
       "label": "超市购物",
       "desc": "按动线走 5 站：入口与推车、生鲜果蔬、冷藏乳品、粮油货架、收银台；每站先看价签再讨论，商品就是话题",
-      "topics": ["gastronomia"],
+      "topics": [
+        "gastronomia"
+      ],
       "recommended_grammar": [
         {
           "id": "frag_num",
@@ -512,9 +522,21 @@
     }
   ],
   "cities": [
-    { "id": "paris", "label": "París", "note": "Isla de Francia" },
-    { "id": "beijing", "label": "Pekín", "note": "中国" },
-    { "id": "shanghai", "label": "Shanghái", "note": "中国" }
+    {
+      "id": "paris",
+      "label": "París",
+      "note": "Isla de Francia"
+    },
+    {
+      "id": "beijing",
+      "label": "Pekín",
+      "note": "中国"
+    },
+    {
+      "id": "shanghai",
+      "label": "Shanghái",
+      "note": "中国"
+    }
   ],
   "venues": [
     {
@@ -745,7 +767,14 @@
       "source": "cities",
       "max_choices": 1,
       "depends_on": null,
-      "ask_if": { "key": "scenario", "in": ["museum", "gallery", "science"] },
+      "ask_if": {
+        "key": "scenario",
+        "in": [
+          "museum",
+          "gallery",
+          "science"
+        ]
+      },
       "allow_custom": true,
       "mode": "select"
     },
@@ -760,7 +789,14 @@
       "source": "venues",
       "max_choices": 1,
       "depends_on": null,
-      "ask_if": { "key": "scenario", "in": ["museum", "gallery", "science"] },
+      "ask_if": {
+        "key": "scenario",
+        "in": [
+          "museum",
+          "gallery",
+          "science"
+        ]
+      },
       "allow_custom": true,
       "mode": "select"
     },

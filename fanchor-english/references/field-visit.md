@@ -22,7 +22,7 @@
 
 ### 历史博物馆
 
-- 看展签：年代、出土地、材质——*Look at the label: where does this object come from?*
+- 看展签：年代、出土地、材质——_Look at the label: where does this object come from?_
 - 看陈列逻辑：同类器物按什么排（时间、地域、用途）。
 - 看修复痕迹：颜色不均、补配的部分。
 - 看「缺席」：展柜里的空白与说明牌上的「原件藏于他处」。
@@ -43,7 +43,7 @@
 
 ### 超市购物
 
-- 看价签：单价与每百克价、产地、促销起止——*Find a label: what does one kilo of this cost?*
+- 看价签：单价与每百克价、产地、促销起止——_Find a label: what does one kilo of this cost?_
 - 看排面：谁占了视线高度，自有品牌放在哪儿。
 - 看动线：为什么牛奶在最里面、收银台旁摆什么。
 - 看「缺席」：断货的货位、季节外的水果、贴了「临时缺货」的价签。
@@ -63,11 +63,11 @@
 
 配置里预置的三城九馆（表外场馆按上面的命名规则新建）：
 
-| 城市     | 历史博物馆                             | 艺术博物馆                       | 科技博物馆                                 |
-| -------- | -------------------------------------- | -------------------------------- | ------------------------------------------ |
-| London   | British Museum                         | Tate Modern                      | Science Museum                             |
-| Beijing  | National Museum of China               | UCCA Center for Contemporary Art | China Science and Technology Museum        |
-| Shanghai | Shanghai Museum                        | Power Station of Art             | Shanghai Science and Technology Museum     |
+| 城市     | 历史博物馆               | 艺术博物馆                       | 科技博物馆                             |
+| -------- | ------------------------ | -------------------------------- | -------------------------------------- |
+| London   | British Museum           | Tate Modern                      | Science Museum                         |
+| Beijing  | National Museum of China | UCCA Center for Contemporary Art | China Science and Technology Museum    |
+| Shanghai | Shanghai Museum          | Power Station of Art             | Shanghai Science and Technology Museum |
 
 这张表由 `corner_audit.py` 逐条核对：配置 `venues` 里的每个标签都必须在这里出现，加馆必须加行。
 
@@ -84,21 +84,21 @@
 
 场地定下后，语法点题把下表前几项置顶。这里只回答「现场怎么用」—— 语法点本身的讲法不在本包。
 
-| 场地             | 推荐点（短标签）                              | 现场怎么用                                                                     |
-| ---------------- | --------------------------------------------- | ------------------------------------------------------------------------------ |
-| 圆桌讨论（室内） | 让步与转折 · 承接与反驳 · 假设与建议          | 先接住对方的话（*I see your point, but…*），再提反例（*What if…?*）            |
-| 户外行走         | 现场指认 · 横向比较 · 假设与建议              | 指着说（*this square* / *that building*），比完再给建议（*we could…*）         |
-| 历史博物馆       | 年代与背景 · 藏品被动态 · 限定展品            | 讲年代用过去时；讲藏品用被动态（*was cast in the 15th century*）               |
-| 艺术博物馆       | 作品对比 · 画面并置 · 推断与评价              | 两幅并置（*this one…, that one…*），先描述再推测（*it must be…*）              |
-| 科技博物馆       | 原理推演 · 假设实验 · 装置被动态              | 推演用零条件句（*if you press this, it…*），反事实用第二条件                   |
-| 超市购物         | 份量表达 · 价格与数量 · 询价与请求 · 同类比较 | 数得清才说得清（*a pack of* / *much* / *many*），再报价问价，最后同类比        |
+| 场地             | 推荐点（短标签）                              | 现场怎么用                                                              |
+| ---------------- | --------------------------------------------- | ----------------------------------------------------------------------- |
+| 圆桌讨论（室内） | 让步与转折 · 承接与反驳 · 假设与建议          | 先接住对方的话（_I see your point, but…_），再提反例（_What if…?_）     |
+| 户外行走         | 现场指认 · 横向比较 · 假设与建议              | 指着说（_this square_ / _that building_），比完再给建议（_we could…_）  |
+| 历史博物馆       | 年代与背景 · 藏品被动态 · 限定展品            | 讲年代用过去时；讲藏品用被动态（_was cast in the 15th century_）        |
+| 艺术博物馆       | 作品对比 · 画面并置 · 推断与评价              | 两幅并置（_this one…, that one…_），先描述再推测（_it must be…_）       |
+| 科技博物馆       | 原理推演 · 假设实验 · 装置被动态              | 推演用零条件句（_if you press this, it…_），反事实用第二条件            |
+| 超市购物         | 份量表达 · 价格与数量 · 询价与请求 · 同类比较 | 数得清才说得清（_a pack of_ / _much_ / _many_），再报价问价，最后同类比 |
 
 推荐之外的点照样能练；场地只决定先练哪个，不决定能练哪个。
 
 ## 默认话题
 
 五类实地场地各带一个默认话题（`scenarios[].topics`），场地一落定就写进 state，话题题因此不问：
-户外 → *Urban life*，历史博物馆 / 艺术博物馆 → *Reading*，科技博物馆 → *Technology*，超市购物 → *Food*。
+户外 → _Urban life_，历史博物馆 / 艺术博物馆 → _Reading_，科技博物馆 → _Technology_，超市购物 → _Food_。
 理由很直接：站上谈什么由眼前的空间决定，再让用户在十几个话题里挑一个与展线无关的，只会把主持词拉偏。
 
 要换就在出简报前覆盖：
@@ -139,19 +139,19 @@ submit("topics", ["Food"], replace=True)
 
 观察指令（祈使句，一次只指一个对象）：
 
-- *Look at this panel: what do you notice first?*
-- *Find the three most damaged objects in this case.*
-- *Compare these two paintings: which one catches your eye first?*
-- *Find the price tag on this shelf: what does one kilo actually cost?*
+- _Look at this panel: what do you notice first?_
+- _Find the three most damaged objects in this case._
+- _Compare these two paintings: which one catches your eye first?_
+- _Find the price tag on this shelf: what does one kilo actually cost?_
 
 解说引出（两三句，只给讨论所需的事实）：
 
-- *This room dates from 1890; these pieces were already on display here then.*
-- *The artist returned to this motif three times, each time in a different colour.*
-- *Milk sits at the back on purpose: you walk past everything else to reach it.*
+- _This room dates from 1890; these pieces were already on display here then._
+- _The artist returned to this motif three times, each time in a different colour._
+- _Milk sits at the back on purpose: you walk past everything else to reach it._
 
 讨论引出（接站点题目）：
 
-- *Now, standing right next to it: does that change how you see it?*
-- *And if this device did not exist, what would we do instead?*
-- *With the basket in your hand: would you still buy the same thing?*
+- _Now, standing right next to it: does that change how you see it?_
+- _And if this device did not exist, what would we do instead?_
+- _With the basket in your hand: would you still buy the same thing?_

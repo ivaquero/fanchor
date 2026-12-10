@@ -86,19 +86,19 @@
 
 | 场地             | 推荐点（短标签）                              | 现场怎么用                                                                    |
 | ---------------- | --------------------------------------------- | ----------------------------------------------------------------------------- |
-| 圆桌讨论（室内） | 观点与让步 · 让步反驳 · 回指与承接            | 先接住对方的话（*Certes…, mais…*），再回指（*ce que vous dites*）             |
-| 户外行走         | 现场指认 · 横向比较 · 假设与建议              | 指着说（*cette place-ci* / *ce bâtiment-là*），比完再给建议（*on pourrait…*） |
-| 历史博物馆       | 年代与背景 · 藏品被动态 · 限定展品            | 讲年代分 PC / IMP；讲藏品用被动态（*a été fondu au XVe siècle*）              |
-| 艺术博物馆       | 形容词叠用 · 作品对比 · 并置两幅              | 两幅并置（*celui-ci…, celui-là…*），叠两个形容词再收一个判断                  |
-| 科技博物馆       | 原理推演 · 假设实验 · 装置被动态              | 推演用 *si + présent → futur*，反事实用条件式过去时                           |
-| 超市购物         | 价格与数量 · 份量表达 · 询价与请求 · 同类比较 | 报价用数字与量词，份量靠 *en* / *y*，问价用命令式与条件式                     |
+| 圆桌讨论（室内） | 观点与让步 · 让步反驳 · 回指与承接            | 先接住对方的话（_Certes…, mais…_），再回指（_ce que vous dites_）             |
+| 户外行走         | 现场指认 · 横向比较 · 假设与建议              | 指着说（_cette place-ci_ / _ce bâtiment-là_），比完再给建议（_on pourrait…_） |
+| 历史博物馆       | 年代与背景 · 藏品被动态 · 限定展品            | 讲年代分 PC / IMP；讲藏品用被动态（_a été fondu au XVe siècle_）              |
+| 艺术博物馆       | 形容词叠用 · 作品对比 · 并置两幅              | 两幅并置（_celui-ci…, celui-là…_），叠两个形容词再收一个判断                  |
+| 科技博物馆       | 原理推演 · 假设实验 · 装置被动态              | 推演用 _si + présent → futur_，反事实用条件式过去时                           |
+| 超市购物         | 价格与数量 · 份量表达 · 询价与请求 · 同类比较 | 报价用数字与量词，份量靠 _en_ / _y_，问价用命令式与条件式                     |
 
 推荐之外的点照样能练；场地只决定先练哪个，不决定能练哪个。
 
 ## 默认话题
 
 五类实地场地各带一个默认话题（`scenarios[].topics`），场地一落定就写进 state，话题题因此不问：
-户外 → *Vie urbaine*，历史博物馆 / 艺术博物馆 → *Lecture*，科技博物馆 → *Technologie*，超市购物 → *Gastronomie*。
+户外 → _Vie urbaine_，历史博物馆 / 艺术博物馆 → _Lecture_，科技博物馆 → _Technologie_，超市购物 → _Gastronomie_。
 理由很直接：站上谈什么由眼前的空间决定，再让用户在十几个话题里挑一个与展线无关的，只会把主持词拉偏。
 
 要换就在出简报前覆盖：
@@ -139,19 +139,19 @@ submit("topics", ["Gastronomie"], replace=True)
 
 观察指令（命令式现在时，一次只指一个对象）：
 
-- *Regardez ce panneau : que remarquez-vous en premier ?*
-- *Repérez les trois objets les plus abîmés de cette vitrine.*
-- *Comparez ces deux tableaux : lequel attire d'abord votre regard ?*
-- *Regardez l'étiquette de ce rayon : combien coûte le kilo ?*
+- _Regardez ce panneau : que remarquez-vous en premier ?_
+- _Repérez les trois objets les plus abîmés de cette vitrine._
+- _Comparez ces deux tableaux : lequel attire d'abord votre regard ?_
+- _Regardez l'étiquette de ce rayon : combien coûte le kilo ?_
 
 解说引出（两三句，只给讨论所需的事实）：
 
-- *Cette salle date de 1890 ; à l'époque, on exposait déjà ces pièces ici.*
-- *L'artiste a repris ce motif trois fois, chaque fois dans une couleur différente.*
-- *Le lait est au fond exprès : on passe devant tout le reste pour y arriver.*
+- _Cette salle date de 1890 ; à l'époque, on exposait déjà ces pièces ici._
+- _L'artiste a repris ce motif trois fois, chaque fois dans une couleur différente._
+- _Le lait est au fond exprès : on passe devant tout le reste pour y arriver._
 
 讨论引出（接站点题目）：
 
-- *Maintenant, à deux pas de l'objet : qu'est-ce que cela change pour vous ?*
-- *Et si ce dispositif n'existait pas, comment ferait-on ?*
-- *Le panier à la main : est-ce que vous prendriez encore la même chose ?*
+- _Maintenant, à deux pas de l'objet : qu'est-ce que cela change pour vous ?_
+- _Et si ce dispositif n'existait pas, comment ferait-on ?_
+- _Le panier à la main : est-ce que vous prendriez encore la même chose ?_

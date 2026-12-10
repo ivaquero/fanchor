@@ -13,14 +13,14 @@
 
 **按需跳读**（这是一份参考手册，不必从头读）：
 
-| 你要做的事                             | 直接看                                                    |
-| -------------------------------------- | --------------------------------------------------------- |
-| 改配置选项 / 加场地、语法点、场馆      | `JSON 字段结构`、`顶层键的消费方`、`本包实例取值`         |
-| 查某个字段被谁读、改了会断哪里         | `顶层键的消费方`、`question_plan`、`style.i18n`           |
-| 理解 intake 状态机、题号与 submit 行为 | `question_plan`、`JSON ↔ skill 主体数据接口与调用约定`    |
-| 改引擎代码（三包同步的那份）           | `解析层 scripts/corner_config.py`、`运行时管线`           |
-| 排查上次选择为什么没记住               | `运行期记忆（包外状态）`                                  |
-| 查审计为什么红                         | `技能包文件清单`末尾的五段说明、`SKILL.md`「踩坑点」      |
+| 你要做的事                             | 直接看                                                 |
+| -------------------------------------- | ------------------------------------------------------ |
+| 改配置选项 / 加场地、语法点、场馆      | `JSON 字段结构`、`顶层键的消费方`、`本包实例取值`      |
+| 查某个字段被谁读、改了会断哪里         | `顶层键的消费方`、`question_plan`、`style.i18n`        |
+| 理解 intake 状态机、题号与 submit 行为 | `question_plan`、`JSON ↔ skill 主体数据接口与调用约定` |
+| 改引擎代码（三包同步的那份）           | `解析层 scripts/corner_config.py`、`运行时管线`        |
+| 排查上次选择为什么没记住               | `运行期记忆（包外状态）`                               |
+| 查审计为什么红                         | `技能包文件清单`末尾的五段说明、`SKILL.md`「踩坑点」   |
 
 ## 技能包标准布局
 
@@ -148,7 +148,7 @@ assets/fr-corner-config.json   唯一数据源（可选项 + 提问编排 + 风�
   "duration_minutes": 90,
   "max_grammar_primary": 2,
   "max_topics": 2,
-  "level_range": ["B1","B2","C1","C2"],
+  "level_range": ["B1", "B2", "C1", "C2"],
   "level_mixed_label": "混合（B1–C2）",
   "ask_options_per_question": 6,
   "questions_max_per_call": 4,
@@ -547,19 +547,19 @@ session = init_skill()  # 等价：加载 + 构造 SkillSession
 
 | 语法点      | 易（B1）骨架                                 | 中（B2）骨架                                 | 难（C1 / C2）骨架                                    |
 | ----------- | -------------------------------------------- | -------------------------------------------- | ---------------------------------------------------- |
-| 复合过去时  | *Qu'est-ce que tu as fait à propos de {S} ?* | *Raconte une anecdote concernant {S}.*       | *En quoi {S} a-t-il changé ta vision des choses ?*   |
-| 条件式      | *Si tu avais…, que ferais-tu pour {S} ?*     | *Que conseillerais-tu à quelqu'un sur {S} ?* | *Et si {S} n'existait plus, comment vivrions-nous ?* |
-| 虚拟式      | *Il faut que tu… pour {S}.*                  | *Je doute que {S} soit facile.*              | *Bien qu'on dise que {S}, …*                         |
-| 命令式      | *Donne-moi trois conseils pour {S}.*         | *Conseille-nous : comment réussir {S} ?*     | *Quel ton adopter pour ordonner {S} ?*               |
-| 比较级      | *Préfères-tu {S} ou {S2} ?*                  | *En quoi {S} est-il meilleur que {S2} ?*     | *Quel modèle de {S} l'emporte ?*                     |
-| 介词 à / de | *De quoi parle-t-on quand on dit {S} ?*      | *C'est à / de {S} que je pense.*             | *À quel point {S} t'appartient-il ?*                 |
-| 疑问句      | *Que penses-tu de {S} ?*                     | *Comment expliques-tu {S} ?*                 | *Jusqu'où irait-on pour {S} ?*                       |
-| 宾语代词    | *Tu l'as fait pour {S} ?*                    | *On nous l'a expliqué à propos de {S}.*      | *Ce qu'on en a retenu de {S}…*                       |
-| 将来时      | *Que feras-tu pour {S} ?*                    | *Quand commenceras-tu {S} ?*                 | *À quoi ressemblera {S} dans dix ans ?*              |
-| en / y      | *Tu en as beaucoup parlé, de {S}.*           | *J'y pense souvent, à {S}.*                  | *En tirer parti de {S} : comment ?*                  |
-| 被动        | *{S} est souvent mal compris.*               | *Cela a été décidé à propos de {S}.*         | *Comment {S} est-il perçu par la société ?*          |
-| 连词从句    | *Parce que {S}…*                             | *Bien que {S}, …*                            | *À condition que {S}, que ferions-nous ?*            |
-| 数字 / 量词 | *Combien de {S} ?*                           | *La plupart des {S} sont…*                   | *Quel est le juste équilibre de {S} ?*               |
-| 现在分词    | *En {S}, on apprend…*                        | *{S}, c'est en agissant qu'on comprend.*     | *Tout en {S}, il faut aussi…*                        |
+| 复合过去时  | _Qu'est-ce que tu as fait à propos de {S} ?_ | _Raconte une anecdote concernant {S}._       | _En quoi {S} a-t-il changé ta vision des choses ?_   |
+| 条件式      | _Si tu avais…, que ferais-tu pour {S} ?_     | _Que conseillerais-tu à quelqu'un sur {S} ?_ | _Et si {S} n'existait plus, comment vivrions-nous ?_ |
+| 虚拟式      | _Il faut que tu… pour {S}._                  | _Je doute que {S} soit facile._              | _Bien qu'on dise que {S}, …_                         |
+| 命令式      | _Donne-moi trois conseils pour {S}._         | _Conseille-nous : comment réussir {S} ?_     | _Quel ton adopter pour ordonner {S} ?_               |
+| 比较级      | _Préfères-tu {S} ou {S2} ?_                  | _En quoi {S} est-il meilleur que {S2} ?_     | _Quel modèle de {S} l'emporte ?_                     |
+| 介词 à / de | _De quoi parle-t-on quand on dit {S} ?_      | _C'est à / de {S} que je pense._             | _À quel point {S} t'appartient-il ?_                 |
+| 疑问句      | _Que penses-tu de {S} ?_                     | _Comment expliques-tu {S} ?_                 | _Jusqu'où irait-on pour {S} ?_                       |
+| 宾语代词    | _Tu l'as fait pour {S} ?_                    | _On nous l'a expliqué à propos de {S}._      | _Ce qu'on en a retenu de {S}…_                       |
+| 将来时      | _Que feras-tu pour {S} ?_                    | _Quand commenceras-tu {S} ?_                 | _À quoi ressemblera {S} dans dix ans ?_              |
+| en / y      | _Tu en as beaucoup parlé, de {S}._           | _J'y pense souvent, à {S}._                  | _En tirer parti de {S} : comment ?_                  |
+| 被动        | _{S} est souvent mal compris._               | _Cela a été décidé à propos de {S}._         | _Comment {S} est-il perçu par la société ?_          |
+| 连词从句    | _Parce que {S}…_                             | _Bien que {S}, …_                            | _À condition que {S}, que ferions-nous ?_            |
+| 数字 / 量词 | _Combien de {S} ?_                           | _La plupart des {S} sont…_                   | _Quel est le juste équilibre de {S} ?_               |
+| 现在分词    | _En {S}, on apprend…_                        | _{S}, c'est en agissant qu'on comprend._     | _Tout en {S}, il faut aussi…_                        |
 
 > 骨架仅供启发；实际生成时结合话题与所选水平微调。

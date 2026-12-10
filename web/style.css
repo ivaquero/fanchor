@@ -382,6 +382,39 @@ a {
   text-transform: uppercase;
 }
 
+/* 兜底屏：加载失败 / 启动失败时 app.js 会整屏换成它（.error-page 此前只在
+   JS 里出现过，样式一直没写，等于用浏览器默认排版）。和 .brief 同一种纸层，
+   但左边压一道告警色，表明这一屏是「停下来等你重试」而不是内容。 */
+.error-page {
+  margin: var(--sp-7) 0 0;
+  padding: var(--sp-5);
+  border: 1px solid var(--line-rule);
+  border-left: 2px solid var(--warn);
+  border-radius: var(--radius-lift);
+  background: var(--paper-lift);
+  box-shadow: var(--shadow-lift);
+}
+
+.error-page h2 {
+  margin: 0;
+  color: var(--warn);
+  font-family: var(--serif);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.error-page p {
+  margin: var(--sp-3) 0 0;
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+
+.error-page + .actions {
+  margin-top: var(--sp-4);
+}
+
 /* 标题区：小眼睛标签 → 大字标题 → 右侧窄栏导语（报纸的「副栏」） */
 .sheet-head {
   display: grid;

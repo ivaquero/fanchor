@@ -13,14 +13,14 @@
 
 **按需跳读**（这是一份参考手册，不必从头读）：
 
-| 你要做的事                             | 直接看                                                    |
-| -------------------------------------- | --------------------------------------------------------- |
-| 改配置选项 / 加场地、语法点、场馆      | `JSON 字段结构`、`顶层键的消费方`、`本包实例取值`         |
-| 查某个字段被谁读、改了会断哪里         | `顶层键的消费方`、`question_plan`、`style.i18n`           |
-| 理解 intake 状态机、题号与 submit 行为 | `question_plan`、`JSON ↔ skill 主体数据接口与调用约定`    |
-| 改引擎代码（三包同步的那份）           | `解析层 scripts/corner_config.py`、`运行时管线`           |
-| 排查上次选择为什么没记住               | `运行期记忆（包外状态）`                                  |
-| 查审计为什么红                         | `技能包文件清单`末尾的五段说明、`SKILL.md`「踩坑点」      |
+| 你要做的事                             | 直接看                                                 |
+| -------------------------------------- | ------------------------------------------------------ |
+| 改配置选项 / 加场地、语法点、场馆      | `JSON 字段结构`、`顶层键的消费方`、`本包实例取值`      |
+| 查某个字段被谁读、改了会断哪里         | `顶层键的消费方`、`question_plan`、`style.i18n`        |
+| 理解 intake 状态机、题号与 submit 行为 | `question_plan`、`JSON ↔ skill 主体数据接口与调用约定` |
+| 改引擎代码（三包同步的那份）           | `解析层 scripts/corner_config.py`、`运行时管线`        |
+| 排查上次选择为什么没记住               | `运行期记忆（包外状态）`                               |
+| 查审计为什么红                         | `技能包文件清单`末尾的五段说明、`SKILL.md`「踩坑点」   |
 
 ## 技能包标准布局
 
@@ -148,7 +148,7 @@ assets/es-corner-config.json   唯一数据源（可选项 + 提问编排 + 风�
   "duration_minutes": 90,
   "max_grammar_primary": 2,
   "max_topics": 2,
-  "level_range": ["B1","B2","C1","C2"],
+  "level_range": ["B1", "B2", "C1", "C2"],
   "level_mixed_label": "混合（B1–C2）",
   "ask_options_per_question": 6,
   "questions_max_per_call": 4,
@@ -557,20 +557,20 @@ session = init_skill()  # 等价：加载 + 构造 SkillSession
 
 | 语法点           | 易（B1）骨架                         | 中（B2）骨架                                | 难（C1 / C2）骨架                                |
 | ---------------- | ------------------------------------ | ------------------------------------------- | ------------------------------------------------ |
-| 简单过去时       | *¿Qué hiciste respecto a {S}?*       | *Cuenta una anécdota sobre {S}.*            | *¿En qué cambió {S} tu manera de ver las cosas?* |
-| 未完成过去时     | *¿Qué hacías de niño con {S}?*       | *Describe cómo era {S} antes.*              | *¿Cómo ha evolucionado {S} con el tiempo?*       |
-| 条件式           | *Si tuvieras…, ¿qué harías con {S}?* | *¿Qué le aconsejarías a alguien sobre {S}?* | *¿Y si {S} no existiera, cómo viviríamos?*       |
-| 虚拟式           | *Es necesario que… para {S}.*        | *Dudo que {S} sea fácil.*                   | *Aunque digan que {S},…*                         |
-| 比较级           | *¿Prefieres {S} o {S2}?*             | *¿En qué es {S} mejor que {S2}?*            | *¿Qué modelo de {S} se impone?*                  |
-| ser vs estar     | *¿Cómo es {S}?*                      | *¿Cómo está {S} hoy?*                       | *¿En qué estado quedó {S}?*                      |
-| por vs para      | *¿Para qué sirve {S}?*               | *¿Por qué importa {S}?*                     | *¿Hasta qué punto cambia {S} por/debido a algo?* |
-| 疑问句           | *¿Qué opinas de {S}?*                | *¿Cómo explicas {S}?*                       | *¿Hasta dónde llegarías por {S}?*                |
-| 宾语代词         | *¿Lo has hecho por {S}?*             | *Nos lo explicaron sobre {S}.*              | *Lo que se ha sacado de {S}…*                    |
-| 将来时           | *¿Qué harás con {S}?*                | *¿Cuándo empezarás {S}?*                    | *¿Cómo será {S} dentro de diez años?*            |
-| 人称 a           | *¿A quién admiras respecto a {S}?*   | *¿A quién le contarías {S}?*                | *¿A qué personas afecta {S}?*                    |
-| 被动             | *{S} suele malinterpretarse.*        | *Se ha decidido algo sobre {S}.*            | *¿Cómo percibe la sociedad {S}?*                 |
-| 连词从句         | *Porque {S}…*                        | *Aunque {S},…*                              | *A condición de que {S}, ¿qué haríamos?*         |
-| 数字 / 量词      | *¿Cuántos/as {S}?*                   | *La mayoría de los {S} son…*                | *¿Cuál es el equilibrio justo de {S}?*           |
-| gerundio（进行） | *Haciendo {S}, se aprende…*          | *{S} se entiende actuando.*                 | *Sigue haciendo {S}, pero…*                      |
+| 简单过去时       | _¿Qué hiciste respecto a {S}?_       | _Cuenta una anécdota sobre {S}._            | _¿En qué cambió {S} tu manera de ver las cosas?_ |
+| 未完成过去时     | _¿Qué hacías de niño con {S}?_       | _Describe cómo era {S} antes._              | _¿Cómo ha evolucionado {S} con el tiempo?_       |
+| 条件式           | _Si tuvieras…, ¿qué harías con {S}?_ | _¿Qué le aconsejarías a alguien sobre {S}?_ | _¿Y si {S} no existiera, cómo viviríamos?_       |
+| 虚拟式           | _Es necesario que… para {S}._        | _Dudo que {S} sea fácil._                   | _Aunque digan que {S},…_                         |
+| 比较级           | _¿Prefieres {S} o {S2}?_             | _¿En qué es {S} mejor que {S2}?_            | _¿Qué modelo de {S} se impone?_                  |
+| ser vs estar     | _¿Cómo es {S}?_                      | _¿Cómo está {S} hoy?_                       | _¿En qué estado quedó {S}?_                      |
+| por vs para      | _¿Para qué sirve {S}?_               | _¿Por qué importa {S}?_                     | _¿Hasta qué punto cambia {S} por/debido a algo?_ |
+| 疑问句           | _¿Qué opinas de {S}?_                | _¿Cómo explicas {S}?_                       | _¿Hasta dónde llegarías por {S}?_                |
+| 宾语代词         | _¿Lo has hecho por {S}?_             | _Nos lo explicaron sobre {S}._              | _Lo que se ha sacado de {S}…_                    |
+| 将来时           | _¿Qué harás con {S}?_                | _¿Cuándo empezarás {S}?_                    | _¿Cómo será {S} dentro de diez años?_            |
+| 人称 a           | _¿A quién admiras respecto a {S}?_   | _¿A quién le contarías {S}?_                | _¿A qué personas afecta {S}?_                    |
+| 被动             | _{S} suele malinterpretarse._        | _Se ha decidido algo sobre {S}._            | _¿Cómo percibe la sociedad {S}?_                 |
+| 连词从句         | _Porque {S}…_                        | _Aunque {S},…_                              | _A condición de que {S}, ¿qué haríamos?_         |
+| 数字 / 量词      | _¿Cuántos/as {S}?_                   | _La mayoría de los {S} son…_                | _¿Cuál es el equilibrio justo de {S}?_           |
+| gerundio（进行） | _Haciendo {S}, se aprende…_          | _{S} se entiende actuando._                 | _Sigue haciendo {S}, pero…_                      |
 
 > 骨架仅供启发；实际生成时结合话题与所选水平微调。

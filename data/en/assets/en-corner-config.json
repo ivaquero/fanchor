@@ -15,96 +15,221 @@
     "duration_minutes": 90,
     "max_grammar_primary": 2,
     "max_topics": 2,
-    "level_range": ["B1", "B2", "C1", "C2"],
+    "level_range": [
+      "B1",
+      "B2",
+      "C1",
+      "C2"
+    ],
     "level_mixed_label": "混合（B1–C2）",
     "ask_options_per_question": 6,
     "questions_max_per_call": 4,
-    "hint_words_range": [3, 5]
+    "hint_words_range": [
+      3,
+      5
+    ]
   },
   "grammar_points": {
     "tense_aspect": {
       "id": "tense_aspect",
       "label": "时态与体",
       "children": [
-        { "id": "ta_present_simple_cont", "label": "一般现在时 vs 现在进行时" },
-        { "id": "ta_past_simple_cont", "label": "一般过去时 vs 过去进行时" },
-        { "id": "ta_present_perfect", "label": "现在完成时（for / since / just / already / yet）" },
-        { "id": "ta_past_perfect", "label": "过去完成时（叙事先后）" },
-        { "id": "ta_future_forms", "label": "将来表达（will / going to / 现在进行时表将来）" },
-        { "id": "ta_used_to_would", "label": "used to / would（过去习惯）" }
+        {
+          "id": "ta_present_simple_cont",
+          "label": "一般现在时 vs 现在进行时"
+        },
+        {
+          "id": "ta_past_simple_cont",
+          "label": "一般过去时 vs 过去进行时"
+        },
+        {
+          "id": "ta_present_perfect",
+          "label": "现在完成时（for / since / just / already / yet）"
+        },
+        {
+          "id": "ta_past_perfect",
+          "label": "过去完成时（叙事先后）"
+        },
+        {
+          "id": "ta_future_forms",
+          "label": "将来表达（will / going to / 现在进行时表将来）"
+        },
+        {
+          "id": "ta_used_to_would",
+          "label": "used to / would（过去习惯）"
+        }
       ]
     },
     "modals": {
       "id": "modals",
       "label": "情态动词",
       "children": [
-        { "id": "mo_ability_obligation", "label": "能力与义务（can / could / must / have to / should）" },
-        { "id": "mo_deduction", "label": "推测（must be / may be / might be / can't be）" },
-        { "id": "mo_past_modal", "label": "情态动词 + have done（should have / must have / could have）" },
-        { "id": "mo_requests", "label": "请求与许可（Could you… / May I… / Do you mind…）" }
+        {
+          "id": "mo_ability_obligation",
+          "label": "能力与义务（can / could / must / have to / should）"
+        },
+        {
+          "id": "mo_deduction",
+          "label": "推测（must be / may be / might be / can't be）"
+        },
+        {
+          "id": "mo_past_modal",
+          "label": "情态动词 + have done（should have / must have / could have）"
+        },
+        {
+          "id": "mo_requests",
+          "label": "请求与许可（Could you… / May I… / Do you mind…）"
+        }
       ]
     },
     "conditionals": {
       "id": "conditionals",
       "label": "条件与假设",
       "children": [
-        { "id": "co_zero_first", "label": "零条件与第一条件（if + 现在时，主句用现在 / will）" },
-        { "id": "co_second", "label": "第二条件（if + 过去时，主句 would + 原形）" },
-        { "id": "co_third_mixed", "label": "第三条件与混合条件（would have done）" },
-        { "id": "co_wish_if_only", "label": "wish / if only（与现在、过去、将来相反）" },
-        { "id": "co_unless", "label": "unless / otherwise / in case" }
+        {
+          "id": "co_zero_first",
+          "label": "零条件与第一条件（if + 现在时，主句用现在 / will）"
+        },
+        {
+          "id": "co_second",
+          "label": "第二条件（if + 过去时，主句 would + 原形）"
+        },
+        {
+          "id": "co_third_mixed",
+          "label": "第三条件与混合条件（would have done）"
+        },
+        {
+          "id": "co_wish_if_only",
+          "label": "wish / if only（与现在、过去、将来相反）"
+        },
+        {
+          "id": "co_unless",
+          "label": "unless / otherwise / in case"
+        }
       ]
     },
     "clauses": {
       "id": "clauses",
       "label": "从句与连接",
       "children": [
-        { "id": "cl_relative", "label": "关系从句（defining / non-defining；who / which / whose / where）" },
-        { "id": "cl_participle", "label": "分词从句（-ing / -ed 作状语与定语）" },
-        { "id": "cl_reported", "label": "间接引语与时态后移" },
-        { "id": "cl_concession", "label": "让步与对比（although / though / despite / whereas）" },
-        { "id": "cl_noun", "label": "名词性从句（that / whether / what）" }
+        {
+          "id": "cl_relative",
+          "label": "关系从句（defining / non-defining；who / which / whose / where）"
+        },
+        {
+          "id": "cl_participle",
+          "label": "分词从句（-ing / -ed 作状语与定语）"
+        },
+        {
+          "id": "cl_reported",
+          "label": "间接引语与时态后移"
+        },
+        {
+          "id": "cl_concession",
+          "label": "让步与对比（although / though / despite / whereas）"
+        },
+        {
+          "id": "cl_noun",
+          "label": "名词性从句（that / whether / what）"
+        }
       ]
     },
     "nouns_articles": {
       "id": "nouns_articles",
       "label": "名词与冠词",
       "children": [
-        { "id": "na_articles", "label": "冠词（a / an / the / 零冠词）" },
-        { "id": "na_countability", "label": "可数性（much / many / few / little / a piece of）" },
-        { "id": "na_quantifiers", "label": "限定词（some / any / both / each / every / all）" },
-        { "id": "na_possessive", "label": "所有格与复合名词（’s / of / a two-hour walk）" }
+        {
+          "id": "na_articles",
+          "label": "冠词（a / an / the / 零冠词）"
+        },
+        {
+          "id": "na_countability",
+          "label": "可数性（much / many / few / little / a piece of）"
+        },
+        {
+          "id": "na_quantifiers",
+          "label": "限定词（some / any / both / each / every / all）"
+        },
+        {
+          "id": "na_possessive",
+          "label": "所有格与复合名词（’s / of / a two-hour walk）"
+        }
       ]
     },
     "verb_patterns": {
       "id": "verb_patterns",
       "label": "动词搭配与语态",
       "children": [
-        { "id": "vp_gerund_infinitive", "label": "动名词 vs 不定式（enjoy doing / want to do / stop doing）" },
-        { "id": "vp_phrasal", "label": "短语动词（take off / put up with / look forward to）" },
-        { "id": "vp_prep_verb", "label": "介词动词与形容词 + 介词（depend on / afraid of）" },
-        { "id": "vp_causative", "label": "使役（have / get sth done / make sb do）" },
-        { "id": "vp_passive", "label": "被动语态（各时态 + by 短语的取舍）" }
+        {
+          "id": "vp_gerund_infinitive",
+          "label": "动名词 vs 不定式（enjoy doing / want to do / stop doing）"
+        },
+        {
+          "id": "vp_phrasal",
+          "label": "短语动词（take off / put up with / look forward to）"
+        },
+        {
+          "id": "vp_prep_verb",
+          "label": "介词动词与形容词 + 介词（depend on / afraid of）"
+        },
+        {
+          "id": "vp_causative",
+          "label": "使役（have / get sth done / make sb do）"
+        },
+        {
+          "id": "vp_passive",
+          "label": "被动语态（各时态 + by 短语的取舍）"
+        }
       ]
     },
     "fragments": {
       "id": "fragments",
       "label": "常用碎片语法点（可单独勾选，均源自上述章节）",
       "children": [
-        { "id": "fr_comparatives", "label": "比较级与最高级（as…as / the most / far less）" },
-        { "id": "fr_questions", "label": "疑问句与附加疑问（tag questions / indirect questions）" },
-        { "id": "fr_discourse", "label": "话语标记（however / in fact / to be honest / on the other hand）" },
-        { "id": "fr_ellipsis", "label": "省略与替代（so do I / neither did she / one / ones）" },
-        { "id": "fr_numbers", "label": "数字、时间与量度表达" }
+        {
+          "id": "fr_comparatives",
+          "label": "比较级与最高级（as…as / the most / far less）"
+        },
+        {
+          "id": "fr_questions",
+          "label": "疑问句与附加疑问（tag questions / indirect questions）"
+        },
+        {
+          "id": "fr_discourse",
+          "label": "话语标记（however / in fact / to be honest / on the other hand）"
+        },
+        {
+          "id": "fr_ellipsis",
+          "label": "省略与替代（so do I / neither did she / one / ones）"
+        },
+        {
+          "id": "fr_numbers",
+          "label": "数字、时间与量度表达"
+        }
       ]
     }
   },
   "participant_levels": [
-    { "id": "B1", "label": "B1" },
-    { "id": "B2", "label": "B2" },
-    { "id": "C1", "label": "C1" },
-    { "id": "C2", "label": "C2" },
-    { "id": "mixed", "label": "混合（B1–C2）" }
+    {
+      "id": "B1",
+      "label": "B1"
+    },
+    {
+      "id": "B2",
+      "label": "B2"
+    },
+    {
+      "id": "C1",
+      "label": "C1"
+    },
+    {
+      "id": "C2",
+      "label": "C2"
+    },
+    {
+      "id": "mixed",
+      "label": "混合（B1–C2）"
+    }
   ],
   "scales": [
     {
@@ -142,20 +267,76 @@
     }
   ],
   "topic_pool": [
-    { "id": "travel", "label": "Travel", "desc": "假期、理想目的地、旅途中的意外" },
-    { "id": "food", "label": "Food", "desc": "家乡菜、餐厅体验、饮食习惯" },
-    { "id": "cinema", "label": "Cinema", "desc": "最近看的作品、偏好类型、观影习惯" },
-    { "id": "music", "label": "Music", "desc": "音乐口味、现场演出、音乐与生活" },
-    { "id": "sport", "label": "Sport", "desc": "日常锻炼、观看比赛、体育精神" },
-    { "id": "environment", "label": "Environment", "desc": "垃圾分类、低碳生活、气候行动" },
-    { "id": "work", "label": "Work", "desc": "职业选择、远程办公、职场文化" },
-    { "id": "family", "label": "Family", "desc": "亲情、友谊、代际差异" },
-    { "id": "festivals", "label": "Festivals", "desc": "节庆记忆、习俗对比、送礼" },
-    { "id": "technology", "label": "Technology", "desc": "社交媒体、人工智能、数字生活" },
-    { "id": "reading", "label": "Reading", "desc": "书籍、展览、创作与审美" },
-    { "id": "urban_life", "label": "Urban life", "desc": "交通、邻里、城市与乡村" },
-    { "id": "learning_english", "label": "Learning English", "desc": "学习动机、难点、方法与资源" },
-    { "id": "learning_chinese", "label": "Learning Chinese", "desc": "学习经历、口语练习、方法交流" }
+    {
+      "id": "travel",
+      "label": "Travel",
+      "desc": "假期、理想目的地、旅途中的意外"
+    },
+    {
+      "id": "food",
+      "label": "Food",
+      "desc": "家乡菜、餐厅体验、饮食习惯"
+    },
+    {
+      "id": "cinema",
+      "label": "Cinema",
+      "desc": "最近看的作品、偏好类型、观影习惯"
+    },
+    {
+      "id": "music",
+      "label": "Music",
+      "desc": "音乐口味、现场演出、音乐与生活"
+    },
+    {
+      "id": "sport",
+      "label": "Sport",
+      "desc": "日常锻炼、观看比赛、体育精神"
+    },
+    {
+      "id": "environment",
+      "label": "Environment",
+      "desc": "垃圾分类、低碳生活、气候行动"
+    },
+    {
+      "id": "work",
+      "label": "Work",
+      "desc": "职业选择、远程办公、职场文化"
+    },
+    {
+      "id": "family",
+      "label": "Family",
+      "desc": "亲情、友谊、代际差异"
+    },
+    {
+      "id": "festivals",
+      "label": "Festivals",
+      "desc": "节庆记忆、习俗对比、送礼"
+    },
+    {
+      "id": "technology",
+      "label": "Technology",
+      "desc": "社交媒体、人工智能、数字生活"
+    },
+    {
+      "id": "reading",
+      "label": "Reading",
+      "desc": "书籍、展览、创作与审美"
+    },
+    {
+      "id": "urban_life",
+      "label": "Urban life",
+      "desc": "交通、邻里、城市与乡村"
+    },
+    {
+      "id": "learning_english",
+      "label": "Learning English",
+      "desc": "学习动机、难点、方法与资源"
+    },
+    {
+      "id": "learning_chinese",
+      "label": "Learning Chinese",
+      "desc": "学习经历、口语练习、方法交流"
+    }
   ],
   "scenarios": [
     {
@@ -163,76 +344,167 @@
       "label": "圆桌讨论（室内）",
       "desc": "室内围坐，30 题 3 部分，平等圆桌（默认）",
       "recommended_grammar": [
-        { "id": "cl_concession", "short": "让步与转折" },
-        { "id": "fr_discourse", "short": "承接与反驳" },
-        { "id": "co_second", "short": "假设与建议" }
+        {
+          "id": "cl_concession",
+          "short": "让步与转折"
+        },
+        {
+          "id": "fr_discourse",
+          "short": "承接与反驳"
+        },
+        {
+          "id": "co_second",
+          "short": "假设与建议"
+        }
       ]
     },
     {
       "id": "outdoor",
       "label": "户外行走",
       "desc": "城市漫步 / 公园 / 集市：5 站，边走边谈，音量与安全优先",
-      "topics": ["urban_life"],
+      "topics": [
+        "urban_life"
+      ],
       "recommended_grammar": [
-        { "id": "na_articles", "short": "现场指认" },
-        { "id": "fr_comparatives", "short": "横向比较" },
-        { "id": "co_zero_first", "short": "假设与建议" },
-        { "id": "ta_present_simple_cont", "short": "即时描述" }
+        {
+          "id": "na_articles",
+          "short": "现场指认"
+        },
+        {
+          "id": "fr_comparatives",
+          "short": "横向比较"
+        },
+        {
+          "id": "co_zero_first",
+          "short": "假设与建议"
+        },
+        {
+          "id": "ta_present_simple_cont",
+          "short": "即时描述"
+        }
       ]
     },
     {
       "id": "museum",
       "label": "历史博物馆",
       "desc": "按展线走 5 站，年代与藏品背景为主，每站先观察再讨论；先定城市再定场馆",
-      "topics": ["reading"],
+      "topics": [
+        "reading"
+      ],
       "recommended_grammar": [
-        { "id": "ta_past_simple_cont", "short": "年代与背景" },
-        { "id": "vp_passive", "short": "藏品被动态" },
-        { "id": "cl_relative", "short": "限定展品" },
-        { "id": "na_articles", "short": "指认单件" }
+        {
+          "id": "ta_past_simple_cont",
+          "short": "年代与背景"
+        },
+        {
+          "id": "vp_passive",
+          "short": "藏品被动态"
+        },
+        {
+          "id": "cl_relative",
+          "short": "限定展品"
+        },
+        {
+          "id": "na_articles",
+          "short": "指认单件"
+        }
       ]
     },
     {
       "id": "gallery",
       "label": "艺术博物馆",
       "desc": "按展厅走 5 站，构图与色彩为主，每站先观察再讨论；先定城市再定场馆",
-      "topics": ["reading"],
+      "topics": [
+        "reading"
+      ],
       "recommended_grammar": [
-        { "id": "fr_comparatives", "short": "作品对比" },
-        { "id": "cl_participle", "short": "画面并置" },
-        { "id": "mo_deduction", "short": "推断与评价" },
-        { "id": "na_articles", "short": "指认单件" }
+        {
+          "id": "fr_comparatives",
+          "short": "作品对比"
+        },
+        {
+          "id": "cl_participle",
+          "short": "画面并置"
+        },
+        {
+          "id": "mo_deduction",
+          "short": "推断与评价"
+        },
+        {
+          "id": "na_articles",
+          "short": "指认单件"
+        }
       ]
     },
     {
       "id": "science",
       "label": "科技博物馆",
       "desc": "按展区走 5 站，原理与装置为主，每站先观察再讨论；先定城市再定场馆",
-      "topics": ["technology"],
+      "topics": [
+        "technology"
+      ],
       "recommended_grammar": [
-        { "id": "co_zero_first", "short": "原理推演" },
-        { "id": "co_second", "short": "假设实验" },
-        { "id": "vp_passive", "short": "装置被动态" },
-        { "id": "ta_future_forms", "short": "应用前景" }
+        {
+          "id": "co_zero_first",
+          "short": "原理推演"
+        },
+        {
+          "id": "co_second",
+          "short": "假设实验"
+        },
+        {
+          "id": "vp_passive",
+          "short": "装置被动态"
+        },
+        {
+          "id": "ta_future_forms",
+          "short": "应用前景"
+        }
       ]
     },
     {
       "id": "supermarket",
       "label": "超市购物",
       "desc": "按动线走 5 站：入口与推车、生鲜果蔬、冷藏乳品、粮油货架、收银台；每站先观察价签再讨论，商品就是话题",
-      "topics": ["food"],
+      "topics": [
+        "food"
+      ],
       "recommended_grammar": [
-        { "id": "na_countability", "short": "份量表达" },
-        { "id": "fr_numbers", "short": "价格与数量" },
-        { "id": "mo_requests", "short": "询价与请求" },
-        { "id": "fr_comparatives", "short": "同类比较" }
+        {
+          "id": "na_countability",
+          "short": "份量表达"
+        },
+        {
+          "id": "fr_numbers",
+          "short": "价格与数量"
+        },
+        {
+          "id": "mo_requests",
+          "short": "询价与请求"
+        },
+        {
+          "id": "fr_comparatives",
+          "short": "同类比较"
+        }
       ]
     }
   ],
   "cities": [
-    { "id": "london", "label": "London", "note": "英国" },
-    { "id": "beijing", "label": "Beijing", "note": "中国" },
-    { "id": "shanghai", "label": "Shanghai", "note": "中国" }
+    {
+      "id": "london",
+      "label": "London",
+      "note": "英国"
+    },
+    {
+      "id": "beijing",
+      "label": "Beijing",
+      "note": "中国"
+    },
+    {
+      "id": "shanghai",
+      "label": "Shanghai",
+      "note": "中国"
+    }
   ],
   "venues": [
     {
@@ -300,37 +572,118 @@
     }
   ],
   "field_visit": {
-    "applies_to": ["outdoor", "museum", "gallery", "science", "supermarket"],
+    "applies_to": [
+      "outdoor",
+      "museum",
+      "gallery",
+      "science",
+      "supermarket"
+    ],
     "stations": 5,
     "minutes_per_station": 14,
-    "questions_per_station": [2, 3],
+    "questions_per_station": [
+      2,
+      3
+    ],
     "station_rhythm": [
-      { "phase": "observation", "label": "观察", "minutes": 5 },
-      { "phase": "context", "label": "解说", "minutes": 3 },
-      { "phase": "discussion", "label": "讨论", "minutes": 6 }
+      {
+        "phase": "observation",
+        "label": "观察",
+        "minutes": 5
+      },
+      {
+        "phase": "context",
+        "label": "解说",
+        "minutes": 3
+      },
+      {
+        "phase": "discussion",
+        "label": "讨论",
+        "minutes": 6
+      }
     ],
     "time_allocation": [
-      { "phase": "accueil", "label": "集合与路线讲介", "pct": 0.089, "minutes": 8 },
-      { "phase": "station", "label": "站点走访（5 站）", "pct": 0.778, "minutes": 70 },
-      { "phase": "cloture", "label": "收尾", "pct": 0.133, "minutes": 12 }
+      {
+        "phase": "accueil",
+        "label": "集合与路线讲介",
+        "pct": 0.089,
+        "minutes": 8
+      },
+      {
+        "phase": "station",
+        "label": "站点走访（5 站）",
+        "pct": 0.778,
+        "minutes": 70
+      },
+      {
+        "phase": "cloture",
+        "label": "收尾",
+        "pct": 0.133,
+        "minutes": 12
+      }
     ]
   },
   "time_allocation": [
-    { "phase": "ouverture", "label": "开场", "pct": 0.111, "minutes": 10 },
-    { "phase": "brise_glace", "label": "破冰", "pct": 0.067, "minutes": 6 },
-    { "phase": "theme", "label": "话题引入", "pct": 0.156, "minutes": 14 },
-    { "phase": "discussion", "label": "讨论（含 30 题 · 3 部分）", "pct": 0.555, "minutes": 50 },
-    { "phase": "cloture", "label": "结语", "pct": 0.111, "minutes": 10 }
+    {
+      "phase": "ouverture",
+      "label": "开场",
+      "pct": 0.111,
+      "minutes": 10
+    },
+    {
+      "phase": "brise_glace",
+      "label": "破冰",
+      "pct": 0.067,
+      "minutes": 6
+    },
+    {
+      "phase": "theme",
+      "label": "话题引入",
+      "pct": 0.156,
+      "minutes": 14
+    },
+    {
+      "phase": "discussion",
+      "label": "讨论（含 30 题 · 3 部分）",
+      "pct": 0.555,
+      "minutes": 50
+    },
+    {
+      "phase": "cloture",
+      "label": "结语",
+      "pct": 0.111,
+      "minutes": 10
+    }
   ],
   "vocab_targets": {
-    "B1": [25, 35],
-    "B2": [28, 40],
-    "C1": [40, 55],
-    "C2": [40, 55],
-    "mixed": [25, 55]
+    "B1": [
+      25,
+      35
+    ],
+    "B2": [
+      28,
+      40
+    ],
+    "C1": [
+      40,
+      55
+    ],
+    "C2": [
+      40,
+      55
+    ],
+    "mixed": [
+      25,
+      55
+    ]
   },
   "exam": {
-    "levels": ["CEFR B1", "CEFR B2", "CEFR C1", "CEFR C2"],
+    "levels": [
+      "CEFR B1",
+      "CEFR B2",
+      "CEFR C1",
+      "CEFR C2"
+    ],
     "rules": "按目标产出语法定级；混合水平每部分内保持 B1→C2 梯度，避免连续同档；最高档用 CEFR C1，CEFR C2 仅在用户明确要求 C1+/C2 时出现。",
     "rubric": [
       {
@@ -382,7 +735,14 @@
       "source": "cities",
       "max_choices": 1,
       "depends_on": null,
-      "ask_if": { "key": "scenario", "in": ["museum", "gallery", "science"] },
+      "ask_if": {
+        "key": "scenario",
+        "in": [
+          "museum",
+          "gallery",
+          "science"
+        ]
+      },
       "allow_custom": true,
       "mode": "select"
     },
@@ -397,7 +757,14 @@
       "source": "venues",
       "max_choices": 1,
       "depends_on": null,
-      "ask_if": { "key": "scenario", "in": ["museum", "gallery", "science"] },
+      "ask_if": {
+        "key": "scenario",
+        "in": [
+          "museum",
+          "gallery",
+          "science"
+        ]
+      },
       "allow_custom": true,
       "mode": "select"
     },

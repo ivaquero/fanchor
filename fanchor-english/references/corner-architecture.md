@@ -93,13 +93,13 @@ identity.py ──> profile.py ──> corner_config.load_config()
 
 | 语法点         | 第 1–3 题（B1）                                | 第 4–7 题（B1–B2）                                                 | 第 8–10 题（B2–C2）                                     |
 | -------------- | ---------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------- |
-| 时态与体       | 描述一次经历：*What did you do last…?*         | 对比两个时间点：*How has it changed since…?*                       | 反事实：*What would have happened if…?*                 |
-| 情态动词       | 能力与许可：*Can you…? Do you have to…?*       | 推测：*Why might someone…?*                                        | 评价：*Should we have…? What must they be thinking?*    |
-| 条件与假设     | 真实条件：*If it rains, what will you do?*     | 假设：*If you could change one thing about {S}, what would it be?* | 反事实：*Had you known, would you still have…?*         |
-| 从句与连接     | 限定：*Which {S} do you mean — the one that…?* | 让步：*Although…, do you still…?*                                  | 名词性从句：*What strikes you most is that…*            |
-| 名词与冠词     | 指认：*Where is the…? Is there a…?*            | 量化：*How much / many…?*                                          | 抽象：*What does {S} mean to society?*                  |
-| 动词搭配与语态 | 搭配：*Do you enjoy…? When did you stop…?*     | 短语动词：*What do you put up with at…?*                           | 被动与使役：*How is {S} affected by…? Who has it done?* |
-| 常用碎片       | 比较：*Is {S} better than it used to be?*      | 疑问与省略：*So do I — and you?*                                   | 话语标记：*However…, on the other hand…*                |
+| 时态与体       | 描述一次经历：_What did you do last…?_         | 对比两个时间点：_How has it changed since…?_                       | 反事实：_What would have happened if…?_                 |
+| 情态动词       | 能力与许可：_Can you…? Do you have to…?_       | 推测：_Why might someone…?_                                        | 评价：_Should we have…? What must they be thinking?_    |
+| 条件与假设     | 真实条件：_If it rains, what will you do?_     | 假设：_If you could change one thing about {S}, what would it be?_ | 反事实：_Had you known, would you still have…?_         |
+| 从句与连接     | 限定：_Which {S} do you mean — the one that…?_ | 让步：_Although…, do you still…?_                                  | 名词性从句：_What strikes you most is that…_            |
+| 名词与冠词     | 指认：_Where is the…? Is there a…?_            | 量化：_How much / many…?_                                          | 抽象：_What does {S} mean to society?_                  |
+| 动词搭配与语态 | 搭配：_Do you enjoy…? When did you stop…?_     | 短语动词：_What do you put up with at…?_                           | 被动与使役：_How is {S} affected by…? Who has it done?_ |
+| 常用碎片       | 比较：_Is {S} better than it used to be?_      | 疑问与省略：_So do I — and you?_                                   | 话语标记：_However…, on the other hand…_                |
 
 ## 两处「逐字节相同」的约定
 

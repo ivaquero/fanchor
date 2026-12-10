@@ -85,7 +85,7 @@ python scripts/corner_audit.py           # schema / 身份 / 文档 ↔ 配置 /
   - ① 从 `topic_pool` 题库勾选；
   - ② 选「🎲 随机选一个」，由 `random_topics()` 从题库抽取；
   - ③ 直接输入自定义话题（`allow_custom`）。
-  用户若在消息里已给话题，以其为准，不再追问。
+    用户若在消息里已给话题，以其为准，不再追问。
 - **非圆桌不问话题**：Q1 选定户外 / 历史博物馆 / 艺术博物馆 / 科技博物馆 / 超市购物后，话题取该场地的默认值，
   Q7 直接跳过（见「默认话题（非圆桌场地）」）；要换就 `submit("topics", [...], replace=True)`。
 
@@ -470,10 +470,10 @@ slug 化标签命名（`museum-vienne-kunsthistorisches-museum.json`），命名
 
 通用引导句（可复用，把 {S} 替换为本次话题）：
 
-- 开场引出：*Passons à la partie suivante : {S}.*
-- 逐题过渡：*À tour de rôle, répondez :* / *Et vous, qu'en pensez-vous ?*
-- 递进示例：*Parlez de {S} selon votre expérience.* → *Qu'est-ce qui a marqué votre {S} ?*
-  → *Faut-il changer notre rapport à {S} ?*
+- 开场引出：_Passons à la partie suivante : {S}._
+- 逐题过渡：_À tour de rôle, répondez :_ / _Et vous, qu'en pensez-vous ?_
+- 递进示例：_Parlez de {S} selon votre expérience._ → _Qu'est-ce qui a marqué votre {S} ?_
+  → _Faut-il changer notre rapport à {S} ?_
 
 ### 按语法点的题型骨架（通用，可替换话题）
 

@@ -43,7 +43,7 @@
 
 ### 超市购物
 
-- 看价签：单价与每公斤价、产地、促销起止——*Mira la etiqueta: ¿cuánto cuesta el kilo?*
+- 看价签：单价与每公斤价、产地、促销起止——_Mira la etiqueta: ¿cuánto cuesta el kilo?_
 - 看排面：谁占了视线高度，自有品牌放在哪儿。
 - 看动线：为什么牛奶在最里面、收银台旁摆什么。
 - 看「缺席」：断货的货位、季节外的水果、贴了「临时缺货」的价签。
@@ -86,19 +86,19 @@
 
 | 场地             | 推荐点（短标签）                              | 现场怎么用                                                               |
 | ---------------- | --------------------------------------------- | ------------------------------------------------------------------------ |
-| 圆桌讨论（室内） | 观点与让步 · 让步反驳 · 回指与承接            | 先接住对方的话（*Es cierto, pero…*），再回指（*lo que dices*）           |
-| 户外行走         | 问路与指认 · 横向比较 · 假设与建议            | 指着说（*esta plaza* / *ese edificio*），比完给建议（*podríamos…*）      |
-| 历史博物馆       | 年代与背景 · 藏品被动态 · 限定展品            | 讲年代分 indefinido / imperfecto；藏品用 *fue fundido en el siglo XV*    |
-| 艺术博物馆       | 形容词叠用 · 作品对比 · 指代作品              | 两幅并置（*esta…, aquella…*），叠两个形容词再收一个判断（*lo veo más…*） |
-| 科技博物馆       | 原理推演 · 假设实验 · 装置说明                | 推演用 *si + presente → futuro*，反事实用条件式过去时                    |
-| 超市购物         | 价格与数量 · 份量表达 · 询价与请求 · 同类比较 | 报价用数字与量词，份量靠 *hay* / *tener que*，问价用命令式               |
+| 圆桌讨论（室内） | 观点与让步 · 让步反驳 · 回指与承接            | 先接住对方的话（_Es cierto, pero…_），再回指（_lo que dices_）           |
+| 户外行走         | 问路与指认 · 横向比较 · 假设与建议            | 指着说（_esta plaza_ / _ese edificio_），比完给建议（_podríamos…_）      |
+| 历史博物馆       | 年代与背景 · 藏品被动态 · 限定展品            | 讲年代分 indefinido / imperfecto；藏品用 _fue fundido en el siglo XV_    |
+| 艺术博物馆       | 形容词叠用 · 作品对比 · 指代作品              | 两幅并置（_esta…, aquella…_），叠两个形容词再收一个判断（_lo veo más…_） |
+| 科技博物馆       | 原理推演 · 假设实验 · 装置说明                | 推演用 _si + presente → futuro_，反事实用条件式过去时                    |
+| 超市购物         | 价格与数量 · 份量表达 · 询价与请求 · 同类比较 | 报价用数字与量词，份量靠 _hay_ / _tener que_，问价用命令式               |
 
 推荐之外的点照样能练；场地只决定先练哪个，不决定能练哪个。
 
 ## 默认话题
 
 五类实地场地各带一个默认话题（`scenarios[].topics`），场地一落定就写进 state，话题题因此不问：
-户外 → *La vida urbana*，历史博物馆 / 艺术博物馆 → *La lectura*，科技博物馆 → *La tecnología*，超市购物 → *La gastronomía*。
+户外 → _La vida urbana_，历史博物馆 / 艺术博物馆 → _La lectura_，科技博物馆 → _La tecnología_，超市购物 → _La gastronomía_。
 理由很直接：站上谈什么由眼前的空间决定，再让用户在十几个话题里挑一个与展线无关的，只会把主持词拉偏。
 
 要换就在出简报前覆盖：
@@ -139,19 +139,19 @@ submit("topics", ["La gastronomía"], replace=True)
 
 观察指令（命令式现在时，一次只指一个对象）：
 
-- *Miren este panel: ¿qué les llama la atención primero?*
-- *Fíjense en los tres objetos más deteriorados de esta vitrina.*
-- *Comparen estos dos cuadros: ¿cuál atrae antes su mirada?*
-- *Miren la etiqueta de este estante: ¿cuánto cuesta el kilo?*
+- _Miren este panel: ¿qué les llama la atención primero?_
+- _Fíjense en los tres objetos más deteriorados de esta vitrina._
+- _Comparen estos dos cuadros: ¿cuál atrae antes su mirada?_
+- _Miren la etiqueta de este estante: ¿cuánto cuesta el kilo?_
 
 解说引出（两三句，只给讨论所需的事实）：
 
-- *Esta sala es de 1890; ya entonces se exponían aquí estas piezas.*
-- *El artista repitió este motivo tres veces, cada vez en otro color.*
-- *La leche está al fondo a propósito: pasas por delante de todo lo demás.*
+- _Esta sala es de 1890; ya entonces se exponían aquí estas piezas._
+- _El artista repitió este motivo tres veces, cada vez en otro color._
+- _La leche está al fondo a propósito: pasas por delante de todo lo demás._
 
 讨论引出（接站点题目）：
 
-- *Ahora, delante del objeto: ¿qué cambia para ustedes?*
-- *Y si este dispositivo no existiera, ¿cómo lo haríamos?*
-- *Con la cesta en la mano: ¿seguirían comprando lo mismo?*
+- _Ahora, delante del objeto: ¿qué cambia para ustedes?_
+- _Y si este dispositivo no existiera, ¿cómo lo haríamos?_
+- _Con la cesta en la mano: ¿seguirían comprando lo mismo?_
