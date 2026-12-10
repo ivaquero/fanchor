@@ -72,10 +72,19 @@ describe("本机历史", () => {
   });
 
   it("id 由时间与随机后缀组成，同一毫秒也不撞", async () => {
-    const stamp = new Date("2026-11-30T14:53:54");
+    // 用 Z 结尾：newId 走 UTC 分量，这条断言在任何时区的机器上都成立。
+    const stamp = new Date("2026-11-30T14:53:54Z");
     const ids = new Set(Array.from({ length: 20 }, () => db.newId(stamp)));
     assert.equal(ids.size, 20);
     assert.ok(db.newId(stamp).startsWith("20261130-145354-"));
+  });
+
+  it("id 前缀与 created_at 同为 UTC，换时区也不错位", async () => {
+    const saved = await db.saveRun(row({ created_at: "2026-11-30T14:53:54.000Z" }));
+    assert.ok(
+      saved.id.startsWith("20261130-145354-"),
+      `id 前缀应等于 created_at 的 UTC 时间，实际 ${saved.id}`,
+    );
   });
 
   it("浏览器不给 IndexedDB 时说人话，而不是抛原生 TypeError", async () => {
@@ -91,6 +100,25 @@ describe("本机历史", () => {
   it("事务中止（配额满）时拒绝，saveRun 不会假装成功", async () => {
     globalThis.indexedDB = makeFakeIndexedDb({ transactionError: "配额已满" });
     await assert.rejects(() => db.saveRun(row()), /配额已满/);
+  });
+
+  it("事务中止且游标请求同时失败：按事务错误拒绝，不产生未处理拒绝", async () => {
+    const stray = [];
+    const collect = (err) => stray.push(err);
+    process.on("unhandledRejection", collect);
+    try {
+      globalThis.indexedDB = makeFakeIndexedDb({
+        transactionError: "配额已满",
+        cursorError: "游标读取失败",
+      });
+      // 外层以事务错误为准（onerror/onabort 一定触发）。
+      await assert.rejects(() => db.listRuns(), /配额已满/);
+      // 内层游标 Promise 的拒绝必须已被接管：让它有时间冒泡成未处理拒绝。
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.deepEqual(stray, [], `出现了未处理拒绝：${stray.map(String).join(", ")}`);
+    } finally {
+      process.off("unhandledRejection", collect);
+    }
   });
 
   it("库不支持游标时走退化路径，列表照样可用", async () => {

@@ -46,6 +46,10 @@ function run(db, mode, work) {
     const tx = db.transaction(STORE, mode);
     const outcome = work(tx.objectStore(STORE));
     const isPromise = outcome && typeof outcome.then === "function";
+    // 事务被中止时 oncomplete 根本不触发，只在里面挂处理会让内层 Promise 的拒绝
+    // 无人接管（表现为 unhandledRejection）。先占一个处理位：失败判定仍由
+    // onerror / onabort 给事务错误（比内层的「读取历史失败」更准），这里只负责接管。
+    if (isPromise) outcome.catch(() => {});
     tx.oncomplete = () => {
       if (isPromise) outcome.then(resolve, reject);
       else resolve(outcome ? outcome.result : undefined);
@@ -59,11 +63,15 @@ function hex(bytes) {
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** `20261130-145354-a2ada1`：按时间可排序，跟之前服务端生成的 id 长一个样。 */
+/** `20261130-145354-a2ada1`：跟之前服务端生成的 id 长一个样。
+ *  时间分量取 UTC —— `created_at` 存的是 `toISOString()`（UTC），排序也按它走；
+ *  用本地分量会让 id 前缀比真实时刻偏一个时区（东八区偏 8 小时）。 */
 export function newId(date = new Date()) {
   const pad = (n) => String(n).padStart(2, "0");
-  const stamp = [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join("");
-  const clock = [pad(date.getHours()), pad(date.getMinutes()), pad(date.getSeconds())].join("");
+  const ymd = [date.getUTCFullYear(), pad(date.getUTCMonth() + 1), pad(date.getUTCDate())];
+  const hms = [pad(date.getUTCHours()), pad(date.getUTCMinutes()), pad(date.getUTCSeconds())];
+  const stamp = ymd.join("");
+  const clock = hms.join("");
   const bytes = new Uint8Array(3);
   if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes);
   else for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);

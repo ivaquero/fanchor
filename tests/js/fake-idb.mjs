@@ -7,6 +7,8 @@
 export function makeFakeIndexedDb(hooks = {}) {
   const databases = new Map();
   // hooks.openError / hooks.transactionError 供测试注入：打开失败、事务中止/配额满。
+  // hooks.cursorError 让游标请求失败，与 transactionError 同时用可复现
+  // 「事务中止 + 游标请求也报错」这条双失败路径。
   // hooks.noCursor 关掉游标，模拟不支持 openCursor 的老浏览器 / 精简实现，
   // 用来逼 history.js 的 getAll 退化分支上场。
 
@@ -41,6 +43,12 @@ export function makeFakeIndexedDb(hooks = {}) {
       const req = new Request(undefined);
       let i = 0;
       const step = () => {
+        if (hooks.cursorError) {
+          // 真实场景：事务被中止（配额满）时，在途的游标请求也会一起失败。
+          req.error = new Error(hooks.cursorError);
+          queueMicrotask(() => req.onerror?.());
+          return;
+        }
         if (i >= values.length) {
           req.result = null;
           queueMicrotask(() => req.onsuccess?.());

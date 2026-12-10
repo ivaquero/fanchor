@@ -1041,7 +1041,13 @@ function fmtTime(iso) {
 
 // 只写本机：服务端已经没有任何存储，发布、重启、换沙箱都碰不到这份数据。
 async function saveRun(snap) {
-  if (!state.md || state.md === state.savedMd) return;
+  if (!state.md) return;
+  if (state.md === state.savedMd) {
+    // 同一流程里内容没变，不存第二条 —— 但必须说一声，否则界面既没「已存到本机」
+    // 也没别的反馈，人只会以为按钮坏了。
+    toast("这一版已经存过，不再重复存档");
+    return;
+  }
   // 存档语言固定用生成时的快照，不用此刻的 state.lang（切语言后可能已经变了）。
   const lang = snap?.lang || state.lang;
   try {
@@ -1220,6 +1226,9 @@ async function removeRun(run) {
 // 否则请求没完，按钮已从 DOM 移除，state.busy 卡死，后续生成再点不动。
 function leaveFlow() {
   state.genToken += 1;
+  // 换流程就是一次新的存档意图：savedMd 不清的话，重走「用样例走通」拿到的还是
+  // 同一份确定性内容（/api/mock 每次都一样），会被去重静默跳过——既没记录也没提示。
+  state.savedMd = "";
   state.activeAbort?.();
 }
 
