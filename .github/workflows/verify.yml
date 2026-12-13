@@ -34,3 +34,20 @@ jobs:
 
       - name: 闸门
         run: uv run python tools/verify_all.py --strict
+
+      - name: 打包语言包
+        # 包内 scripts/ 与 assets/ 已从版本库移除，克隆下来是空壳 —— 可分发的
+        # 自包含整包只能由 CI 构建产出，所以把 tarball 作为制品上传。
+        # 闸门已经跑过 build_packages，这里只是再确认一次可重复构建且不残留缓存。
+        run: |
+          uv run python tools/build_packages.py --force
+          for pkg in fanchor-english fanchor-french fanchor-spanish; do
+            tar --exclude='__pycache__' --exclude='*.pyc' -czf "$pkg.tar.gz" "$pkg"
+          done
+          ls -l fanchor-*.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fanchor-packages
+          path: fanchor-*.tar.gz
+          retention-days: 30

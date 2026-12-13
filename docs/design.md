@@ -401,12 +401,20 @@ python scripts/corner_skill.py selftest   # intake 状态机自检
 
 ## 门禁与 CI
 
-`tools/verify_all.py` 是唯一的入口（28 步）：
+语言包不再把引擎与数据各存三份副本：`fanchor-<lang>/scripts/`（引擎 8 个文件）与
+`fanchor-<lang>/assets/`（配置、题库、schema）全部是 `tools/build_packages.py` 的产物，
+只有 `scripts/identity.py` 是每包手写的身份文件。判定依据是实测——按 `sync_core` 的规则
+重建出的 52 个文件与仓库现状**逐字节相同、零差异**，所以副本承载的独有信息为 0。
+`tools/verify_all.py` 的第一步负责物化，因此干净 clone 只要跑闸门就能自愈；
+`build_packages.py` 默认**不覆盖**与主源不同的已有文件（那意味着有人直接改了生成物），
+需要以主源为准时显式 `--force`。
+
+`tools/verify_all.py` 是唯一的入口（29 步）：
 
 ```mermaid
 flowchart TB
     G["uv run python tools/verify_all.py"]
-    G --> A["同步与一致性（引擎 · schema · 语言数据）<br/>sync_core --check · parity_check"]
+    G --> A["构建与一致性<br/>build_packages · sync_core --check · parity_check"]
     G --> B["三包 × 4<br/>配置 · 题库 · 审计 · 自检"]
     G --> C["代码质量<br/>执行位 · ruff check · ruff format · ty"]
     G --> D["依赖与前端<br/>deps_check · oxlint · oxfmt"]
@@ -417,7 +425,7 @@ flowchart TB
     D --> R
     E --> R
     R -->|"是"| RED["红灯：摘要列出失败步骤"]
-    R -->|"否"| GREEN["绿灯：28/28"]
+    R -->|"否"| GREEN["绿灯：29/29"]
     CI["GitHub Actions<br/>verify.yml --strict"] -.->|"缺工具也算失败"| G
 ```
 
@@ -428,7 +436,7 @@ flowchart TB
 `--strict` 有个盲区值得记住：它拦「跳过」，拦不到「没被加进步骤表」。行尾与两个表格
 步骤原先挂在 `.workbuddy/tools/`（gitignore），CI 里那些文件不存在，于是整个步骤根本
 没被构造出来 —— 闸门在 CI 上悄悄只有 24 步，还报绿。现在 `eolcheck.py` / `tablecheck.py`
-已纳入 `tools/`，三个文档类步骤无条件加入，本地与 CI 都是 28 步。
+已纳入 `tools/`，三个文档类步骤无条件加入，本地与 CI 都是 29 步。
 
 这一步的意义只有一条：拦住「本机绿、线上炸」。上次 `target-version` 写成 `py314`
 就是这样漏过去的 —— Windows 上看不见的问题（文件执行位、行尾差异、PEP 758 语法压缩），

@@ -1,4 +1,4 @@
-"""一键闸门：把三个 fanchor 语言包的检查按固定顺序跑一遍，最后给一张摘要。
+"""一键闸门：先物化语言包的构建产物，再把三个 fanchor 的检查按固定顺序跑一遍。
 
 为什么要有它：闸门有十来组，分散在 SKILL.md、架构文档与工作记录里。漏跑一组
 不会报错，只会让「改完是绿的」变成「我记得跑过」——上一轮就漏跑过三组。
@@ -16,7 +16,7 @@
 
 行尾与表格两步曾挂在 `.workbuddy/tools/`（工作区私有、被 gitignore），于是 CI 里
 它们根本不「存在」——`--strict` 只拦「跳过」，拦不到「没被加入」。两个脚本现在移进
-`tools/` 纳入版本库，28 步在本地与 CI 完全一致；`--strict` 仍用来拦「工具没装成」
+`tools/` 纳入版本库，29 步在本地与 CI 完全一致；`--strict` 仍用来拦「工具没装成」
 （例如 CI 里 ruff 没装上），否则闸门会悄悄变短却仍报绿。"""
 
 from __future__ import annotations
@@ -74,6 +74,9 @@ def _table_files() -> tuple[str, ...]:
 
 def build_steps() -> list[Step]:
     out = [
+        # 包内 scripts/ 与 assets/ 是构建产物（不进版本库），必须最先物化：
+        # 后面「双生包一致性」「各包审计/配置/题库/自检」「ruff / ty」全都读这些路径。
+        Step("构建包", (sys.executable, "tools/build_packages.py")),
         Step("引擎同步", (sys.executable, "tools/sync_core.py", "--check")),
         Step("双生包一致性", (sys.executable, "tools/parity_check.py")),
         *_package_steps(),
@@ -124,6 +127,7 @@ def build_steps() -> list[Step]:
 # `--strict` 拦得住「跳过」，拦不住「没被加入」。这里钉住关键步骤必须在场。
 CRITICAL_STEPS = frozenset(
     {
+        "构建包",
         "引擎同步",
         "双生包一致性",
         "执行位",

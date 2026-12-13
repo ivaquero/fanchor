@@ -28,3 +28,12 @@ fanchor-spanish/docs/
 
 # 发布工具写的应用标记（每个工作区一份，不入库）
 .wbapp_*.genie
+
+# 语言包内的构建产物：`scripts/` 来自 `engine/`，`assets/` 来自 `data/<lang>/assets/`
+# 与 `assets/*.schema.v1.json`，全部由 `python tools/build_packages.py` 按字节物化。
+# 主源与副本在仓库里存四遍是「双生包悄悄分叉」的根源，所以只跟踪主源。
+# 注意：目录本身不能用 `scripts/` 这种写法忽略，否则下面的 `!identity.py`
+# 反向例外不会生效（git 对被忽略目录不再下探）。
+fanchor-*/scripts/*
+!fanchor-*/scripts/identity.py
+fanchor-*/assets/

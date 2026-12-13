@@ -18,7 +18,9 @@
 
 - **Web 应用**：`server/` + `engine/` + `data/`，团队共用的在线版。
 - **技能包**：三个 `fanchor-<lang>/` 目录，整包复制进 `~/.workbuddy/skills/` 即可在对话里用。
-  引擎由根 `engine/` 同步过去、逐字节相同；改完引擎重跑 `tools/sync_core.py`，再复制一次，
+  包内 `scripts/` 与 `assets/` 是**构建产物**（不入库，只有 `scripts/identity.py` 手写）：
+  由 `uv run python tools/build_packages.py` 从根 `engine/`、`assets/`、`data/<lang>/`
+  按字节物化。改完主源重跑它（`tools/verify_all.py` 第一步会自动跑），再复制一次，
   然后**重启客户端**（技能清单常驻进程）。
 
 ## 该读哪份文档
@@ -38,7 +40,7 @@ README 只管上手与现状。深入某个问题时按这张表找，不必通�
 ```bash
 uv sync                    # 建 .venv 并装运行 + dev 依赖（Python 版本见 .python-version）
 uv run python run.py       # 启动；浏览器打开 http://127.0.0.1:8000
-uv run python tools/verify_all.py   # 改完跑闸门：28 步，末尾给摘要
+uv run python tools/verify_all.py   # 改完跑闸门：29 步，末尾给摘要（第一步自动构建包）
 ```
 
 前端是原生 JS/CSS，源码直出、**没有构建、没有 npm**：改 `web/` 后刷新页面即可，
@@ -68,7 +70,7 @@ fanchor/
 | BYOK（谁用谁掏额度）            | 完成：Key 随请求转发，不落盘不记录                   |
 | 历史记录                        | 完成：浏览器 IndexedDB，服务端零存储                 |
 | 访问控制                        | 无登录、无身份：平台分享码是唯一的门                 |
-| 质量门                          | 完成：28 步 + GitHub Actions（`--strict`）           |
+| 质量门                          | 完成：29 步 + GitHub Actions（`--strict`）           |
 | 发布                            | 已上线：<https://language-corner.app.workbuddy.host> |
 
 ### 三条使用边界
