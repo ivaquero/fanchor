@@ -36,8 +36,7 @@
     「内容没变但 ruff format --check 整文件 diff」的假故障。
 
 退出码：`0` 一致（或已同步）；`1` `--check` 查出漂移；`2` 主源或包布局不可用，
-工具自身跑不下去（此时「没报漂移」不代表一致）。
-"""
+工具自身跑不下去（此时「没报漂移」不代表一致）。"""
 
 from __future__ import annotations
 
@@ -62,6 +61,9 @@ ENGINE_EXTRA = ("profile.py",)
 
 # 引擎从 identity.py 读的名字。少一个就是运行时 ImportError，所以在同步这一步
 # 就拦下，而不是等某个包跑审计时才炸。
+# `identity.py` 必须提供的名字。少一个就是引擎在运行期抛 `AttributeError` /
+# `KeyError`，而 `--check` 却全绿 —— 这两项曾漏掉：`default_profile()` 要读
+# `EXAM_TAGS` 与 `INDEX_HEADING`（Web 端未配 profile.json 时的默认档案走这条路）。
 IDENTITY_NAMES = (
     "SKILL_NAME",
     "LANG",
@@ -69,6 +71,8 @@ IDENTITY_NAMES = (
     "PDF_KICKER",
     "PDF_DEFAULT_LANG",
     "PDF_KICKER_FALLBACK",
+    "EXAM_TAGS",
+    "INDEX_HEADING",
 )
 
 
@@ -105,8 +109,7 @@ def data_sources() -> dict[str, Path]:
     """包名 -> `data/<lang>/assets`：语言数据的唯一可编辑副本。
 
     映射来自 `profile.json` 的 `skill_name`（`data/en` → `fanchor-english`），不靠目录名
-    猜 —— 目录名是 `en` / `fr` / `es`，包名是 `fanchor-<语言>`，两边本来就不一样。
-    """
+    猜 —— 目录名是 `en` / `fr` / `es`，包名是 `fanchor-<语言>`，两边本来就不一样。"""
     out: dict[str, Path] = {}
     for path in sorted(DATA.glob("*/profile.json")):
         try:
@@ -183,8 +186,7 @@ def _rel(path: Path) -> str:
     """仓库内路径按相对路径显示；仓库外的（负样本探针会造）原样返回。
 
     不写成裸 `relative_to`：路径跑出 ROOT 时它抛 ValueError，一条报错会连累整次
-    检查中断 —— 检查器自身崩掉和「查出漂移」必须能区分开。
-    """
+    检查中断 —— 检查器自身崩掉和「查出漂移」必须能区分开。"""
     try:
         return path.relative_to(ROOT).as_posix()
     except ValueError:
@@ -276,8 +278,7 @@ def sync() -> list[str]:
 
     顺序有讲究：`assets/` → `data/<lang>/assets` → `<包>/assets`。反过来的话，
     过期的 schema 会顺着 data/ 那一跳覆盖掉包里刚同步好的版本。
-    只新增与覆盖，**不删除**：包内多出来的文件由 `check()` 报出来让人确认。
-    """
+    只新增与覆盖，**不删除**：包内多出来的文件由 `check()` 报出来让人确认。"""
     changed: list[str] = []
     for src, assets in schema_targets():
         _copy(src, assets / src.name, changed)

@@ -45,7 +45,7 @@ fanchor-spanish/
     └── questions/<slug>.json          每次西语角的题库（题文 / 等级 / 提示词）
 ```
 
-五份引擎（`corner_config` / `corner_skill` / `corner_bank` / `corner_pdf` / `corner_audit`，连同 `profile.py`）与同族其它语言包**逐字节相同**，
+七份引擎（`corner_config` / `corner_skill` / `corner_bank` / `corner_brief` / `corner_memory` / `corner_pdf` / `corner_audit`，连同 `profile.py`）与同族其它语言包**逐字节相同**，`engine/` 里的 `draft.py` / `render.py` / `sample.py` 只服务 Web 端，不进语言包，
 唯一可编辑的副本在仓库根的 `engine/`：改引擎只改那一处，再跑 `python tools/sync_core.py` 同步；
 `--check` 只比不写，有漂移退出 `1`。语言差异只允许落在 `scripts/identity.py` —— 加一门语言 = 复制整包 + 改这个文件。
 
@@ -476,7 +476,7 @@ if session.is_intake_done():
 | `assets/es-corner-config.json`        | 西语选择数据（唯一数据源）                                                                                    |
 | `scripts/corner_skill.py`             | skill 主体：`SkillSession` 状态机 + 简报导出                                                                  |
 | `scripts/corner_audit.py`             | 一致性守卫：schema 引用 + 包身份（一个配置 / 名称一致）+ 文档 ↔ 配置取值比对 + 内容纯度（不得引用他语言配置） |
-| `assets/corner-config.schema.v1.json` | 配置的 JSON Schema（编辑器补全 / 校验用；解析层不读取；各包逐字节一致）                                       |
+| `assets/corner-config.schema.v1.json` | 配置的 JSON Schema（编辑器补全 / 校验；解析层按同一契约校验，不读取本文件；各包一致）                         |
 | `references/corner-architecture.md`   | 本规范                                                                                                        |
 | `references/field-visit.md`           | 实地场景的取材、路线、场馆观察任务与现场清单（仅 `SKILL.md` 引用）                                            |
 | `SKILL.md`                            | 工作流 / 风格散文（权威流程说明，数据外置）                                                                   |

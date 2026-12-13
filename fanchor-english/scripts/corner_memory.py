@@ -7,14 +7,14 @@
     以前它住在 `corner_config.py` 里：那里已经有值对象、解析、校验与 intake 状态机，
     再加上一套文件读写，改简报排版的人要先滚过几百行记忆代码。文件布局
     （`<state>/<skill>-memory.json`，旧名 `-location.json` 只读不写）与
-    「只置顶、不代答」的语义都在这里，配置层只负责调用。
-"""
+    「只置顶、不代答」的语义都在这里，配置层只负责调用。"""
 
 from __future__ import annotations
 
 import contextlib
 import json
 import os
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -51,8 +51,7 @@ def state_dir() -> Path:
     """记忆目录：`$CORNER_STATE_DIR`（自检 / 测试重定向）否则 `~/.workbuddy/fanchor-state`。
 
     每次都重新读环境变量，不做缓存 —— 自检要能在已经 import 之后把目录改到临时区，
-    否则一次自检就会把模拟选择写进真实记忆。
-    """
+    否则一次自检就会把模拟选择写进真实记忆。"""
     override = os.environ.get(STATE_DIR_ENV)
     if override:
         return Path(override)
@@ -67,8 +66,7 @@ def memory_path() -> Path:
 def legacy_memory_path() -> Path:
     """旧版记忆文件名：只记城市 / 场馆时叫 `-location.json`。
 
-    只读不写 —— 改文件名不该把用户已经记下的地点丢掉，读到就迁到新名。
-    """
+    只读不写 —— 改文件名不该把用户已经记下的地点丢掉，读到就迁到新名。"""
     return state_dir() / f"{current().skill_name}-location.json"
 
 
@@ -77,8 +75,7 @@ class Place:
     """一次地点选择：id + 标签 + 是否在配置里。
 
     `known=False` 表示用户当时自填的值（城市或场馆）：它没有稳定的配置 id，
-    下次只能按标签造一个合成选项，`venue_bank_slug()` 也走 slug 化那条路。
-    """
+    下次只能按标签造一个合成选项，`venue_bank_slug()` 也走 slug 化那条路。"""
 
     id: str
     label: str = ""
@@ -108,8 +105,7 @@ class SkillMemory:
 
     - `by_scenario[sid]["city" | "venue"]`：城市与场馆（只有博物馆类场地有）；
     - `answers[sid][key]`：该场景下静态选项题上次选的 id（`level` / `scale`），
-      下次把那一项置顶。它只影响排序，**不代答**：题照问，答照收。
-    """
+      下次把那一项置顶。它只影响排序，**不代答**：题照问，答照收。"""
 
     last_city: Place | None = None
     by_scenario: dict[str, dict[str, Place]] = field(default_factory=dict)
@@ -119,16 +115,14 @@ class SkillMemory:
         """该场景上次的城市；没有就回落到全局最近城市。
 
         回落到全局是刻意的：人通常还在同一个城市，只是换了个馆；先看场景记录
-        是为了尊重「上次在巴黎看历史馆、在上海看科技馆」这种跨城使用。
-        """
+        是为了尊重「上次在巴黎看历史馆、在上海看科技馆」这种跨城使用。"""
         rec = self.by_scenario.get(scenario or "") or {}
         return rec.get("city") or self.last_city
 
     def venue_for(self, scenario: str | None, city: str | None = None) -> Place | None:
         """该场景上次的场馆；给了城市且与记录不符时返回 None。
 
-        换了城市就不能再拿旧场馆置顶（巴黎的卢浮宫不该出现在北京那一屏）。
-        """
+        换了城市就不能再拿旧场馆置顶（巴黎的卢浮宫不该出现在北京那一屏）。"""
         rec = self.by_scenario.get(scenario or "") or {}
         spot = rec.get("venue")
         if spot is None:
@@ -144,8 +138,7 @@ class SkillMemory:
         两层是有原因的：城市 / 场馆属于场地（换个馆就得重问），而水平与规模是
         人群属性 —— 这次 6 个 B2 在博物馆，下次同一批人来圆桌，还是 B2。旧记录
         一律按场景分桶，于是「博物馆选 B2 → 圆桌首项仍是 B1」；旧文件不迁移，
-        先读场景桶即兼容（见 `remember_answers`）。
-        """
+        先读场景桶即兼容（见 `remember_answers`）。"""
         for bucket in dict.fromkeys((scenario or "", "")):
             values = self.answers.get(bucket, {}).get(key)
             if values:
@@ -233,8 +226,7 @@ def load_memory(path: str | Path | None = None) -> SkillMemory:
     记下的城市与场馆丢掉，读到的旧文件下次写盘时自然迁到新名。
 
     Web 端（`profile.memory_enabled=False`）不读盘：记忆由调用方从请求 / 云库注入，
-    这里返回空记忆，避免一个进程读到上一个用户的选择。
-    """
+    这里返回空记忆，避免一个进程读到上一个用户的选择。"""
     if path is not None:
         return _read_memory(Path(path)) or SkillMemory()
     if not current().memory_enabled:
@@ -249,22 +241,36 @@ def load_memory(path: str | Path | None = None) -> SkillMemory:
 def save_memory(memory: SkillMemory, path: str | Path | None = None) -> bool:
     """原子写入记忆文件，返回是否成功（失败不抛）。
 
-    先写 `.tmp` 再 `os.replace`：避免掉电 / 并发写留下半截 JSON，那会被
+    先写临时文件再 `os.replace`：避免掉电 / 并发写留下半截 JSON，那会被
     `load_memory()` 读成空记忆 —— 悄无声息地把用户的上次选择弄丢。
 
-    Web 端不落盘：返回 False，由调用方把记忆写进自己的存储（云库 / localStorage）。
-    """
+    临时名要带随机后缀：两个会话同时收尾时，共用一个 `.tmp` 会互相截断对方刚写的
+    内容，`os.replace` 于是把半截文件换成正文，等于把要防的事故自己造出来。
+    原子性靠「同目录 + 唯一名 + replace」三件事保证，与固定文件名无关。
+
+    Web 端不落盘：返回 False，由调用方把记忆写进自己的存储（云库 / localStorage）。"""
     if path is None and not current().memory_enabled:
         return False
     target = Path(path) if path is not None else memory_path()
     payload = json.dumps(memory.to_dict(), ensure_ascii=False, indent=2) + "\n"
+    tmp: Path | None = None
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_name(target.name + ".tmp")
-        tmp.write_text(payload, encoding="utf-8")
+        fd, tmp_name = tempfile.mkstemp(
+            dir=target.parent, prefix=target.name, suffix=".tmp"
+        )
+        tmp = Path(tmp_name)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(payload)
         os.replace(tmp, target)
+        tmp = None
     except OSError:
         return False
+    finally:
+        # 换名失败（权限、跨设备）时清掉半截临时文件，别在用户目录里越攒越多。
+        if tmp is not None:
+            with contextlib.suppress(OSError):
+                tmp.unlink()
     if path is None:
         # 旧文件名（`-location.json`）里那份是同一批数据的上一代副本。留着两份，
         # 「删掉新文件重新开始」会把过期值复活 —— 新文件写成功了就送走旧的。
@@ -293,8 +299,7 @@ def remember_location(
 
     - 只给城市（换了城市）：该场景的旧场馆作废 —— 它属于上一个城市；
     - 给场馆：城市一并记下（场馆自带城市，免得两处不一致）；
-    - `scenario` 为空时不写：不知道属于哪类场地，记下来只会误导下一次。
-    """
+    - `scenario` 为空时不写：不知道属于哪类场地，记下来只会误导下一次。"""
     if scenario is None:
         return memory
     by_scenario = {sid: dict(rec) for sid, rec in memory.by_scenario.items()}
@@ -333,8 +338,7 @@ def remember_answers(
 
     `scenario=None` 写进空串桶（`answers[""]`）：这两项是人群属性，换场地仍该
     置顶。传了场景则照旧写该场景的桶 —— 旧版记忆文件就是那种形态，读的时候
-    `answers_for()` 两层都看，不需要迁移脚本。
-    """
+    `answers_for()` 两层都看，不需要迁移脚本。"""
     if not values:
         return memory
     bucket = scenario or ""

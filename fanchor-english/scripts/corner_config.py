@@ -7,8 +7,7 @@
 退出码（`python scripts/corner_config.py [配置路径]`，演示入口）：
 `0` 加载并打印成功；`2` 包布局不对或配置读不了。作为库被 `corner_audit.py` /
 `corner_skill.py` 导入时本模块不自行决定退出码 —— 错误一律以 `ConfigError` 抛出，
-由调用方翻译成上面同一套约定。
-"""
+由调用方翻译成上面同一套约定。"""
 
 from __future__ import annotations
 
@@ -16,6 +15,7 @@ import json
 import random
 import re
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -112,8 +112,7 @@ def skill_root() -> Path:
     """返回当前语言的根目录（技能包根，或 Web 端的 `data/<lang>/`）。
 
     布局校验已上移到 `profile.default_profile()`：Web 端的数据目录没有 SKILL.md，
-    不该按技能包规则拒绝；技能包路径仍在那里做同样的检查，报错行为不变。
-    """
+    不该按技能包规则拒绝；技能包路径仍在那里做同样的检查，报错行为不变。"""
     return current().root
 
 
@@ -135,8 +134,7 @@ def read_text_or_error(path: Path, what: str) -> str:
 
     两个 `except` 分开写：既为给出可区分的报错，也避开一个格式化器陷阱 ——
     `target-version = "py314"` 下，**不带** `as` 的 `except (A, B):` 会被改写成
-    PEP 758 的裸形式 `except A, B:`，那种语法只在 3.14+ 能解析。
-    """
+    PEP 758 的裸形式 `except A, B:`，那种语法只在 3.14+ 能解析。"""
     try:
         return path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -157,8 +155,7 @@ def _slugify(text: str) -> str:
     先做 NFKD 再丢组合符：`Musée Imaginaire` 该是 `musee-imaginaire`，而不是
     `mus-e-imaginaire` —— 后者既猜不回原名，同一家馆的两种写法还会落成两份题库。
     `ß` / `œ` 这类不分解的字母仍按分隔符处理：宁可少认几种写法，也不在引擎里
-    开语言特例。
-    """
+    开语言特例。"""
     decomposed = unicodedata.normalize("NFKD", str(text))
     plain = "".join(c for c in decomposed if not unicodedata.combining(c))
     return _SLUG_RE.sub("-", plain.strip().lower()).strip("-")
@@ -168,6 +165,99 @@ def _require_id_label(d: dict, kind: str) -> None:
     """值对象通用校验：dict 必须含 id 与 label。"""
     if "id" not in d or "label" not in d:
         raise ConfigError(f"{kind} 缺少 id/label: {d!r}")
+
+
+def _opt_int(
+    d: dict, key: str, *, label: str, default: int = 0, minimum: int = 1
+) -> int:
+    """可选整数：没给用 `default`；给了就必须是 `≥ minimum` 的整数（显式 `null` 算给了）。"""
+    if key not in d:
+        return default
+    return _pos_int(d[key], key, label=label, minimum=minimum)
+
+
+def _num(value: object, key: str, *, label: str) -> float:
+    """必填数值（环节占比）：`float("0.3")` 会静默成立，同样拒绝。"""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ConfigError(
+            f"{label}.{key} 应为数字，实际 {type(value).__name__}: {value!r}"
+        )
+    return float(value)
+
+
+def _flag(d: dict, key: str, *, label: str, default: bool = False) -> bool:
+    """布尔字段：只认真正的 `true`/`false`。
+
+    `bool("false")` 是 `True` —— 写成字符串时静默取反，比直接报错难查得多。"""
+    value = d.get(key, default)
+    if not isinstance(value, bool):
+        raise ConfigError(
+            f"{label}.{key} 应为布尔值，实际 {type(value).__name__}: {value!r}"
+        )
+    return value
+
+
+def _text(d: dict, key: str, kind: str) -> str | None:
+    """可选文本字段：缺省归一为 `None`，非字符串直接拒绝。
+
+    schema 把 `note`/`desc` 写成 `type: string`，但运行时没有 jsonschema 兜底
+    —— 解析层自己就是唯一的校验器，放行等于让数字/列表进 `payload_for()` 的
+    `description` 与 `brief` 正文，前端拼接时静默变成 `"123"`。"""
+    value = d.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ConfigError(
+            f"{kind}.{key} 应为字符串，实际 {type(value).__name__}: {value!r}"
+        )
+    return value
+
+
+def _pos_int(value: object, key: str, *, label: str, minimum: int = 1) -> int:
+    """必填非负整数：`bool` / 数字串 / 小数一律拒绝，错误点名是哪个键。
+
+    不写 `int(value)` 了事：`int("3")` 会静默接受字符串，`int(3.7)` 会静默截断，
+    两种都让「配置写错」变成「运行结果莫名差一点」。"""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ConfigError(
+            f"{label}.{key} 应为整数，实际 {type(value).__name__}: {value!r}"
+        )
+    if value < minimum:
+        raise ConfigError(f"{label}.{key} 应 ≥ {minimum}，实际 {value}")
+    return value
+
+
+def _int_pair(value: object, key: str, *, label: str) -> tuple[int, int]:
+    """`[下限, 上限]`：长度、元素类型、区间方向一起查。
+
+    方向也要查 —— `[5, 2]` 这种倒挂不会抛异常，只会让「每站题数」静默取到上限 2。"""
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        raise ConfigError(f"{label}.{key} 应为 [下限, 上限] 两个整数，实际 {value!r}")
+    lo = _pos_int(value[0], f"{key}[0]", label=label)
+    hi = _pos_int(value[1], f"{key}[1]", label=label)
+    if lo > hi:
+        raise ConfigError(f"{label}.{key} 下限 {lo} 大于上限 {hi}")
+    return lo, hi
+
+
+def _pick(items, iid: str):
+    """按 id 在一串值对象里取第一个命中的；没有返回 None。
+
+    全部「id → 对象 / 标签」的反查都走这里。原先每个查询各写一遍同样的线性扫描，
+    改一个（比如给 id 加 `str()`）就要记得改十几处。"""
+    return next((o for o in items if o.id == iid), None)
+
+
+def _label_of(items, iid: str) -> str:
+    """按 id 取标签；未收录的 id 原样返回（自填值本来就没有标签可查）。"""
+    hit = _pick(items, iid)
+    return iid if hit is None else hit.label
+
+
+def _place_of(items, iid: str) -> Place:
+    """id → 记忆项；配置里没有（用户自填）时 `known=False`，标签就是原值。"""
+    hit = _pick(items, iid)
+    return Place(iid, iid, False) if hit is None else Place(hit.id, hit.label, True)
 
 
 @dataclass(frozen=True)
@@ -187,8 +277,8 @@ class Option:
         return cls(
             id=str(d["id"]),
             label=str(d["label"]),
-            note=d.get("note"),
-            desc=d.get("desc"),
+            note=_text(d, "note", "Option"),
+            desc=_text(d, "desc", "Option"),
         )
 
 
@@ -226,8 +316,7 @@ class Scenario:
     """场地：值 / 标签 / 描述 + 推荐语法点（语法点题据此置顶）+ 默认话题。
 
     推荐只是排序与标注，不改变选项集合 —— 用户仍可勾选任何语法点。
-    `topics` 则是派生默认值：非圆桌场地据此跳过话题题，用户在简报里可覆盖。
-    """
+    `topics` 则是派生默认值：非圆桌场地据此跳过话题题，用户在简报里可覆盖。"""
 
     id: str
     label: str
@@ -241,7 +330,7 @@ class Scenario:
         return cls(
             id=str(d["id"]),
             label=str(d["label"]),
-            desc=d.get("desc"),
+            desc=_text(d, "desc", "Scenario"),
             recommended=tuple(
                 GrammarHint.from_dict(h) for h in d.get("recommended_grammar", [])
             ),
@@ -254,8 +343,7 @@ class City:
     """城市：场馆两级定位的第一级（`city` 题）。
 
     城市本身不挂题库 —— 题库落在「城市 + 场馆」上，见 `Venue`。城市选项允许
-    自定义输入：未收录的城市照样能把流程走完，只是它的场馆得靠自填。
-    """
+    自定义输入：未收录的城市照样能把流程走完，只是它的场馆得靠自填。"""
 
     id: str
     label: str
@@ -264,7 +352,9 @@ class City:
     @classmethod
     def from_dict(cls, d: dict) -> City:
         _require_id_label(d, "City")
-        return cls(id=str(d["id"]), label=str(d["label"]), note=d.get("note"))
+        return cls(
+            id=str(d["id"]), label=str(d["label"]), note=_text(d, "note", "City")
+        )
 
 
 @dataclass(frozen=True)
@@ -272,8 +362,7 @@ class Venue:
     """具体场馆：绑定「场地类型 + 城市」，是题库文件名的三段输入（`venue` 题）。
 
     `id` 全包唯一：场馆标签反查、题库 slug 拼装都只靠它。真正的文件名由
-    `venue_bank_slug()` 拼，本 dataclass 只负责把三段存干净。
-    """
+    `venue_bank_slug()` 拼，本 dataclass 只负责把三段存干净。"""
 
     id: str
     scenario: str
@@ -291,7 +380,7 @@ class Venue:
             scenario=str(d["scenario"]),
             city=str(d["city"]),
             label=str(d["label"]),
-            note=d.get("note"),
+            note=_text(d, "note", "Venue"),
         )
 
 
@@ -312,10 +401,10 @@ class Scale:
         return cls(
             id=str(d["id"]),
             label=str(d["label"]),
-            note=d.get("note"),
-            people_min=int(d.get("people_min", 0)),
-            people_max=int(d.get("people_max", 0)),
-            minutes=int(d.get("minutes", 0)),
+            note=_text(d, "note", "Scale"),
+            people_min=_opt_int(d, "people_min", label="Scale"),
+            people_max=_opt_int(d, "people_max", label="Scale"),
+            minutes=_opt_int(d, "minutes", label="Scale"),
         )
 
 
@@ -347,21 +436,30 @@ class Constraint:
         missing = required - set(d)
         if missing:
             raise ConfigError(f"constraints 缺失字段: {sorted(missing)}")
-        hint = tuple(int(x) for x in d["hint_words_range"])
-        if len(hint) != 2 or not (1 <= hint[0] <= hint[1]):
-            raise ConfigError(
-                f"constraints.hint_words_range 应为 [下限, 上限]（1 ≤ 下限 ≤ 上限），"
-                f"实际 {list(hint)}"
-            )
+        hint = _int_pair(d["hint_words_range"], "hint_words_range", label="constraints")
         return cls(
-            max_participants=int(d["max_participants"]),
-            duration_minutes=int(d["duration_minutes"]),
-            max_grammar_primary=int(d["max_grammar_primary"]),
-            max_topics=int(d["max_topics"]),
+            max_participants=_pos_int(
+                d["max_participants"], "max_participants", label="constraints"
+            ),
+            duration_minutes=_pos_int(
+                d["duration_minutes"], "duration_minutes", label="constraints"
+            ),
+            max_grammar_primary=_pos_int(
+                d["max_grammar_primary"], "max_grammar_primary", label="constraints"
+            ),
+            max_topics=_pos_int(d["max_topics"], "max_topics", label="constraints"),
             level_range=tuple(str(x) for x in d["level_range"]),
             level_mixed_label=str(d["level_mixed_label"]),
-            ask_options_per_question=int(d["ask_options_per_question"]),
-            questions_max_per_call=int(d["questions_max_per_call"]),
+            ask_options_per_question=_pos_int(
+                d["ask_options_per_question"],
+                "ask_options_per_question",
+                label="constraints",
+            ),
+            questions_max_per_call=_pos_int(
+                d["questions_max_per_call"],
+                "questions_max_per_call",
+                label="constraints",
+            ),
             hint_words_range=hint,
         )
 
@@ -372,6 +470,21 @@ class TimeSlot:
     label: str
     pct: float
     minutes: int
+
+
+def _slot(t: dict, *, label: str) -> TimeSlot:
+    """一张环节表里的单个环节 → `TimeSlot`。
+
+    三处构造（顶层 `time_allocation`、`field_visit.time_allocation` 的读取与校验）
+    以前各写一遍 `float(t["pct"])` / `int(t["minutes"])`，而运行时没有 JSON Schema
+    校验器兜底：写成 `"pct": "0.3"` 照样通过，写成 `"pct": null` 要等到 `_check_slots`
+    求和时才炸。归一化与类型契约收成一处，加字段只改这里。"""
+    return TimeSlot(
+        phase=str(t["phase"]),
+        label=str(t["label"]),
+        pct=_num(t["pct"], "pct", label=label),
+        minutes=_pos_int(t["minutes"], "minutes", label=label, minimum=1),
+    )
 
 
 @dataclass(frozen=True)
@@ -404,8 +517,7 @@ def _promote(options: list[Option], spot: Place | None, tag: str) -> list[Option
     合成选项只出现在城市 / 场馆这两题（都 `allow_custom`），id 就是标签本身：
     自填值没有配置 id 可用，`venue_bank_slug()` 本来也会对非配置值做 slug 化。
     记忆指向一个已经从配置里删掉的 id 时静默丢掉 —— 拿它置顶只会给出一个
-    提交即报错的幽灵选项。
-    """
+    提交即报错的幽灵选项。"""
     if spot is None:
         return options
     hit = next((o for o in options if o.id == spot.id), None)
@@ -421,8 +533,7 @@ def _promote_ids(options: list[Option], ids: tuple[str, ...], tag: str) -> list[
     """把记忆里选过的几项按原顺序挪到最前并标注；已删掉的 id 静默丢掉。
 
     与 `_promote` 的分工：地点只有一个值、允许造合成选项；这里是选项题，
-    只认配置里现存的 id，绝不凭空造一个提交就会被拒的选项。
-    """
+    只认配置里现存的 id，绝不凭空造一个提交就会被拒的选项。"""
     if not ids:
         return options
     rank = {oid: i for i, oid in enumerate(ids)}
@@ -464,9 +575,56 @@ class SkillConfig:
         改用 cached_property 的动机：secondary_grammar_options() 在循环内
         反复 _grammar_index.get(pid)，原本作为 @property 每次调用都重建整个
         dict。语法点条目很少，但语义上「重建 vs 缓存」的区别更清晰：派生数据
-        不属于 SkillConfig 的不可变状态，独立缓存更符合 frozen dataclass 语义。
-        """
+        不属于 SkillConfig 的不可变状态，独立缓存更符合 frozen dataclass 语义。"""
         return {g.id: g for g in self.grammar_points}
+
+    @cached_property
+    def _child_labels(self) -> dict[str, str]:
+        """二级条目 id -> 标签（同一份扁平索引供标签反查与归属反查复用）。"""
+        return {c.id: c.label for g in self.grammar_points for c in g.children}
+
+    @cached_property
+    def _child_parent(self) -> dict[str, str]:
+        """二级条目 id -> 所属一级点 id。"""
+        return {c.id: g.id for g in self.grammar_points for c in g.children}
+
+    @cached_property
+    def _question_by_key(self) -> dict[str, QuestionSpec]:
+        """语义键 -> 题目。键唯一性由加载期 `_validate_question_plan` 保证。"""
+        return {q.key: q for q in self.question_plan}
+
+    @cached_property
+    def _key_by_source(self) -> dict[str, str]:
+        """`source` -> 语义键；同一个 source 配两题时取靠前那道（同样由校验兜住）。"""
+        return {q.source: q.key for q in reversed(self.question_plan)}
+
+    @cached_property
+    def _field_ids(self) -> frozenset[str]:
+        return frozenset(self.field_scenario_ids())
+
+    @cached_property
+    def field_stations(self) -> int:
+        """实地稿站数；未启用实地场景时为 0。
+
+        校验与消费共用这一个入口：以前 `stations` 只在正文比对时出现，解析层从不
+        看它的类型 —— 写成 `0` 会让实地稿只剩一站（`max(1, 0)`），写成 `"5"` 又在
+        生成管线里 `int()` 通过，两种都没有一句报错。契约见 schema：整数且 ≥ 2。"""
+        if not self.field_visit:
+            return 0
+        return _pos_int(
+            self.field_visit.get("stations"), "stations", label="field_visit", minimum=2
+        )
+
+    @cached_property
+    def field_station_range(self) -> tuple[int, int]:
+        """每站题数区间 `[下限, 上限]`；未启用实地场景时为 `(0, 0)`。"""
+        if not self.field_visit:
+            return (0, 0)
+        return _int_pair(
+            self.field_visit.get("questions_per_station"),
+            "questions_per_station",
+            label="field_visit",
+        )
 
     # ─────────────── 选项查询 API ───────────────
 
@@ -479,8 +637,7 @@ class SkillConfig:
 
         全部命中失败时回退到**全部**二级条目，避免「一级点全为自定义输入」导致
         这一题无选项，进而让 ask_next() 返回空与 is_intake_done() 互相矛盾的
-        死锁（详见 build_ask_payload 与 skill 主体约束）。
-        """
+        死锁（详见 build_ask_payload 与 skill 主体约束）。"""
         valid = [pid for pid in (primary_ids or []) if pid in self._grammar_index]
         if not valid:
             return [c for gp in self.grammar_points for c in gp.children]
@@ -514,8 +671,7 @@ class SkillConfig:
           `_resolve_options` 会分派到本方法（已在 `_VALID_SOURCES` 登记）。
 
         与 `topic_pool_options()` 互补：后者是 `topics` 用的具体话题题库，前者是维度层。
-        本包 assets 保留了 `topic_dimensions` 数据，故本方法恒可用。
-        """
+        本包 assets 保留了 `topic_dimensions` 数据，故本方法恒可用。"""
         return list(self.topic_dimensions)
 
     def topic_pool_options(self) -> list[Option]:
@@ -535,71 +691,44 @@ class SkillConfig:
 
     def recommended_grammar(self, sid: str) -> tuple[GrammarHint, ...]:
         """取某场地的推荐语法点；场地未声明则返回空元组（不报错）。"""
-        for s in self.scenarios:
-            if s.id == sid:
-                return s.recommended
-        return ()
+        scenario = _pick(self.scenarios, sid)
+        return scenario.recommended if scenario else ()
+
+    def scenario_topics(self, sid: str) -> list[str]:
+        """场地声明的默认话题 id；未声明（如圆桌）返回空列表。"""
+        scenario = _pick(self.scenarios, sid)
+        return list(scenario.topics) if scenario else []
 
     def label_of_grammar_any(self, gid: str) -> str:
         """按 id 取一级或二级语法点的标签；未知 id 原样返回。"""
         gp = self._grammar_index.get(gid)
-        if gp:
-            return gp.label
-        for g in self.grammar_points:
-            for c in g.children:
-                if c.id == gid:
-                    return c.label
-        return gid
+        return gp.label if gp else self._child_labels.get(gid, gid)
 
     def label_of_scenario(self, sid: str) -> str:
-        for o in self.scenarios:
-            if o.id == sid:
-                return o.label
-        return sid
+        return _label_of(self.scenarios, sid)
 
     def label_of_city(self, cid: str) -> str:
-        for c in self.cities:
-            if c.id == cid:
-                return c.label
-        return cid
+        return _label_of(self.cities, cid)
 
     def label_of_venue(self, vid: str) -> str:
-        for v in self.venues:
-            if v.id == vid:
-                return v.label
-        return vid
+        return _label_of(self.venues, vid)
 
     def venue_by_id(self, vid: str) -> Venue | None:
-        for v in self.venues:
-            if v.id == vid:
-                return v
-        return None
+        return _pick(self.venues, vid)
 
     def place_of_city(self, cid: str) -> Place:
-        """城市 id → 记忆项；配置里没有（用户自填）时 `known=False`。"""
-        for c in self.cities:
-            if c.id == cid:
-                return Place(c.id, c.label, True)
-        return Place(cid, cid, False)
+        return _place_of(self.cities, cid)
 
     def place_of_venue(self, vid: str) -> Place:
-        """场馆 id → 记忆项；配置里没有（用户自填）时 `known=False`。"""
-        known = self.venue_by_id(vid)
-        if known:
-            return Place(known.id, known.label, True)
-        return Place(vid, vid, False)
+        return _place_of(self.venues, vid)
 
     def key_of_source(self, source: str) -> str | None:
         """按 `source` 找这道题声明的语义键；配置里没有这道题时返回 None。
 
         用途是容错而非改名：`cities` / `venues` 这类题在纯圆桌包里可以整题不放，
         调用方（`_resolve_options` / `options_ready`）据此决定用哪个键，而不是先
-        假定它一定存在。键名本身不可改 —— 见 `SOURCE_KEYS`。
-        """
-        for q in self.question_plan:
-            if q.source == source:
-                return q.key
-        return None
+        假定它一定存在。键名本身不可改 —— 见 `SOURCE_KEYS`。"""
+        return self._key_by_source.get(source)
 
     def options_ready(self, q: QuestionSpec, state: dict) -> bool:
         """该题的选项此刻是否已经定型 —— 能不能和别的题拼进同一轮。
@@ -610,8 +739,7 @@ class SkillConfig:
         - 场馆题（`venues`）还要等城市：选项按城市收窄，城市没答就问，用户会
           对着跨城的一份清单挑（卢浮宫与国博同屏），选中即与最终城市矛盾。
 
-        只是「能不能同屏」的判据，不影响单独提问 —— `next_question()` 不看它。
-        """
+        只是「能不能同屏」的判据，不影响单独提问 —— `next_question()` 不看它。"""
         if q.depends_on and q.depends_on not in state:
             return False
         if q.source == "grammar_points(keys)" and not self.scenario_of(state):
@@ -639,18 +767,21 @@ class SkillConfig:
     def _with_last_pick(
         self, q: QuestionSpec, options: list[Option], state: dict
     ) -> list[Option]:
-        """静态选项题：把该场景上次选的那几项置顶并标「上次」。
+        """静态选项题：把上次选的那几项置顶并标「上次」。
 
         只在 `level` / `scale` 上生效：它们每周重复、与场地无关，记住最省事。
         语法点已有「★ 推荐」占着置顶位，话题在 state 里存的是标签而不是 id ——
         两处都不掺和，免得两条置顶规则互相插队。
-        """
-        scenario = self.scenario_of(state)
-        if not scenario:
-            return options
+
+        不要求先答场地：`remember_answers()` 把这两项写进「与场地无关」那一桶，
+        `answers_for()` 也是先场景桶再空桶。以前这里在场地未答时直接返回，
+        而 level / scale 恰恰是和场地同屏问的 —— 于是「上次」标注永远不出现。"""
         memory = self.memory or load_memory()
-        ids = memory.answers_for(scenario, q.key)
-        return _promote_ids(options, ids, self.remember_tag())
+        return _promote_ids(
+            options,
+            memory.answers_for(self.scenario_of(state), q.key),
+            self.remember_tag(),
+        )
 
     def city_options(
         self, scenario: str | None = None, memory: SkillMemory | None = None
@@ -659,8 +790,7 @@ class SkillConfig:
 
         `memory=None` 时现场读记忆文件：让 `build_ask_payload()` / `preview_brief()`
         这些既有调用点不必各自穿一层参数，也让「重新开始一轮」自动拿到最新记忆。
-        置顶只改顺序与备注，不改选项集合 —— 与「★ 推荐」同一条纪律。
-        """
+        置顶只改顺序与备注，不改选项集合 —— 与「★ 推荐」同一条纪律。"""
         mem = memory or self.memory or load_memory()
         out = [Option(c.id, c.label, c.note) for c in self.cities]
         return _promote(out, mem.city_for(scenario), self.remember_tag())
@@ -669,8 +799,7 @@ class SkillConfig:
         """某场地类型下的场馆；给了城市就优先只看该城。
 
         城市没收录场馆时**回落到该类型的全部场馆**而不是空列表：空列表会让
-        `build_ask_payload` 抛「无可选项」，用户自填的城市反倒把流程卡死。
-        """
+        `build_ask_payload` 抛「无可选项」，用户自填的城市反倒把流程卡死。"""
         out = [v for v in self.venues if v.scenario == scenario]
         if city:
             hit = [v for v in out if v.city == city]
@@ -687,8 +816,7 @@ class SkillConfig:
         """场馆选项；note 给城市，跨城回落时仍看得出归属。
 
         上次在同一城市选过的场馆置顶并标注「上次」；换了城市就不置顶
-        （巴黎的卢浮宫不该出现在北京那一屏，见 `SkillMemory.venue_for`）。
-        """
+        （巴黎的卢浮宫不该出现在北京那一屏，见 `SkillMemory.venue_for`）。"""
         mem = memory or self.memory or load_memory()
         out = [
             Option(v.id, v.label, self.label_of_city(v.city))
@@ -700,8 +828,7 @@ class SkillConfig:
         """题库文件名（不含扩展名）= 场地类型-城市-场馆。
 
         已知场馆一律走配置 id，同一场馆在任何机器上都指向同一个文件；自填的
-        城市 / 场馆只能 slug 化标签（保留中日韩字符，免得被清成空串）。
-        """
+        城市 / 场馆只能 slug 化标签（保留中日韩字符，免得被清成空串）。"""
         known = self.venue_by_id(venue)
         if known:
             return f"{_slugify(scenario)}-{known.city}-{known.id}"
@@ -716,8 +843,7 @@ class SkillConfig:
 
         与 `depends_on` 分工不同：`depends_on` 说的是「这题的选项依赖谁」，
         `ask_if` 说的是「这题问不问」—— 城市与场馆只在三类博物馆场地下才问，
-        圆桌与户外不该被追问。
-        """
+        圆桌与户外不该被追问。"""
         if not q.ask_if:
             return True
         key, allowed = q.ask_if
@@ -729,8 +855,7 @@ class SkillConfig:
 
         与 `question_applies()` 的差别在「前置未答」这一态：那里返回 False（问不了
         选项），这里返回 False（还谈不上矛盾）。`submit()` 只拦「明确不该问」的
-        情况，才敢在用户先答城市后答场地时放行。
-        """
+        情况，才敢在用户先答城市后答场地时放行。"""
         if not q.ask_if:
             return False
         key, allowed = q.ask_if
@@ -742,17 +867,9 @@ class SkillConfig:
 
         `resolve_answers` 用它给城市 / 场馆的取值把关：场地改成圆桌后，state 里
         残留的巴黎与卢浮宫不该再被算进简报（否则会写出
-        `table-paris-louvre.json` 这种不存在的题库名）。
-        """
-        q = next((q for q in self.question_plan if q.key == key), None)
+        `table-paris-louvre.json` 这种不存在的题库名）。"""
+        q = self._question_by_key.get(key)
         return True if q is None else self.question_applies(q, state)
-
-    def scenario_topics(self, sid: str) -> list[str]:
-        """场地声明的默认话题 id；未声明（如圆桌）返回空列表。"""
-        for s in self.scenarios:
-            if s.id == sid:
-                return list(s.topics)
-        return []
 
     def derive_scenario_answers(self, answers: dict) -> list[str]:
         """按当前场地校准派生话题，返回被改动的语义键（无改动即空列表）。
@@ -767,8 +884,7 @@ class SkillConfig:
         换场地必须重新校准：只按「state 非空就不写」判断，话题会停在上一场的
         默认值，而简报里 `topics_derived` 判否 —— 看起来像用户自己挑的。
         与 `submit()` 的「不替用户拍板」不冲突：这里只填空位、只替换自己上次
-        派生的值，用户显式选过的永远不动。
-        """
+        派生的值，用户显式选过的永远不动。"""
         chosen = answers.get("scenario") or []
         if not chosen:
             return []
@@ -788,8 +904,7 @@ class SkillConfig:
         """这组话题是否正好等于某个场地声明的默认值（= 上一轮派生出来的）。
 
         用户自己输入的话题是标签，配置里的默认值是 id —— 两者恰好相同只可能
-        是用户照着默认值填了一遍，此时按派生处理，结果一致。
-        """
+        是用户照着默认值填了一遍，此时按派生处理，结果一致。"""
         return any(s.topics and list(s.topics) == list(topics) for s in self.scenarios)
 
     def field_scenario_ids(self) -> tuple[str, ...]:
@@ -797,23 +912,17 @@ class SkillConfig:
         return tuple(str(x) for x in (self.field_visit.get("applies_to") or ()))
 
     def is_field_scenario(self, sid: str) -> bool:
-        return sid in self.field_scenario_ids()
+        return sid in self._field_ids
 
     def scenario_time_slots(self, sid: str) -> list[TimeSlot]:
         """按场景取环节时间分配。
 
         圆桌场景走顶层 `time_allocation`；实地场景走 `field_visit.time_allocation`。
-        两个表各自的分钟合计都须等于 `constraints.duration_minutes`，由加载期校验。
-        """
+        两个表各自的分钟合计都须等于 `constraints.duration_minutes`，由加载期校验。"""
         if not self.is_field_scenario(sid):
             return list(self.time_allocation)
         return [
-            TimeSlot(
-                phase=t["phase"],
-                label=t["label"],
-                pct=float(t["pct"]),
-                minutes=int(t["minutes"]),
-            )
+            _slot(t, label="field_visit.time_allocation")
             for t in self.field_visit.get("time_allocation", [])
         ]
 
@@ -835,8 +944,7 @@ class SkillConfig:
 
         - RANDOM_SENTINEL  -> 从题库随机抽取（避开同批已明确选中的话题）
         - 题库中的 id      -> 转成对应 label
-        - 其它文本         -> 视为用户自定义话题，原样保留
-        """
+        - 其它文本         -> 视为用户自定义话题，原样保留"""
         picked: list[str] = []
         n_random = 0
         for c in choices:
@@ -869,8 +977,7 @@ class SkillConfig:
         与 submit() 写入的键保持一致。depends_on 也引用语义键。
 
         `skip` 是「这一轮已经拼进负载、还没回填」的语义键：`ask_next()` 一轮
-        多题时靠它推进到下一道，而不是反复拿到同一题。
-        """
+        多题时靠它推进到下一道，而不是反复拿到同一题。"""
         for q in sorted(self.question_plan, key=lambda x: x.order):
             if skip and q.key in skip:
                 continue
@@ -900,8 +1007,7 @@ class SkillConfig:
             }
         注意：当选项数 > ask_options_per_question 时，按 ask_options_per_question
         个一组拆成多个子问题，子问题共享同一父 key（父 id 形如 "<id>#1"、"<id>#2"），
-        由主体合并回父问题的 state 条目。
-        """
+        由主体合并回父问题的 state 条目。"""
         q = self.next_question(state)
         if q is None:
             return []
@@ -911,8 +1017,7 @@ class SkillConfig:
         """构造**指定问题**的 AskUserQuestion 负载（含 ≤5 选项分组）。
 
         与 `build_ask_payload()` 的分工：那个取「下一题」，这个只把一道已知的题
-        渲染出来 —— `ask_next()` 一轮拼多题时要用它。
-        """
+        渲染出来 —— `ask_next()` 一轮拼多题时要用它。"""
         options = self._resolve_options(q, state)
         # 兜底：next_question 返回了非空问题，但解析器算不出选项。这通常意味着
         # 运行时输入全为非法自定义、或 source/depends_on 配置错误。返回 [] 会被
@@ -972,8 +1077,7 @@ class SkillConfig:
 
         N 的选择：单选题固定 1 个；多选题取该题自身 `max_choices`，回退全局
         `max_topics`。单选/多选依据 `q.type` 判定，而非依赖 `max_choices` 是否设置，
-        避免单选项漏设 max_choices 时误取多个。
-        """
+        避免单选项漏设 max_choices 时误取多个。"""
         is_single = q.type == "single"
         if q.source == "topic_pool" or q.allow_random:
             n = 1 if is_single else (q.max_choices or self.constraints.max_topics)
@@ -983,25 +1087,17 @@ class SkillConfig:
 
     def _label_of_topic(self, tid: str) -> str:
         """话题 id -> 题库 label；不在题库中则视为自定义话题，原样返回。"""
-        for o in self.topic_pool:
-            if o.id == tid:
-                return o.label
-        return tid
+        return _label_of(self.topic_pool, tid)
 
     def _label_of_option_id(self, oid: str) -> str:
-        """按 id 在全部一级语法点下查找二级条目标签（供简报渲染）。"""
-        for gp in self.grammar_points:
-            for child in gp.children:
-                if child.id == oid:
-                    return child.label
-        return oid
+        """按 id 取二级条目标签（供简报渲染）；未知 id 原样返回。"""
+        return self._child_labels.get(oid, oid)
 
     def _require_complete(self, answers: dict) -> None:
         """简报前置：必答题都答过、答案非空、且选项在配置里。
 
         `next_question` 只看 key 在不在，`submit(key, [])` 也会留下 key；
-        真正的「答过」要在这一层补验。依赖题（如 `grammar_secondary`）允许留空。
-        """
+        真正的「答过」要在这一层补验。依赖题（如 `grammar_secondary`）允许留空。"""
         pending = self.next_question(answers)
         if pending is not None:
             raise ConfigError(
@@ -1037,8 +1133,7 @@ class SkillConfig:
 
         「先选艺术博物馆、答了巴黎与卢浮宫，再改成圆桌」是正常操作：残留答案
         留在 state 里不该被清（换回博物馆还得重答），但也绝不能进简报 ——
-        否则圆桌稿会带上 `table-paris-louvre.json` 这个并不存在的题库名。
-        """
+        否则圆桌稿会带上 `table-paris-louvre.json` 这个并不存在的题库名。"""
         if not self.key_applies(key, answers):
             return ""
         values = answers.get(key) or []
@@ -1049,8 +1144,7 @@ class SkillConfig:
 
         先过 `_require_complete`：简报的每一行都必须来自用户的选择。缺场地就
         取 `scenarios[0]`、`level` 非法就退成 `mixed`，都会让「没问」和「选了
-        默认项」在简报里长得一模一样 —— 这正是「场地没问就出圆桌稿」的成因。
-        """
+        默认项」在简报里长得一模一样 —— 这正是「场地没问就出圆桌稿」的成因。"""
         self._require_complete(answers)
         level = answers["level"][0]
         scenario_id = answers["scenario"][0]
@@ -1067,10 +1161,10 @@ class SkillConfig:
         is_field = self.is_field_scenario(scenario_id)
         vocab = self.vocab_range(level)
         field = self.field_visit
-        lo, hi = field.get("questions_per_station", [0, 0])
+        lo, hi = self.field_station_range
         field_summary = (
-            f"{field.get('stations')} 站 / 每站 {field.get('minutes_per_station')} 分钟"
-            f" / {lo}–{hi} 题"
+            f"{self.field_stations} 站 / 每站 "
+            f"{field.get('minutes_per_station', 0)} 分钟 / {lo}–{hi} 题"
         )
         return {
             "scenario_id": scenario_id,
@@ -1088,7 +1182,7 @@ class SkillConfig:
             "field_summary": field_summary,
             "level_label": self.label_of_level(level),
             "grammar_primary_labels": [
-                self._label_of_grammar(g) for g in grammar_primary
+                self.label_of_grammar_any(g) for g in grammar_primary
             ],
             "grammar_secondary_labels": [
                 self._label_of_option_id(g) for g in grammar_secondary
@@ -1111,8 +1205,7 @@ class SkillConfig:
         """简报 Markdown；排版在 `corner_brief.render_brief()`，这里只做转接。
 
         `resolve_answers()` 仍留在本层：把一个选题解析成「场景 / 城市 / 场馆 /
-        水平」的可读标签属于配置语义，`corner_skill` 的自检也直接用它。
-        """
+        水平」的可读标签属于配置语义，`corner_skill` 的自检也直接用它。"""
         return _render_brief(self, answers)
 
     # ─────────────── 内部工具 ───────────────
@@ -1125,24 +1218,23 @@ class SkillConfig:
         描述里就并列几条短标签（«★ 推荐：形容词叠用 · 作品对比»）。
 
         只调顺序与描述，不删选项 —— 用户仍可选任何语法点；场地未答、未声明
-        推荐、或推荐 id 拼错时原样返回（拼错由加载期 `_validate_scenarios` 拦）。
-        """
+        推荐、或推荐 id 拼错时原样返回（拼错由加载期 `_validate_scenarios` 拦）。"""
         opts = self.primary_grammar_options()
         # 与 `_resolve_options` / `options_ready` 同一个取法：场地的语义键按
         # `source` 反查，不假定它叫 `scenario`（只有圆桌的包里这一题可以整题缺席）。
         hints = self.recommended_grammar(self.scenario_of(state))
         if not hints:
             return opts
-        parent_of = {c.id: g.id for g in self.grammar_points for c in g.children}
-        # 推荐 id → 所属一级点；一级点自身被推荐时归属自己
         grouped: dict[str, list[str]] = {}
         ordered: list[str] = []
         for h in hints:
-            pid = parent_of.get(h.id, h.id)
+            # 一级点自身被推荐时归属自己
+            pid = self._child_parent.get(h.id, h.id)
             if pid not in grouped:
-                grouped[pid] = []
                 ordered.append(pid)
-            grouped[pid].append(h.short or self.label_of_grammar_any(h.id))
+            grouped.setdefault(pid, []).append(
+                h.short or self.label_of_grammar_any(h.id)
+            )
         i18n = self.style.get("i18n", {}) or {}
         tag = i18n.get("recommend_tag", "★ 推荐：{v}")
         rank = {pid: i for i, pid in enumerate(ordered)}
@@ -1164,8 +1256,7 @@ class SkillConfig:
         """某题在当前 state 下的可选项（公共入口）。
 
         `submit()` 要用它校验回传的 id 是否合法；公开而不是让调用方去碰
-        `_resolve_options`，免得私有名一改就断。
-        """
+        `_resolve_options`，免得私有名一改就断。"""
         return self._resolve_options(q, state)
 
     def foreign_id_sources(self, q: QuestionSpec) -> dict[str, str]:
@@ -1174,8 +1265,7 @@ class SkillConfig:
         自填题（`allow_custom: true`）合法值既可以是本题选项 id，也可以是任意
         文字；唯一的坏值是「别的题的 id」—— 把 `B1` 填进语法点、把随机哨兵填进
         没开随机的话题题，都属于抄错了字段。这类值在简报里会被当成自定义话题 /
-        自定义场馆原样渲染，看不出是错的，所以要在这里点名。
-        """
+        自定义场馆原样渲染，看不出是错的，所以要在这里点名。"""
         pools: dict[str, list[str]] = {
             "scenarios": [o.id for o in self.scenarios],
             "cities": [o.id for o in self.cities],
@@ -1205,8 +1295,7 @@ class SkillConfig:
         两个入口共用：`submit()` 在回填时拦（错得早、有上下文），
         `_require_complete()` 在出简报前再拦一次（挡住绕过 submit 的直接改 state）。
         自填题此前整段跳过校验，于是 `submit("grammar_primary", ["b1"])` 一路到
-        简报，语法点一行写着 `b1`。
-        """
+        简报，语法点一行写着 `b1`。"""
         legal = {o.id for o in self._resolve_options(q, state)}
         illegal = [c for c in choices if c not in legal]
         if not illegal:
@@ -1270,24 +1359,33 @@ class SkillConfig:
         size = max(1, size)
         return [items[i : i + size] for i in range(0, len(items), size)]
 
-    def _label_of_grammar(self, gid: str) -> str:
-        gp = self._grammar_index.get(gid)
-        return gp.label if gp else gid
-
     def label_of_level(self, lid: str) -> str:
-        for o in self.participant_levels:
-            if o.id == lid:
-                return o.label
-        return lid
+        return _label_of(self.participant_levels, lid)
 
     def label_of_scale(self, sid: str) -> str:
-        for o in self.scales:
-            if o.id == sid:
-                return o.label
-        return sid
+        return _label_of(self.scales, sid)
 
 
 # ─────────────────────────── 加载器 ───────────────────────────
+
+
+def _check_slots(
+    slots: Sequence[TimeSlot], where: str, want_minutes: int | None
+) -> None:
+    """环节表的共同约束：占比合计 ≈ 1.0；给了 `want_minutes` 还要分钟对得上。
+
+    顶层 `time_allocation` 与 `field_visit.time_allocation` 是同一张表，检查也
+    必须是同一套 —— 之前两份拷贝，容差 `0.005` 写了两遍，改一边就漏一边。"""
+    pct = sum(s.pct for s in slots)
+    if abs(pct - 1.0) > PCT_TOLERANCE:
+        raise ConfigError(f"{where} 的 pct 合计 {pct:.4f}，应 ≈ 1.0")
+    if want_minutes is not None:
+        total = sum(s.minutes for s in slots)
+        if total != want_minutes:
+            raise ConfigError(f"{where} 分钟合计 {total} != 应有总时长 {want_minutes}")
+
+
+PCT_TOLERANCE = 0.005
 
 
 def _validate_consistency(config: SkillConfig) -> None:
@@ -1295,33 +1393,20 @@ def _validate_consistency(config: SkillConfig) -> None:
 
     JSON 是唯一数据源，但字段之间仍可能互相矛盾——例如 time_allocation 的
     minutes 合计与 scales 声明的总时长不一致、pct 合计不为 1。这类错误不会
-    触发结构解析失败，若不拦截会一路静默传导到最终脚本。
-    """
+    触发结构解析失败，若不拦截会一路静默传导到最终脚本。"""
     slots = config.time_allocation
     if not slots:
         return
 
-    total = sum(s.minutes for s in slots)
     declared = {s.minutes for s in config.scales if s.minutes}
-    if len(declared) == 0:
-        pass  # 无规模声明时长，跳过分钟校验（仍校验 pct）
-    elif len(declared) == 1:
-        want = next(iter(declared))
-        if total != want:
-            raise ConfigError(
-                f"time_allocation 分钟合计 {total}，与 scales 声明的总时长 {want} 不符"
-            )
-    else:
-        # 各规模时长不一致时，原「取唯一声明值」分支会整体跳过分钟校验，
-        # 导致 time_allocation 与总时长脱节却无人发现——此处显式报错。
+    # 各规模时长不一致时，「取唯一声明值」这条路径无从判断该等于几分钟：
+    # 与其静默跳过分钟校验，不如显式报错（本格式假设固定总时长）。
+    if len(declared) > 1:
         raise ConfigError(
             f"scales 各规模时长不一致（{sorted(declared)}）；本格式假设固定总时长，"
             "请让所有 scale.minutes 相同，否则 time_allocation 分钟校验失效"
         )
-
-    pct = sum(s.pct for s in slots)
-    if abs(pct - 1.0) > 0.005:
-        raise ConfigError(f"time_allocation 的 pct 合计 {pct:.4f}，应 ≈ 1.0")
+    _check_slots(slots, "time_allocation", next(iter(declared), None))
 
 
 def _validate_required_data(config: SkillConfig) -> None:
@@ -1344,8 +1429,7 @@ def _validate_venues(config: SkillConfig) -> None:
 
     要求：城市 id 唯一；场馆 id 全包唯一、`scenario` 与 `city` 都指向已声明项；
     若 question_plan 里有一题 `source: "venues"`，它 `ask_if` 里的每个场景都必须
-    至少有一个场馆 —— 否则那条分支的 `venue` 题会以「无可选项」在运行期炸掉。
-    """
+    至少有一个场馆 —— 否则那条分支的 `venue` 题会以「无可选项」在运行期炸掉。"""
     seen: set[str] = set()
     for c in config.cities:
         if c.id in seen:
@@ -1384,7 +1468,11 @@ def _validate_field_visit(config: SkillConfig) -> None:
     三处互锁必须成立，否则「90 分钟」只是正文里的一句话：
     `applies_to` 指向已声明的场景、每站三段合计等于单站时长、
     环节分钟合计等于 `constraints.duration_minutes` 且占比合计 ≈ 1.0。
-    """
+
+    数字字段的类型契约由 `field_stations` / `field_station_range` 两个索引兑现：
+    `assets/corner-config.schema.v1.json` 声明了 `stations ≥ 2`、
+    `questions_per_station` 为两个 `≥ 1` 的整数，但运行时没有任何 JSON Schema
+    校验器会跑（见 `corner_bank` 模块开头），解析层就是唯一的守门人。"""
     fv = config.field_visit
     if not fv:
         return
@@ -1394,32 +1482,36 @@ def _validate_field_visit(config: SkillConfig) -> None:
         raise ConfigError(
             f"field_visit.applies_to 含未在 scenarios 声明的场景: {unknown}"
         )
-    per_station = int(fv.get("minutes_per_station", 0))
+    # 访问即校验：类型/区间不合法在这里就抛 ConfigError，不留到生成期 500。
+    _ = (config.field_stations, config.field_station_range)
+    per_station = _opt_int(
+        fv, "minutes_per_station", label="field_visit", default=0, minimum=1
+    )
     rhythm = fv.get("station_rhythm") or []
     if rhythm and per_station:
-        total = sum(int(r["minutes"]) for r in rhythm)
+        total = sum(
+            _pos_int(
+                r["minutes"],
+                "minutes",
+                label="field_visit.station_rhythm",
+                minimum=1,
+            )
+            for r in rhythm
+        )
         if total != per_station:
             raise ConfigError(
                 f"field_visit.station_rhythm 合计 {total} 分钟，"
                 f"与 minutes_per_station {per_station} 不符"
             )
     slots = [
-        TimeSlot(t["phase"], t["label"], float(t["pct"]), int(t["minutes"]))
+        _slot(t, label="field_visit.time_allocation")
         for t in fv.get("time_allocation", [])
     ]
     if not slots:
         raise ConfigError("field_visit.time_allocation 为空，实地场景无环节分配")
-    minutes = sum(s.minutes for s in slots)
-    want = config.constraints.duration_minutes
-    if minutes != want:
-        raise ConfigError(
-            f"field_visit.time_allocation 分钟合计 {minutes} != duration_minutes {want}"
-        )
-    pct = sum(s.pct for s in slots)
-    if abs(pct - 1.0) > 0.005:
-        raise ConfigError(
-            f"field_visit.time_allocation 的 pct 合计 {pct:.4f}，应 ≈ 1.0"
-        )
+    _check_slots(
+        slots, "field_visit.time_allocation", config.constraints.duration_minutes
+    )
 
 
 def _validate_scenarios(config: SkillConfig) -> None:
@@ -1427,8 +1519,7 @@ def _validate_scenarios(config: SkillConfig) -> None:
 
     id 拼错不会让任何闸门变红 —— 它只会让「★ 推荐」静默消失。故在此
     逐条反查 grammar_points（一级与二级皆可），并要求每个场地至少 2 条、同场地
-    内不重复、short 非空（选项描述要用它）。
-    """
+    内不重复、short 非空（选项描述要用它）。"""
     known = {g.id for g in config.grammar_points}
     known |= {c.id for g in config.grammar_points for c in g.children}
     for s in config.scenarios:
@@ -1493,8 +1584,7 @@ _I18N_DUMMY: dict = {
 
 def _validate_i18n(config: SkillConfig) -> None:
     """i18n 模板占位符校验：含花括号的文案必须经 str.format 可解析，否则运行期
-    生成简报时会抛异常。配置里若出现未转义的字面 { 或未知占位符，在此提前报错。
-    """
+    生成简报时会抛异常。配置里若出现未转义的字面 { 或未知占位符，在此提前报错。"""
     i18n = config.style.get("i18n", {}) or {}
     for key, val in i18n.items():
         # 非字符串模板直接 TypeError，加载期冒栈；坏配置应转成 ConfigError 或跳过。
@@ -1563,6 +1653,16 @@ def _parse_ask_if(raw: object) -> tuple[str, tuple[str, ...]] | None:
     return key, tuple(str(v) for v in vals)
 
 
+def _duplicates(values) -> list[str]:
+    """出现两次以上的取值，按首次出现的顺序返回。"""
+    seen, dupes = set(), []
+    for v in values:
+        if v in seen and v not in dupes:
+            dupes.append(v)
+        seen.add(v)
+    return dupes
+
+
 def _static_ids(config: SkillConfig, source: str) -> set[str]:
     """某 source 的静态 id 全集；动态 source（依赖用户选择）返回空集，跳过校验。"""
     table = {
@@ -1582,8 +1682,7 @@ def _validate_question_plan(config: SkillConfig) -> None:
     前两条都是「静默失败」的来源：缺 `level` / `scale` 这类键时，`resolve_answers`
     会抛裸 `KeyError`（宿主按 `ConfigError` 捕获就漏接）；未知 source 会让
     `_resolve_options` 返回空选项，进而被误判为「intake 完成」，导出缺字段的简报。
-    ask / mode 不一致则走错分支，同样产出坏简报。载入期校验让错误提前暴露。
-    """
+    ask / mode 不一致则走错分支，同样产出坏简报。载入期校验让错误提前暴露。"""
     keys = {q.key for q in config.question_plan}
     missing = [k for k in REQUIRED_KEYS if k not in keys]
     if missing:
@@ -1591,6 +1690,14 @@ def _validate_question_plan(config: SkillConfig) -> None:
             f"question_plan 缺必需语义键 {missing}；简报按这些键取值，"
             f"缺了会抛裸 KeyError。可以加题，键名不能改（对应关系见 SOURCE_KEYS）。"
         )
+    # 键与 id 都必须唯一：两题共用一个 key 时 `answers[key]` 会互相覆盖，
+    # 而 `next_question()` 只认第一个 —— 后一道题永远问不出来，且无任何报错。
+    dup_key = _duplicates(q.key for q in config.question_plan)
+    if dup_key:
+        raise ConfigError(f"question_plan 的 key 重复: {dup_key}")
+    dup_id = _duplicates(q.id for q in config.question_plan)
+    if dup_id:
+        raise ConfigError(f"question_plan 的 id 重复: {dup_id}")
     for q in config.question_plan:
         if q.source not in _VALID_SOURCES:
             raise ConfigError(
@@ -1635,8 +1742,7 @@ def load_config(path: str | Path | None = None) -> SkillConfig:
     任何读取 / JSON / 结构 / 取值错误统一包装为 ConfigError。
 
     `path=None` 时读当前语言档案里的那份配置（`<root>/assets/<config_name>`），
-    不做任何跨语言探测 —— 误读到别的语言配置本身就是错误。
-    """
+    不做任何跨语言探测 —— 误读到别的语言配置本身就是错误。"""
     path = current().config_path if path is None else Path(path)
 
     if not path.exists():
@@ -1653,29 +1759,29 @@ def load_config(path: str | Path | None = None) -> SkillConfig:
         )
         constraints = Constraint.from_dict(raw.get("constraints", {}))
         time_alloc = tuple(
-            TimeSlot(
-                phase=t["phase"],
-                label=t["label"],
-                pct=float(t["pct"]),
-                minutes=int(t["minutes"]),
-            )
-            for t in raw.get("time_allocation", [])
+            _slot(t, label="time_allocation") for t in raw.get("time_allocation", [])
         )
         plan = tuple(
             QuestionSpec(
                 id=q["id"],
                 key=q["key"],
-                order=int(q["order"]),
-                ask=bool(q.get("ask", True)),
+                order=_pos_int(q["order"], "order", label="questionSpec"),
+                ask=_flag(q, "ask", label="questionSpec", default=True),
                 type=q["type"],
                 title=q["title"],
                 header=q["header"],
                 source=q["source"],
-                max_choices=q.get("max_choices"),
+                # 空值合法（单选题/由 `max_topics` 兜底），但 0 与负数不行：前端会把
+                # 它们当成「未设置」，多选题于是静默失去上限。
+                max_choices=None
+                if q.get("max_choices") is None
+                else _pos_int(
+                    q["max_choices"], "max_choices", label="questionSpec", minimum=1
+                ),
                 depends_on=q.get("depends_on"),
                 ask_if=_parse_ask_if(q.get("ask_if")),
-                allow_custom=bool(q.get("allow_custom", False)),
-                allow_random=bool(q.get("allow_random", False)),
+                allow_custom=_flag(q, "allow_custom", label="questionSpec"),
+                allow_random=_flag(q, "allow_random", label="questionSpec"),
                 mode=q.get("mode", "select"),
             )
             for q in raw.get("question_plan", [])

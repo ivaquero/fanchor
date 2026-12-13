@@ -23,8 +23,7 @@
 退出码：`0` 干净；`1` 有 finding（文档 ↔ 配置 ↔ 身份对不上）；
 `2` **自检自身跑不下去** —— 包布局不对，或配置 / `SKILL.md` 正文读不了。两类必须分得开：
 `1` 要你去改包，`2` 要你先修好自检的输入。后者直接收尾，因为配置与正文是其余各段的公共
-输入，报一条比连带出一串无意义的假发现好。
-"""
+输入，报一条比连带出一串无意义的假发现好。"""
 
 from __future__ import annotations
 
@@ -96,8 +95,7 @@ PURITY_SKIP_DIRS = frozenset(
 def frontmatter_keys(md: str) -> list[str]:
     """frontmatter 块的顶层键；没有 frontmatter 时返回空表。
 
-    只认顶格键——折叠块（如 `description: >`）里的缩进行不算键。
-    """
+    只认顶格键——折叠块（如 `description: >`）里的缩进行不算键。"""
     match = re.match(r"^---[ \t]*\r?\n(.*?)\r?\n---", md, re.DOTALL)
     if not match:
         return []
@@ -115,8 +113,7 @@ def _int_pair(value: object) -> tuple[int, int] | None:
     凡要拿区间去和正文做子串比对的地方都得先过这一关：倒置的 `5–3` 会是词汇量
     区间 `25–35` 的子串，直接比对会假报通过。返回元组而非布尔，是因为调用方
     还要拼 `f"{lo}–{hi}"`，而类型检查器不会因为一个 `-> bool` 的判断函数把
-    `object` 窄化。取值合法性由解析层与 schema 另各管一遍，这里只管形态。
-    """
+    `object` 窄化。取值合法性由解析层与 schema 另各管一遍，这里只管形态。"""
     if not isinstance(value, list) or len(value) != 2:
         return None
     low, high = value
@@ -130,8 +127,7 @@ def _is_hint_range(value: object) -> bool:
 
     审计直读原始 JSON（不经过解析层的 `Constraint`），故自带一层形态校验；
     非法值不给 `need()` 喂 —— 倒置的 `5–3` 会因是词汇量区间 `25–35` 的子串
-    而假报通过。
-    """
+    而假报通过。"""
     return _int_pair(value) is not None
 
 
@@ -143,8 +139,7 @@ def _read(path: Path, what: str) -> tuple[str, str]:
 
     返回 `str` 而不是 `str | None` 是刻意的：类型检查器推不出「`err` 非空 ⇒
     文本为 None」，写成可选类型会让下游十几个调用点集体报 `str | None` 不接受。
-    代价是失败时文本为空串 —— **调用方必须先看 `err`**。
-    """
+    代价是失败时文本为空串 —— **调用方必须先看 `err`**。"""
     try:
         return read_text_or_error(path, what), ""
     except ConfigError as exc:
@@ -155,8 +150,7 @@ def audit_identity(cfg: dict, md: str) -> list[str]:
     """包身份校验：一个配置、文件名正确、SKILL.md 与 meta 的名称一致。
 
     `md` 是 `main()` 读好的正文。正文读不了时 `main()` 就收尾了，所以这里能假定它
-    是有效文本；也因此这一段不再自己去读 —— 各段各读一遍，同一个读失败会被报两次。
-    """
+    是有效文本；也因此这一段不再自己去读 —— 各段各读一遍，同一个读失败会被报两次。"""
     fails: list[str] = []
     found = sorted(p.name for p in assets_dir().glob("*-corner-config.json"))
     if found != [current().config_name]:
@@ -193,8 +187,7 @@ def audit_identity(cfg: dict, md: str) -> list[str]:
 def _remote_schema_ref(cfg: dict) -> str | None:
     """`$schema` 指向远端 URL 时返回该 URL，否则 `None`（含缺失与本地相对路径）。
 
-    判定只此一处：`audit_schema()` 用它决定跳不跳，`main()` 用它决定打不打那条 `○`。
-    """
+    判定只此一处：`audit_schema()` 用它决定跳不跳，`main()` 用它决定打不打那条 `○`。"""
     ref = cfg.get("$schema")
     return ref if isinstance(ref, str) and "://" in ref else None
 
@@ -206,8 +199,7 @@ def audit_schema(cfg: dict) -> list[str]:
     只做「引用可解析 + 顶层必填键齐备」这一层轻量校验（脚本仅依赖标准库，不引入
     JSON Schema 校验器）；取值域的完整校验交给编辑器的 schema 支持。远端 URL 本包
     不校验，由 `main()` 打一条 `○` 说明 —— 静默 `return []` 会让人把「跳过」读成
-    「校验过」。
-    """
+    「校验过」。"""
     tag = f"[{current().skill_name}/{current().lang}]"
     ref = cfg.get("$schema")
     if not ref:
@@ -236,8 +228,7 @@ def audit_field_visit(cfg: dict, md: str) -> list[str]:
     """场景维度 + 实地场景参数：正文必须兑现配置里的每一个取值。
 
     配置没有 `scenarios` / `field_visit`（未启用该功能）时整段跳过 ——
-    引擎三件套跨语言包字节相同，不能假定别包也有这份数据。
-    """
+    引擎三件套跨语言包字节相同，不能假定别包也有这份数据。"""
     tag = f"[{current().skill_name}/{current().lang}]"
     fails: list[str] = []
 
@@ -324,8 +315,7 @@ def audit_venues(cfg: dict, md: str) -> list[str]:
     """城市 / 场馆两级：正文必须写明题库命名规则。
 
     规则只有一句，但它一旦从正文消失，宿主就会自己发明文件名 —— 按需生成的
-    题库从此不可复用，同一场馆每用一次多一份。故把规则文字当契约来比。
-    """
+    题库从此不可复用，同一场馆每用一次多一份。故把规则文字当契约来比。"""
     tag = f"[{current().skill_name}/{current().lang}]"
     fails: list[str] = []
     if not (cfg.get("venues") or []):
@@ -347,8 +337,7 @@ def audit_memory(cfg: dict, md: str) -> list[str]:
     两头都拦：正文缺说明、包内多出这些文件，都算违约。
 
     简报也在这里：`export_brief()` 原先把文件写进 `cwd`，而正文让你「在技能包
-    根目录执行」—— 默认路径正好落在包内。
-    """
+    根目录执行」—— 默认路径正好落在包内。"""
     tag = f"[{current().skill_name}/{current().lang}]"
     fails: list[str] = []
     if cfg.get("venues"):
@@ -392,8 +381,7 @@ def audit_reference_refs(cfg: dict, docs: dict[str, str]) -> list[str]:
     - 出现的 `Qn` 必须是 `question_plan` 里真有的题号（`Q1#2` 归到 `Q1`）；
     - `submit("X")` 的 X 必须是语义键或存在的题号 —— 题号会随加题顺延，键不会；
     - `field-visit.md` 必须列全配置里的每个场馆 —— 它是场馆清单的落点，加了一个
-      馆而正文没加，宿主就会对着缺失的清单自造路线。
-    """
+      馆而正文没加，宿主就会对着缺失的清单自造路线。"""
     tag = f"[{current().skill_name}/{current().lang}]"
     fails: list[str] = []
     plan = cfg.get("question_plan") or []
@@ -437,8 +425,7 @@ def audit_grammar_hints(cfg: dict, md: str) -> list[str]:
     标签、漏掉一个场地，都在这里变红。
 
     配置没有 `scenarios` 或推荐全空（未启用该功能）时整段跳过 —— 引擎三件套
-    跨语言包字节相同，不能假定别包也有这份数据。
-    """
+    跨语言包字节相同，不能假定别包也有这份数据。"""
     tag = f"[{current().skill_name}/{current().lang}]"
     fails: list[str] = []
     scenarios = cfg.get("scenarios") or []
@@ -477,8 +464,7 @@ def audit_scenario_topics(cfg: dict, md: str) -> list[str]:
     派生值不是用户的选择，配置改了而正文没改，主持词就会照着旧话题展开 ——
     没有任何脚本会因此报错，属于必须靠比对拦住的静默漂移。
     表块按「表头含『默认话题』」定位，逐行读到非表格行为止。
-    配置没有场地声明 `topics` 时整段跳过。
-    """
+    配置没有场地声明 `topics` 时整段跳过。"""
     tag = f"[{current().skill_name}/{current().lang}]"
     fails: list[str] = []
     pool = {
@@ -714,8 +700,7 @@ def audit_banks(cfg: dict) -> list[str]:
 
     题库是问题的唯一真源 —— 它坏了，产出的 md 必然跟着坏，所以并入同一道闸门。
     包里还没有题库（新包）不算失败；有就必须全部通过。
-    话题池取值直接拿本段手上的裸配置 dict 比对，不额外加载 `SkillConfig`。
-    """
+    话题池取值直接拿本段手上的裸配置 dict 比对，不额外加载 `SkillConfig`。"""
     fails: list[str] = []
     for p in bank_paths():
         fails.extend(validate_bank(p, cfg))
@@ -730,8 +715,7 @@ def _report(
     `✗` 是发现的不一致，决定退出码；`○` 是「这一段没验」的告知，不影响退出码 ——
     两种行必须看得出区别，否则「跳过」会被读成「通过」。
     `code=None` 时按「有 fails 即 1」推；`2` 留给「自检自身跑不下去」，那一档
-    连表头也换掉，免得被读成「只是有 1 处不一致」。
-    """
+    连表头也换掉，免得被读成「只是有 1 处不一致」。"""
     if code is None:
         code = 1 if fails else 0
     if code == 2:
@@ -754,8 +738,7 @@ def main() -> int:
 
     **五段全部跑完再收尾**，一次报全所有不一致（某段失败不截断后续段）—— 否则使用者
     要经历「改一处 → 重跑 → 又冒出一类新问题」。退出码见模块 docstring：
-    `1` 是包内容的 finding，`2` 是自检自己跑不下去。
-    """
+    `1` 是包内容的 finding，`2` 是自检自己跑不下去。"""
     # 以下五处都是「自检自身跑不下去」（退出码 2），不是包内容的 finding（1）：
     # 配置与正文是各段的公共输入，读不到就无从审起。
     try:

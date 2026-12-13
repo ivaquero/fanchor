@@ -1,8 +1,7 @@
 """BYOK 链路：Key 转发、SSE 累积、错误映射、Key 不出现在任何回显里。
 
 这条链路以前只靠临时脚本验过（假模型 + 真 HTTP），改一次代码就得重写一遍。
-现在固化成测试：不需要真 Key、不消耗额度、不联网。`tests/fake_llm.py` 是夹具。
-"""
+现在固化成测试：不需要真 Key、不消耗额度、不联网。`tests/fake_llm.py` 是夹具。"""
 
 from __future__ import annotations
 
@@ -299,8 +298,7 @@ class GenerateByokTest(unittest.TestCase):
 class GenerateGateTest(unittest.TestCase):
     """并发闸：生成占满线程池会把答题 / PDF 一起拖住，所以满了直接拒。
 
-    线上实测过一次：45 个并发生成把 `/api/profiles` 从 25 ms 拖到 10 s。
-    """
+    线上实测过一次：45 个并发生成把 `/api/profiles` 从 25 ms 拖到 10 s。"""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -361,8 +359,7 @@ class BaseUrlGuardTest(unittest.TestCase):
     """BYOK 的 `base_url` 是一条出站通道：不能拿来打内网。
 
     判定看解析后的 IP，所以「像是公网」的域名也挡得住。这里的 DNS 全部 mock 掉：
-    测试不该依赖网络，也不该因为某天台积网络策略变了就红。
-    """
+    测试不该依赖网络，也不该因为某天台积网络策略变了就红。"""
 
     def _assert_rejected(self, url: str, fragment: str) -> None:
         with self.assertRaises(llm.LlmError) as ctx:

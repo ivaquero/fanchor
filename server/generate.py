@@ -8,8 +8,7 @@
 模型只出内容，不出排版
     这里产出的仍是 `data/draft.schema.v2.json` 形状的草稿；题号、计数、等级前缀、
     时间表与 Markdown 全部交给 `engine/render.py` 推导。所以「模型写歪了」只会变成
-    字段级错误，不会变成一份打不开的稿子。
-"""
+    字段级错误，不会变成一份打不开的稿子。"""
 
 from __future__ import annotations
 
@@ -56,7 +55,12 @@ def _deadline_budget() -> float:
 
 
 def part_sizes(total: int, parts: int) -> list[int]:
-    """把总题数摊到各部分：留 1 道破冰，余数从前往后各加一。"""
+    """把总题数摊到各部分：留 1 道破冰，余数从前往后各加一。
+
+    不变式：每段至少 1 题。`total` 不够摊时（例如 `part_sizes(2, 3)`）宁可各段先
+    发 1 题、合计超出 `total`，也不能让某段拿到 0 —— 空段会撞上逐段校验
+    （`check_questions`）变成无限重试。题数与档案一致这件事由
+    `profile._check_structure` 在装载时保证，这里只守住形状。"""
     parts = max(1, parts)
     body = max(total - 1, parts)
     base, rem = divmod(body, parts)
@@ -72,7 +76,10 @@ def station_sizes(
     `field_visit.stations` 决定，站点之间不摊题。以前这里直接套 `part_sizes`，
     于是实地稿必然拿到每站 10 题，撞上「每站 2–3 题」的契约 —— 五类场地全都
     生成不出稿子。
-    """
+
+    站数与区间下限都兜到 1：返回 `[]` 等于交出一份零站的实地稿，逐段校验会把它
+    当成模型没答完而无限重试。非法配置进不到这里 —— `profile._check_structure`
+    与 `corner_config._validate_field_visit` 已按 schema 契约在装载期拦下。"""
     stations = max(1, int(stations))
     upper = 3
     if isinstance(per_station, (list, tuple)) and len(per_station) == 2:
@@ -84,8 +91,7 @@ def draft_shape(cfg, answers: dict, structure: dict) -> tuple[int, list[int] | N
     """按稿件类型给出（段数, 每段题数）。
 
     圆桌：段数取 `corner_parts`，每段题数返回 `None` —— 要等骨架回来才摊。
-    实地：站数与每站题数都来自 `field_visit`，当场算得出。
-    """
+    实地：站数与每站题数都来自 `field_visit`，当场算得出。"""
     if prompt_mod.scene_kind(cfg, answers) == "field_script":
         stations = int(structure.get("stations") or 5)
         return stations, station_sizes(stations, structure.get("per_station"))
@@ -98,8 +104,7 @@ def _clamp_timeout(
     """把单次超时钳到剩余预算内。
 
     不钳的话「每次都刚好没超时、合起来跑了半小时」这件事一点都不会被挡住：
-    单次超时只管一次请求，管不到整条链路。
-    """
+    单次超时只管一次请求，管不到整条链路。"""
     if deadline is None or settings is None:
         return settings
     budget = deadline - time.monotonic()
@@ -124,15 +129,15 @@ def _ask(
 ) -> dict[str, Any]:
     """发一段提示词并解析 JSON；坏输出回传一次，仍坏就抛。
 
-    `check` 是内容校验（目前用在骨架上）：不合格的同样进重试，把坏输出与原因一起
-    回传。拦在骨架阶段比让 30 道题跑完再 422 便宜得多 —— 那是四五次白烧的调用。
+    `check` 是内容校验（骨架的 parts 形状、每部分的题目非空都走它）：不合格的同样
+    进重试，把坏输出与原因一起回传。拦在骨架阶段比让 30 道题跑完再 422 便宜得多
+    —— 那是四五次白烧的调用。
 
     `byok` 说明 `settings` 是不是使用者随请求带来的 Key：站方通道传 False ——
     地址由部署者配置，指向本机 Ollama 是正常用法，不该过「只许公网」那道门。
     缺省 `None` 时沿用 `llm.chat` 的推断（给了 override 就当 BYOK），
     免得漏传时把使用者的地址放过去。
-    `deadline` 是 `time.monotonic()` 的绝对时刻，每次调用前按剩余预算钳制单次超时。
-    """
+    `deadline` 是 `time.monotonic()` 的绝对时刻，每次调用前按剩余预算钳制单次超时。"""
     history: list[dict[str, str]] = []
     last: llm.LlmError | None = None
     for _ in range(ATTEMPTS):
@@ -177,8 +182,7 @@ def _outline_parts(
     以前这里直接 `(declared[i] or {}).get(...)`，`str.get` 一炸就是 500，前端只看到
     「请求失败」而拿不到任何可重试的信号。段数也要在这里对：契约要求正好
     `parts_n` 段（圆桌是部分、实地是站点），少了等全部题生成完才在 `/api/render`
-    拦下来。
-    """
+    拦下来。"""
     raw = data.get("parts")
     if not isinstance(raw, list) or not raw:
         raise llm.LlmError("骨架里没有 parts", code="llm_bad_outline", status=502)
@@ -195,7 +199,8 @@ def _outline_parts(
             code="llm_bad_outline",
             status=502,
         )
-    return [item for item in raw if isinstance(item, dict)]
+    # 三项检查都过了，`raw` 里必定全是 dict，原样返回即可。
+    return raw
 
 
 def _meta(cfg, outline_data: dict, answers: dict) -> dict[str, Any]:
@@ -207,8 +212,7 @@ def _meta(cfg, outline_data: dict, answers: dict) -> dict[str, Any]:
 
     `grammar` 只收模型自己写的目标语言术语。配置里的语法点标签是中文，写进题库会
     被「题库应为纯目标语言」那条闸门拦下 —— 那条闸门是对的，中文标签属于简报层，
-    不属于题库层。
-    """
+    不属于题库层。"""
     meta = dict(outline_data.get("meta") or {})
     topics = [str(t) for t in (answers.get("topics") or []) if str(t).strip()]
     topic = str(meta.get("topic_label") or "").strip()
@@ -231,8 +235,7 @@ def _outline_prompt(cfg, answers: dict, structure: dict, profile) -> prompt_mod.
     """在共享模板后面补一句 meta 要求。
 
     模板本身是两门语言共用的（也同步进技能包），不往里塞只有 Web 端才需要的字段；
-    这里用 `replace` 追加，既不动真源，也不会让技能包的提示词跟着变。
-    """
+    这里用 `replace` 追加，既不动真源，也不会让技能包的提示词跟着变。"""
     base = prompt_mod.outline(cfg, answers, structure=structure)
     language = str(
         (getattr(profile, "labels", None) or {}).get("language") or "目标语言"
@@ -256,8 +259,7 @@ def outline_prompt(
     """生成实际用于生成的 outline 提示词（基础模板 + Web 端追加的 meta 要求）。
 
     `/api/prompt` 的 outline 段与 `/api/generate` 必须用同一份：否则外部客户端按
-    `/api/prompt` 拼草稿会缺 meta 指令，与生成端形状对不上。
-    """
+    `/api/prompt` 拼草稿会缺 meta 指令，与生成端形状对不上。"""
     profile = profile or render_mod.current()
     structure = structure or render_mod.structure_of(profile)
     return _outline_prompt(cfg, answers, structure, profile)
@@ -275,8 +277,7 @@ def generate_draft(
     """生成一份草稿。返回 `(draft, info)`；`info` 带模型名与各段题数。
 
     `settings` 是使用者随请求带来的 BYOK 配置；不给就用部署环境里那份。
-    `deadline_seconds` 是整条链路的总预算，默认取 `FANCHOR_LLM_DEADLINE`（240 s）。
-    """
+    `deadline_seconds` 是整条链路的总预算，默认取 `FANCHOR_LLM_DEADLINE`（240 s）。"""
     active = settings or llm.settings()
     if active is None:
         raise llm.LlmError(
@@ -322,12 +323,21 @@ def generate_draft(
         part_prompt = prompt_mod.part(
             cfg, answers, outline_data, index, count, previous=previous
         )
+
+        def check_questions(data: dict[str, Any], *, index: int = index) -> None:
+            """某一部分一道题都没有：现在就重试，别等五段全生成完再整份作废。"""
+            if not [q for q in (data.get("questions") or []) if isinstance(q, dict)]:
+                raise llm.LlmError(
+                    f"第 {index} 部分没有返回任何题目", code="llm_empty", status=502
+                )
+
         data = _ask(
             part_prompt,
             temperature=temperature,
             settings=active,
             byok=settings is not None,
             deadline=deadline,
+            check=check_questions,
         )
         questions = [q for q in (data.get("questions") or []) if isinstance(q, dict)]
         entry = declared[index - 1]
@@ -351,6 +361,11 @@ def generate_draft(
         outline_data, parts, list(vocab_data.get("vocab") or [])
     )
     draft["meta"] = _meta(cfg, outline_data, answers)
+    if draft["meta"]["kind"] == "drill":
+        # drill 不分段（见 draft 契约）：把逐部分生成的题合并到顶层，parts 清空。
+        # 不合并的话 `validate` 会判「drill 的顶层 questions 为空」，整次生成白跑。
+        draft["questions"] = [q for part in draft["parts"] for q in part["questions"]]
+        draft["parts"] = []
     return draft, {
         "model": active.model,
         "parts": [len(p["questions"]) for p in parts],

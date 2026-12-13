@@ -6,8 +6,7 @@
 
 包名不能从 data/ 的目录名猜：`data/en` 的包叫 `fanchor-english`；语言代码也不能
 从包名反推。两者都取同一条 profile.json 记录，天然一一对应。
-profile.json 坏了就在这里直接报，绝不让任何闸门悄悄变短。
-"""
+profile.json 坏了就在这里直接报，绝不让任何闸门悄悄变短。"""
 
 from __future__ import annotations
 

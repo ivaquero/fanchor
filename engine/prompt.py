@@ -5,8 +5,7 @@
 
 模板里的 `${...}` 占位符一律用 `Template.substitute` 填 —— 漏填会当场抛
 `KeyError`，不会把 `${count}` 原样发给模型。这是模板类 bug 最常见的形态：模型
-收到一个没被替换的变量名，然后「合理地」把它当成内容写进题里。
-"""
+收到一个没被替换的变量名，然后「合理地」把它当成内容写进题里。"""
 
 from __future__ import annotations
 
@@ -193,8 +192,7 @@ def _brief(cfg, answers: dict) -> str:
     以前这里吞掉所有异常并返回一句占位文案：`/api/generate` 收到半套参数时，
     模型照样被调用 5–6 次，产出一份无场景、无语法点、无规模的稿子。调用方
     （`server/app.py`）现在会先校验 intake 是否完成，所以走到这里的
-    `ConfigError` 一定是真配置问题 —— 让它带着题号冒上去，由全局处理器转 400。
-    """
+    `ConfigError` 一定是真配置问题 —— 让它带着题号冒上去，由全局处理器转 400。"""
     return str(cfg.build_markdown_brief(answers)).strip()
 
 
@@ -221,8 +219,7 @@ def scene_kind(cfg, answers: dict) -> str:
 
     模型不该决定这件事：它会照着提示词里的字面数字写 `parts`，一旦把场地判断也
     交给它，用户选了「超市购物」却可能收到一份 30 题围坐稿。所以这里是唯一判据，
-    提示词、骨架校验与最终 `meta` 都用它。
-    """
+    提示词、骨架校验与最终 `meta` 都用它。"""
     scenario = str((answers.get("scenario") or [""])[0])
     is_field = bool(scenario) and cfg.is_field_scenario(scenario)
     return "field_script" if is_field else "corner_script"

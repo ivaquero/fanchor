@@ -1,7 +1,6 @@
 """生成链路的纯函数测试：题量分配、模型输出的 JSON 提取、骨架校验与超时预算。
 
-不碰网络、不碰 fastapi —— 这几处最容易在真实调用里出错，但都能脱离服务测。
-"""
+不碰网络、不碰 fastapi —— 这几处最容易在真实调用里出错，但都能脱离服务测。"""
 
 from __future__ import annotations
 
@@ -126,8 +125,7 @@ class MetaKindTest(unittest.TestCase):
 
     以前是 `scenario in ("", "table")`：除了这两项，**任何**场景都算实地稿。加一个
     新的室内场地（咖啡馆、读书会）就会静默变成「5 站实地稿」，而场地类型本来写在
-    `field_visit.applies_to` 里。
-    """
+    `field_visit.applies_to` 里。"""
 
     class _Cfg:
         def __init__(self, field: set[str]) -> None:
@@ -156,8 +154,7 @@ class MetaKindTest(unittest.TestCase):
         """模型写 `kind: corner_script` 不能把实地稿改回圆桌稿。
 
         以前这里「模型的 kind 优先」：一次「超市购物」会被悄悄写成 30 题围坐稿，
-        而圆桌契约对 31 题是合法的，于是没有任何地方报错。
-        """
+        而圆桌契约对 31 题是合法的，于是没有任何地方报错。"""
         cfg = self._Cfg({"outdoor", "supermarket"})
         for declared in ("corner_script", "field_script"):
             with self.subTest(declared=declared):

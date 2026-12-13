@@ -452,8 +452,10 @@ uv add <pkg>                        # 或手改 pyproject.toml 后 uv lock
 uv run python tools/deps_check.py   # 代码 import ↔ 声明表是否对得上（闸门也会跑）
 ```
 
-发布沙箱里只跑 pip，所以部署命令是 `pip install .` —— 项目按 PEP 517 构建一个不含代码的
-空 wheel，`Requires-Dist` 带走全部依赖，代码仍从仓库目录直接跑（`python run.py`）。
+发布沙箱里只跑 pip（没有 uv），所以部署命令是 `pip install .`。这是仓库里唯一被允许照抄
+pip 的地方 —— 它陈述的是沙箱的既有约束，不是给开发者的建议；本仓一切安装与运行命令仍
+按上面的 uv 写法。项目按 PEP 517 构建一个不含代码的空 wheel，`Requires-Dist` 带走全部
+依赖，代码仍从仓库目录直接跑（`python run.py`）。
 
 > `[tool.setuptools] packages = []` 是刻意的，不要改成自动发现：仓库根有 `engine/`
 > `server/` `tools/` 多个顶层目录，自动发现会报错；即便猜对，把代码装进 site-packages

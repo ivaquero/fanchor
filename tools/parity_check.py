@@ -30,8 +30,7 @@ DESIGN
     Exit 0 clean, 1 on any hard failure. Exit 0 with warnings still means the
     tree matches the recorded baseline.
 
-Exit-code contract (mirrors the skills themselves): 0 = parity holds, 1 = drift.
-"""
+Exit-code contract (mirrors the skills themselves): 0 = parity holds, 1 = drift."""
 
 from __future__ import annotations
 
@@ -65,8 +64,7 @@ def _read_bytes(rel: str) -> bytes:
     """Read a repo-relative file as raw bytes; return b'' if missing.
 
     字节级比对必须读原始字节：文本模式会把 CRLF 归一化为 LF，行尾漂移对这一层
-    完全不可见，「byte-identical」的承诺就名存实亡。
-    """
+    完全不可见，「byte-identical」的承诺就名存实亡。"""
     path = ROOT / rel
     try:
         return path.read_bytes()
@@ -185,8 +183,7 @@ def check_doc_parity(forks: list[str]) -> tuple[list[str], list[str], list[str]]
     Heading wording is deliberately out of scope: each fork names its own language
     in a heading. What must not drift is the shape -- a fork that gains or loses a
     section changes the level sequence -- and the set of `references/*.md` each
-    SKILL.md indexes, which is what keeps a sunk section reachable in every copy.
-    """
+    SKILL.md indexes, which is what keeps a sunk section reachable in every copy."""
     failures: list[str] = []
     warnings: list[str] = []
     info: list[str] = []
@@ -296,8 +293,7 @@ def check_config_shape(forks: list[str]) -> list[str]:
     Two levels: the global key-path set, and per-question attribute sets keyed by
     the question id (Q1..Qn are stable across the forks). The per-question compare
     exists because a union over list items would hide a flag present on Q7 of one
-    fork and absent on Q7 of the other.
-    """
+    fork and absent on Q7 of the other."""
     failures: list[str] = []
     loaded = {fork: _load_config(_config_path(fork) or "") for fork in forks}
     loaded = {fork: cfg for fork, cfg in loaded.items() if cfg is not None}

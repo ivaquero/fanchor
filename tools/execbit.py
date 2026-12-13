@@ -31,8 +31,7 @@ Usage
 `--fix` rewrites the index only; the blob and the working tree are untouched,
 so a commit made afterwards carries nothing but the mode change.
 
-Exit status is 1 if any tracked shebang file is not 100755, else 0.
-"""
+Exit status is 1 if any tracked shebang file is not 100755, else 0."""
 
 from __future__ import annotations
 
@@ -72,8 +71,7 @@ def git(*args: str) -> str:
 def index_entries() -> list[tuple[str, str]]:
     """返回 [(mode, path)]，路径相对仓库根。
 
-    `-z` 用 NUL 分隔，文件名带空格时不会被切断。
-    """
+    `-z` 用 NUL 分隔，文件名带空格时不会被切断。"""
     out: list[tuple[str, str]] = []
     for record in git("ls-files", "-s", "-z").split("\0"):
         if not record:

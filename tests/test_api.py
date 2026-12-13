@@ -1,7 +1,6 @@
 """HTTP 层冒烟测试：无登录、无身份 → 三种语言各走一遍 intake，直到简报。
 
-依赖 fastapi + httpx；没装时整组跳过，不让纯引擎环境（CI 的最小依赖）失败。
-"""
+依赖 fastapi + httpx；没装时整组跳过，不让纯引擎环境（CI 的最小依赖）失败。"""
 
 from __future__ import annotations
 

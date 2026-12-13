@@ -591,9 +591,6 @@ function renderWizard() {
     for (const opt of item.options) opts.append(optionNode(item, opt));
     card.append(opts);
     if (item.allowCustom) card.append(customNode(item));
-    if (item.allowRandom) {
-      /* 「🎲 随机」已是普通选项，无需额外控件 */
-    }
     nodes.push(card);
   }
 
@@ -817,7 +814,15 @@ async function generate(button, { sample = false } = {}) {
   state.busy = true;
   // 快照本次生成的语言与答题：结果回来时若用户已切语言，用快照渲染/存档，
   // 并按 genToken 丢弃过期结果。这样「生成中切语言」不会串语言、不会写错历史。
-  const snap = { lang: state.lang, answers: { ...state.answers } };
+  // 答题要逐键复制：`{ ...state.answers }` 复制的是数组引用，之后在同一屏里勾选
+  // 会把快照一起改掉，存档就跟着实时状态走了。契约上答案是 {键: [选项id]}，但标量
+  // 一旦进来（自填项存成字符串），`[...v]` 会把它拆成字符数组 —— 所以按类型分派。
+  const snap = {
+    lang: state.lang,
+    answers: Object.fromEntries(
+      Object.entries(state.answers || {}).map(([k, v]) => [k, Array.isArray(v) ? [...v] : v]),
+    ),
+  };
   const token = state.genToken;
   // 一次生成最长要几分钟，而且没有服务端推送可等。没有取消按钮时，上游挂住就只能
   // 刷新页面 —— 连接不断、按钮不回来、看上去像死了。
@@ -954,36 +959,16 @@ async function savePdf(button) {
   }
 }
 
-function renderResult() {
-  const stats = state.stats || {};
-  const meta = state.bank?.meta || {};
-  const lede = state.mock
-    ? `这是联调样例（取自题库 ${state.source || "内置题库"}），用来验证渲染与排版；配置模型通道后，同一套规则会按你选的话题出题。`
-    : `已按你的简报生成${state.source ? `（${state.source}）` : ""}；题目编号、等级前缀、时间表与版式全部由服务端推导。`;
-  const chips = el(
-    "div",
-    { class: "progress" },
-    el(
-      "span",
-      { class: "chip", "data-tone": "accent" },
-      "题数 ",
-      el("b", {}, String(stats.questions ?? "—")),
-    ),
-    el("span", { class: "chip" }, "部分 ", el("b", {}, String(stats.parts ?? "—"))),
-    el("span", { class: "chip" }, "时长 ", el("b", {}, `${stats.minutes ?? "—"} 分钟`)),
-    Object.entries(stats.levels || {}).map(([lv, n]) =>
-      el("span", { class: "chip" }, `${lv} `, el("b", {}, String(n))),
-    ),
-  );
-  const head = el(
-    "div",
-    { class: "sheet-head" },
-    el("p", { class: "eyebrow" }, "SCRIPT"),
-    el("h1", {}, meta.title || "主持脚本"),
-    el("p", { class: "lede" }, lede),
-    state.mock ? el("span", { class: "badge" }, "样例内容 · 未接模型") : null,
-  );
-  const actions = el(
+/** 结果页共用的统计胶囊：`value` 为空时给一个破折号，别渲染出 `undefined`。 */
+function chip(label, value, tone) {
+  const node = el("span", { class: "chip" }, `${label} `, el("b", {}, String(value ?? "—")));
+  if (tone) node.dataset.tone = tone;
+  return node;
+}
+
+/** 结果页共用的动作区：前三个按钮（PDF / Markdown / 复制）永远一样。 */
+function scriptActions(extra = []) {
+  return el(
     "div",
     { class: "actions" },
     el(
@@ -1005,13 +990,45 @@ function renderResult() {
       },
       "复制全文",
     ),
-    el(
-      "button",
-      { class: "btn ghost", type: "button", onclick: () => chooseLang(state.lang, true) },
-      "重新开始",
-    ),
+    ...extra,
   );
-  const nodes = [head, chips];
+}
+
+/** 结果页共用的页头。 */
+function sheetHead(eyebrow, title, lede, badge) {
+  return el(
+    "div",
+    { class: "sheet-head" },
+    el("p", { class: "eyebrow" }, eyebrow),
+    el("h1", {}, title),
+    el("p", { class: "lede" }, lede),
+    badge,
+  );
+}
+
+function renderResult() {
+  const stats = state.stats || {};
+  const meta = state.bank?.meta || {};
+  const lede = state.mock
+    ? `这是联调样例（取自题库 ${state.source || "内置题库"}），用来验证渲染与排版；配置模型通道后，同一套规则会按你选的话题出题。`
+    : `已按你的简报生成${state.source ? `（${state.source}）` : ""}；题目编号、等级前缀、时间表与版式全部由服务端推导。`;
+  const chips = el(
+    "div",
+    { class: "progress" },
+    chip("题数", stats.questions, "accent"),
+    chip("部分", stats.parts),
+    chip("时长", `${stats.minutes ?? "—"} 分钟`),
+    Object.entries(stats.levels || {}).map(([lv, n]) => chip(lv, n)),
+  );
+  const nodes = [
+    sheetHead(
+      "SCRIPT",
+      meta.title || "主持脚本",
+      lede,
+      state.mock ? el("span", { class: "badge" }, "样例内容 · 未接模型") : null,
+    ),
+    chips,
+  ];
   if (state.warnings.length) {
     nodes.push(
       el(
@@ -1021,7 +1038,16 @@ function renderResult() {
       ),
     );
   }
-  nodes.push(el("pre", { class: "brief script" }, state.md), actions);
+  nodes.push(
+    el("pre", { class: "brief script" }, state.md),
+    scriptActions([
+      el(
+        "button",
+        { class: "btn ghost", type: "button", onclick: () => chooseLang(state.lang, true) },
+        "重新开始",
+      ),
+    ]),
+  );
   $("#app").replaceChildren(...nodes);
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -1048,14 +1074,16 @@ async function saveRun(snap) {
     toast("这一版已经存过，不再重复存档");
     return;
   }
-  // 存档语言固定用生成时的快照，不用此刻的 state.lang（切语言后可能已经变了）。
+  // 存档语言与答题都固定用生成时的快照，不用此刻的 state —— 生成途中切语言的
+  // 用户，历史里那条记录仍应是他当时那一轮的语言与答案，否则「从这一版重跑」会把
+  // A 语言的稿子配着 B 语言的答案恢复出来。
   const lang = snap?.lang || state.lang;
   try {
     const data = await db.saveRun({
       lang,
       md: state.md,
       stats: state.stats || {},
-      answers: state.answers || {},
+      answers: snap?.answers || state.answers || {},
       title: state.bank?.meta?.title || "",
       slug: state.bank?.meta?.slug || "",
       mock: state.mock,
@@ -1150,61 +1178,27 @@ async function openRun(id) {
   const chips = el(
     "div",
     { class: "progress" },
-    el(
-      "span",
-      { class: "chip", "data-tone": "accent" },
-      "题数 ",
-      el("b", {}, String(stats.questions ?? run.questions ?? "—")),
-    ),
-    el(
-      "span",
-      { class: "chip" },
-      "时长 ",
-      el("b", {}, `${stats.minutes ?? run.minutes ?? "—"} 分钟`),
-    ),
+    chip("题数", stats.questions ?? run.questions, "accent"),
+    chip("时长", `${stats.minutes ?? run.minutes ?? "—"} 分钟`),
     el("span", { class: "chip" }, `${fmtTime(run.created_at)} · ${DEVICE}`),
     run.mock ? el("span", { class: "chip" }, "样例") : null,
   );
-  const actions = el(
-    "div",
-    { class: "actions" },
-    el(
-      "button",
-      { class: "btn", type: "button", onclick: (e) => savePdf(e.currentTarget) },
-      "下载 PDF",
-    ),
-    el(
-      "button",
-      { class: "btn ghost", type: "button", onclick: () => saveMarkdown() },
-      "下载 Markdown",
-    ),
-    el(
-      "button",
-      {
-        class: "btn ghost",
-        type: "button",
-        onclick: () => copyText(state.md, "脚本已复制"),
-      },
-      "复制全文",
-    ),
-    el(
-      "button",
-      { class: "btn ghost danger", type: "button", onclick: () => removeRun(run) },
-      "删除",
-    ),
-    el("button", { class: "btn ghost", type: "button", onclick: () => showHistory() }, "返回历史"),
-  );
   $("#app").replaceChildren(
-    el(
-      "div",
-      { class: "sheet-head" },
-      el("p", { class: "eyebrow" }, "SAVED RUN"),
-      el("h1", {}, run.title || "主持脚本"),
-      el("p", { class: "lede" }, "这是历史记录里的原文，与当时生成的完全一致。"),
-    ),
+    sheetHead("SAVED RUN", run.title || "主持脚本", "这是历史记录里的原文，与当时生成的完全一致。"),
     chips,
     el("pre", { class: "brief script" }, state.md),
-    actions,
+    scriptActions([
+      el(
+        "button",
+        { class: "btn ghost danger", type: "button", onclick: () => removeRun(run) },
+        "删除",
+      ),
+      el(
+        "button",
+        { class: "btn ghost", type: "button", onclick: () => showHistory() },
+        "返回历史",
+      ),
+    ]),
   );
   window.scrollTo({ top: 0, behavior: "smooth" });
 }

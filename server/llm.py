@@ -1,30 +1,25 @@
 """模型通道：OpenAI 兼容的 `/chat/completions`，流式取回全文。
 
 谁付钱
-    默认用**请求里带来的 Key**（BYOK）：用户在页面上填自己的 Key，随这一次生成请求
-    传到服务端，转手发给模型服务后不保留、不记录、不落盘。这样额度算在使用者头上，
-    谁用谁掏。服务端不存 Key 是硬约束：`LlmSettings.api_key` 在 `repr` 里被隐藏，
-    也没有任何写文件的路径。
-
-    环境变量 `FANCHOR_LLM_*` 仍然可用，作为站方通道（部署者买单）；它与 BYOK 并存，
-    前端会明确显示当前用的是哪一种，不会把「站方的额度」说成「你的」。
+    默认用**请求里带来的 Key**（BYOK）：用户页面上填的 Key 随这一次生成请求传到服务端，
+    转发后不保留、不记录、不落盘——额度算在使用者头上，服务端不存 Key 是硬约束
+    （`LlmSettings.api_key` 在 `repr` 里隐藏，且没有任何写文件路径）。环境变量
+    `FANCHOR_LLM_*` 是站方通道（部署者买单），与 BYOK 并存；前端明确显示当前用哪种，
+    不把「站方的额度」说成「你的」。
 
 为什么校验 base_url
-    BYOK 的地址是**使用者给的**，而请求是**服务端发的**：它是一条出站通道。若不加限
-    制，任何拿到分享链接的人都能让服务端去打 `127.0.0.1`、内网管理端口或云元数据
-    （`169.254.169.254`），再把返回内容从错误信息里读回去。所以 `check_base_url`
-    只放公网地址，并且先解析 DNS 再判 IP（否则 `127.0.0.1.nip.io` 这类域名能绕过）。
-    重定向是同一道门的旁路：公网 URL 302 到 `169.254.169.254` 不该绕过守卫，所以
-    BYOK 请求的每一次跳转都要再过一遍。
-    站方通道不走这一步 —— 那是部署者自己的配置，指向本机 Ollama 是正常用法；
-    BYOK 要这么用得显式打开 `FANCHOR_LLM_ALLOW_PRIVATE`。
-
-    与之配套的另一半：上游的错误响应体**不回显**给前端，只写服务端日志（且脱敏 Key）。
+    BYOK 的地址由**使用者**给、请求由**服务端**发，这就是一条出站通道。不限流则任何拿
+    到分享链接的人都能让服务端去打 `127.0.0.1`、内网管理端口或云元数据
+    `169.254.169.254`，再把返回内容从错误信息里读回去。故 `check_base_url` 只放公网，
+    并且先解析 DNS 再判 IP（否则 `127.0.0.1.nip.io` 这类域名能绕过）；重定向是同一道门
+    的旁路，所以 BYOK 请求的每一次跳转都要再过一遍守卫。站方通道不走这步——那是部署者
+    自己的配置，指向本机 Ollama 属正常用法；BYOK 要这么用得显式开
+    `FANCHOR_LLM_ALLOW_PRIVATE`。配套另一半：上游错误响应体不回显给前端，只写日志（脱敏 Key）。
 
 为什么自己解析 SSE
-    只用一个 POST，不需要额外 SDK 依赖；云端沙箱装得越少越稳。请求体固定带
-    `stream: true`，再按 `data:` 帧累计 `delta.content`，`[DONE]` 收尾。
-"""
+    只用一个 POST，不引额外 SDK——云端沙箱装得越少越稳。请求体固定带 `stream: true`，
+    按 `data:` 帧累计 `delta.content`，`[DONE]` 收尾；上游不认 `stream` 时按整包 JSON
+    兜一次（`_collect`），免得把「有回复」报成「没内容」。"""
 
 from __future__ import annotations
 
@@ -71,8 +66,7 @@ class LlmError(Exception):
     """模型通道不可用，或返回了不合格内容。
 
     `code` 是给前端的稳定分支键：`llm_unavailable` 表示根本没配通道（可以退回样例），
-    `llm_bad_json` / `llm_truncated` 表示这次输出了坏内容（可以重试）。
-    """
+    `llm_bad_json` / `llm_truncated` 表示这次输出了坏内容（可以重试）。"""
 
     def __init__(
         self,
@@ -140,8 +134,7 @@ def _resolve_validate_ip(base: str) -> str:
     —— 没有模型服务住在那儿，它只可能是打偏了的探测。
 
     返回的 IP 供固定 IP 连接使用：校验与连接用**同一次**解析，消除「校验时是公网、
-    连接时被 DNS 重绑定到内网」的窗口。
-    """
+    连接时被 DNS 重绑定到内网」的窗口。"""
     try:
         parsed = urllib.parse.urlsplit(base)
         host = parsed.hostname
@@ -191,8 +184,7 @@ class _PublicOnlyRedirect(urllib.request.HTTPRedirectHandler):
 
     只对 BYOK 启用 —— 站方通道指向本机 Ollama 是正常用法，不该被这道门挡住。
     `check_base_url` 抛出的 `LlmError` 故意不转成 HTTP 错误：那不是上游的响应，
-    而是本地守卫拒绝，由调用方统一映射成 400 `llm_bad_base_url`。
-    """
+    而是本地守卫拒绝，由调用方统一映射成 400 `llm_bad_base_url`。"""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         check_base_url(newurl)
@@ -280,8 +272,7 @@ def chat(
     站方通道配置也作为 override 传下来，只看 override 就会误判。
     `deadline` 是整次生成的总预算时刻（`time.monotonic()` 的绝对值）：既用来把单次
     超时钳到剩余量，也作为流式读取的硬截止 —— 否则上游以小于超时的间隔持续吐小块时，
-    单次调用可以无限拉长，总预算形同虚设。
-    """
+    单次调用可以无限拉长，总预算形同虚设。"""
     cfg = settings_override or settings()
     if cfg is None:
         raise LlmError(
@@ -342,8 +333,7 @@ def _request(
     Moonshot 都认，能显著减少「模型先说几句再给 JSON」这类坏输出 —— 一次
     `llm_bad_json` 重试等于一整份稿子的 token。`HTTPError` 故意不在这里映射：
     要不要「去掉这个字段再试一次」只有调用方知道。
-    `deadline` 作为流式读取的硬截止传给 `_collect`。
-    """
+    `deadline` 作为流式读取的硬截止传给 `_collect`。"""
     payload: dict[str, Any] = {
         "model": cfg.model,
         "messages": messages,
@@ -423,8 +413,7 @@ def _format_unsupported(code: int, body: str) -> bool:
 
     只在正文点到那个字段名时才认 —— 各家回的都是这种话（`Unrecognized request
     argument supplied: response_format`、`json_object is not supported`）。宁可判得
-    保守一点：误判只会让本来就没救的请求多跑一次，漏判则会让所有生成都失败。
-    """
+    保守一点：误判只会让本来就没救的请求多跑一次，漏判则会让所有生成都失败。"""
     if code not in (400, 404, 415, 422):
         return False
     text = body.lower()
@@ -436,8 +425,12 @@ def _collect(resp, deadline: float | None = None) -> str:
 
     `deadline` 是整次生成总预算的绝对时刻：每读一帧前检查，过了就抛 `llm_timeout`。
     否则上游以小于超时的间隔持续吐小块时，单次调用可以无限拉长，总预算形同虚设。
-    """
+
+    有些网关会吞掉 `stream`，回一份普通 JSON（没有 `data:` 行）。那份也要认：
+    按非流式取 `choices[].message.content`。不认的话症状是「模型没有返回内容」，
+    而模型其实返得好好的 —— 排查的人会先去查 Key，方向全错。"""
     parts: list[str] = []
+    plain: list[str] = []
     for raw in resp:
         if deadline is not None and time.monotonic() > deadline:
             raise LlmError(
@@ -447,6 +440,7 @@ def _collect(resp, deadline: float | None = None) -> str:
             )
         line = raw.decode("utf-8", "replace").strip()
         if not line.startswith("data:"):
+            plain.append(line)
             continue
         data = line[5:].strip()
         if data == "[DONE]":
@@ -455,21 +449,43 @@ def _collect(resp, deadline: float | None = None) -> str:
             chunk = json.loads(data)
         except json.JSONDecodeError:
             continue
-        for choice in chunk.get("choices") or []:
-            text = (choice.get("delta") or {}).get("content")
-            if text:
-                parts.append(str(text))
+        parts.extend(_contents(chunk, "delta"))
     out = "".join(parts).strip()
-    if not out:
-        raise LlmError("模型没有返回内容", code="llm_empty", status=502)
-    return out
+    if out:
+        return out
+    # 没有一帧 `data:` 才回头按整包 JSON 解释，仍然空才是真的没内容。
+    if body := _non_stream("\n".join(plain)):
+        return body
+    raise LlmError("模型没有返回内容", code="llm_empty", status=502)
+
+
+def _contents(chunk: object, key: str) -> list[str]:
+    """取 `choices[].<key>.content`：`key` 是 `delta`（流式）或 `message`（整包）。"""
+    if not isinstance(chunk, dict):
+        return []
+    found: list[str] = []
+    for choice in chunk.get("choices") or []:
+        if not isinstance(choice, dict):
+            continue
+        payload = choice.get(key)
+        if isinstance(payload, dict) and (text := payload.get("content")):
+            found.append(str(text))
+    return found
+
+
+def _non_stream(body: str) -> str:
+    """非流式响应体（上游吞掉了 `stream`）：解析不出内容就当没有。"""
+    try:
+        data = json.loads(body)
+    except json.JSONDecodeError:
+        return ""
+    return "".join(_contents(data, "message")).strip()
 
 
 def _error_line(body: str) -> str:
     """上游错误体通常是 JSON；取 message 做日志摘要，取不到就用原文。
 
-    只喂给日志，**不**进响应：正文里可能有上游的内部主机名或堆栈。
-    """
+    只喂给日志，**不**进响应：正文里可能有上游的内部主机名或堆栈。"""
     try:
         data = json.loads(body)
     except json.JSONDecodeError:
@@ -484,27 +500,23 @@ def _redact(text: str, secret: str) -> str:
     """日志里也不许出现 Key：上游回显请求体时会把 Authorization 一起带回来。
 
     太短的「Key」不替换：`replace("k", "***")` 会把 `invalid api key` 改成
-    `invalid api ***ey`，日志反而看不懂了。真 Key 都远长于这个阈值。
-    """
+    `invalid api ***ey`，日志反而看不懂了。真 Key 都远长于这个阈值。"""
     return text.replace(secret, "***") if len(secret) >= 8 else text
 
 
-def extract_json(text: str) -> dict[str, Any]:
-    """从模型输出里取出第一个完整的 JSON 对象。
+_PAIRS = {"{": "}", "[": "]"}
+_CLOSERS = frozenset(_PAIRS.values())
 
-    容忍三种常见脏输出：包了 ```json 围栏、前后有解释性文字、末尾被截断。
-    用括号配对而不是 `find('{')` + `rfind('}')`：后者在截断时会把半截 JSON 交给
-    `json.loads`，报出来的位置和真正的问题对不上。
-    """
-    cleaned = FENCE_RE.sub("", text.strip())
-    start = cleaned.find("{")
-    if start < 0:
-        raise LlmError("模型输出里没有 JSON 对象", code="llm_bad_json")
-    depth = 0
+
+def _close_at(text: str, start: int) -> int:
+    """返回 `text[start]` 这个括号配对的闭合下标；没闭合返回 -1。
+
+    字符串里的括号与反斜杠转义都要跳过：模型爱在题文里写 `"C'est {à} toi ?"`。"""
+    stack: list[str] = []
     in_string = False
     escaped = False
-    for i in range(start, len(cleaned)):
-        ch = cleaned[i]
+    for i in range(start, len(text)):
+        ch = text[i]
         if in_string:
             if escaped:
                 escaped = False
@@ -515,18 +527,44 @@ def extract_json(text: str) -> dict[str, Any]:
             continue
         if ch == '"':
             in_string = True
-        elif ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                try:
-                    parsed = json.loads(cleaned[start : i + 1])
-                except json.JSONDecodeError as exc:
-                    raise LlmError(
-                        f"模型输出不是合法 JSON：{exc.msg}", code="llm_bad_json"
-                    ) from exc
-                if not isinstance(parsed, dict):
-                    raise LlmError("模型输出的顶层不是对象", code="llm_bad_json")
-                return parsed
-    raise LlmError("模型输出被截断（JSON 没有闭合）", code="llm_truncated")
+        elif ch in _PAIRS:
+            stack.append(_PAIRS[ch])
+        elif ch in _CLOSERS:
+            if not stack or ch != stack.pop():
+                return -1
+            if not stack:
+                return i
+    return -1
+
+
+def extract_json(text: str) -> dict[str, Any]:
+    """从模型输出里取出那个完整的 JSON 对象。
+
+    容忍三种常见脏输出：包了 ```json 围栏、前后有解释性文字、末尾被截断。
+    用括号配对而不是 `find('{')` + `rfind('}')`：后者在截断时会把半截 JSON 交给
+    `json.loads`，报出来的位置和真正的问题对不上。
+
+    起点取**最先出现**的括号，而不是最先出现的 `{`：模型给 `[{...}, {...}]` 时，
+    旧写法会把数组里的第一个对象剥出来当整份结果 —— 30 道题只留 1 道，还回回「成功」。
+    顶层不是对象就报错，让 `_ask` 把原因回传给模型重试。"""
+    cleaned = FENCE_RE.sub("", text.strip())
+    starts = [i for i in (cleaned.find("{"), cleaned.find("[")) if i >= 0]
+    if not starts:
+        raise LlmError("模型输出里没有 JSON 对象", code="llm_bad_json")
+    first = min(starts)
+    end = _close_at(cleaned, first)
+    if end < 0:
+        raise LlmError("模型输出被截断（JSON 没有闭合）", code="llm_truncated")
+    try:
+        parsed = json.loads(cleaned[first : end + 1])
+    except json.JSONDecodeError as exc:
+        raise LlmError(
+            f"模型输出不是合法 JSON：{exc.msg}", code="llm_bad_json"
+        ) from exc
+    if not isinstance(parsed, dict):
+        shape = "数组" if isinstance(parsed, list) else type(parsed).__name__
+        raise LlmError(
+            f"模型输出的顶层是{shape}，不是对象：请只输出一个 JSON 对象",
+            code="llm_bad_json",
+        )
+    return parsed

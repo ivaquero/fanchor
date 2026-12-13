@@ -2,8 +2,7 @@
 
 这不是生成器，也不参与线上质量基线 —— 它的唯一用途是让前端、渲染器与 PDF
 在云端模型接通之前就能端到端跑一遍。返回的 `source` 字段写明取自哪份题库，
-前端据此打上「示例」标记，避免把别人的题目当成刚生成的内容。
-"""
+前端据此打上「示例」标记，避免把别人的题目当成刚生成的内容。"""
 
 from __future__ import annotations
 
@@ -11,18 +10,10 @@ from pathlib import Path
 
 from . import draft as draft_mod
 from .corner_bank import load_bank
+from .corner_config import ConfigError
 from .profile import current
 
 __all__ = ["mock_draft"]
-
-
-def _venue_slug(cfg, answers: dict) -> str | None:
-    scenario = (answers.get("scenario") or [""])[0]
-    city = (answers.get("city") or [""])[0]
-    venue = (answers.get("venue") or [""])[0]
-    if scenario and city and venue:
-        return f"{scenario}-{city}-{venue}"
-    return None
 
 
 def _bank_scenario(meta: dict, cfg, stem: str) -> str:
@@ -30,8 +21,7 @@ def _bank_scenario(meta: dict, cfg, stem: str) -> str:
 
     场馆题库写在 `meta.scenario`；按场地直接建的非场馆题库（`supermarket.json`）
     没有这个字段，但文件名首段就是场地 id —— 两者都要认，否则样例会把
-    「超市购物」的题发给「户外行走」。
-    """
+    「超市购物」的题发给「户外行走」。"""
     explicit = str(meta.get("scenario") or "")
     if explicit:
         return explicit
@@ -44,17 +34,25 @@ def _pick(cfg, answers: dict, profile) -> tuple[Path, dict] | None:
 
     返回已加载的题库，避免 `mock_draft` 再读一遍（同一文件读两次是纯粹的浪费）。
     匹配不到同场地的题库就返回 `None` —— 宁可让前端说「这场地没有样例」，
-    也不拿别的场地的题顶上。
-    """
+    也不拿别的场地的题顶上。"""
     files = sorted(profile.questions.glob("*.json"))
     if not files:
         return None
-    slug = _venue_slug(cfg, answers)
-    if slug:
-        hit = next((p for p in files if p.stem == slug), None)
+    # 题库文件名只有一种拼法：交给 `cfg.venue_bank_slug`。自己拼 `{场地}-{城市}-{馆}`
+    # 看着等价，实际会在两处对不上——带大写的自填标签（`Louvre` vs `louvre`）和
+    # 需要 slug 化的场地名。答案里的城市 / 场馆可能是自填文字，拼不出合法 slug 时
+    # 当作「没有精确命中」，继续走按场地匹配。
+    scenario = str((answers.get("scenario") or [""])[0])
+    city = str((answers.get("city") or [""])[0])
+    venue = str((answers.get("venue") or [""])[0])
+    if scenario and city and venue:
+        try:
+            slug = cfg.venue_bank_slug(scenario, city, venue)
+        except ConfigError:
+            slug = ""
+        hit = next((p for p in files if p.stem == slug), None) if slug else None
         if hit:
             return hit, load_bank(hit)
-    scenario = str((answers.get("scenario") or [""])[0])
     field_ids = set(cfg.field_scenario_ids())
     want = "field_script" if scenario in field_ids else "corner_script"
     # 先按用户选的话题找：之前只按 kind 取第一份，选了「美食」也会拿到「旅行」题，

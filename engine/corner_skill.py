@@ -4,8 +4,7 @@
 本模块不做任何语言分派，也不会去探测别的语言配置。
 
 退出码（`python scripts/corner_skill.py [selftest]`）：
-`0` 干净（演示跑完 / 自检全过）；`1` 自检报出不一致；`2` 用法错（只认 `selftest`）。
-"""
+`0` 干净（演示跑完 / 自检全过）；`1` 自检报出不一致；`2` 用法错（只认 `selftest`）。"""
 
 from __future__ import annotations
 
@@ -98,8 +97,7 @@ class SkillSession:
         （按子问题数算，不是按题数）。只拼**选项已定型**的题（见
         `SkillConfig.options_ready()`）：场馆要等城市、二级语法点要等一级、语法点
         要等场地（推荐顺序），提前渲染出来的都是一份会变的选项；这些题本轮跳过、
-        等前置题落 state 后再单问。`batch=False` 退回一问一答（调试用）。
-        """
+        等前置题落 state 后再单问。`batch=False` 退回一问一答（调试用）。"""
         self.config.derive_scenario_answers(self.answers)
         budget = 1 if not batch else self.config.constraints.questions_max_per_call
         payload: list[dict] = []
@@ -149,8 +147,7 @@ class SkillSession:
         投影长度，任一组合越界立刻拒绝。
 
         `replace=True` 表示「换掉已有答案」而不是追加：用于改掉场地派生的默认话题
-        （默认话题先落 state，用户要换就得覆盖，追加会变成两个话题）。
-        """
+        （默认话题先落 state，用户要换就得覆盖，追加会变成两个话题）。"""
         if origin not in SUBMIT_ORIGINS:
             raise ConfigError(
                 f"submit 的 origin={origin!r} 不受支持；只接受 "
@@ -216,8 +213,7 @@ class SkillSession:
 
         两种口径：城市 / 场馆绑定场地 —— 不知道属于哪类场地就不写，否则「上次在
         博物馆选巴黎、这次圆桌也置顶巴黎」会替用户记下一个他没选过的值；水平与
-        规模是人群属性，写进「与场地无关」那一桶 —— 同一批人换到圆桌还是同一批人。
-        """
+        规模是人群属性，写进「与场地无关」那一桶 —— 同一批人换到圆桌还是同一批人。"""
         if spec.source not in {"cities", "venues"} | ANSWER_MEMORY_SOURCES:
             return
         memory = (
@@ -278,8 +274,7 @@ class SkillSession:
         `path=None` 时落盘到**记忆目录**（`$CORNER_STATE_DIR`，默认
         `~/.workbuddy/fanchor-state/`）里的 `meta.brief_filename`。技能包会被整体
         同步到宿主的技能目录，包内只读 —— 写进 `cwd` 等于「在包根目录执行就写进包」，
-        所以默认落点直接放包外；显式给包内路径会报错，不悄悄写进去。
-        """
+        所以默认落点直接放包外；显式给包内路径会报错，不悄悄写进去。"""
         if not self.is_intake_done():
             raise ConfigError(
                 "intake 未完成，不能导出；先 ask_next()/submit() 收集全部答案。"
@@ -306,28 +301,21 @@ class SkillSession:
 # ─────────────────────────── 便捷入口 ───────────────────────────
 
 
-def init_skill(
-    *,
-    config_path: str | None = None,
-    memory: SkillMemory | None = None,
-    persist_memory: bool = True,
-) -> SkillSession:
-    """初始化 skill 主体：加载本包配置 -> 构造会话。
+def init_skill(*, config_path: str | None = None) -> SkillSession:
+    """初始化 skill 主体：加载本包配置 → 构造会话。
 
     - `config_path=None`（默认）：读取当前语言档案里的那份配置
       ——本包只服务一种语言，不接受语言参数，也不会去探测别的语言配置；
     - `config_path`：可选，显式指定配置文件路径（如测试或多套配置场景）。
 
+    记忆按技能包模式处理（读盘、写盘）。要把记忆放在别处（Web 端每请求注入）
+    就直接构造 `SkillSession(config, memory=…, persist_memory=False)`。这里以前
+    也收 `memory=` / `persist_memory=`，但持久模式下查询与回写都现读盘，注入那份
+    根本不参与 —— 传了却被忽略的接口比没有接口更坏，故删。
+
     单一入口；不依赖任何 LLM，intake 完成后由 export_brief() 导出 Markdown 简报，
-    交给 skill 主体读取并产出主持脚本。
-    """
-    loaded = load_config(config_path)
-    mem = memory
-    if mem is None and persist_memory:
-        mem = load_memory()
-    return SkillSession(
-        config=loaded, memory=mem or SkillMemory(), persist_memory=persist_memory
-    )
+    交给 skill 主体读取并产出主持脚本。"""
+    return SkillSession(load_config(config_path))
 
 
 # ─────────────────────── 自检工具（供 __main__ 使用） ───────────────────────
@@ -363,8 +351,7 @@ if __name__ == "__main__":
         """模拟用户走完 intake：按 max_choices 限流，使累计不超限。
 
         自检与演示共用同一份循环 —— 两份写法会各自漂移（改了一处忘了另一处）。
-        `verbose=True` 逐题打印取到的分组与选择（演示用）；自检只要最终答案。
-        """
+        `verbose=True` 逐题打印取到的分组与选择（演示用）；自检只要最终答案。"""
         while True:
             payload = s.ask_next()  # 一轮可能含多题，每题又有多个分组(chunk)
             if not payload:

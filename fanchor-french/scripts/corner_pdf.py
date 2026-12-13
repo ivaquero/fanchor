@@ -26,8 +26,7 @@
 
 语言由文件名前缀推断，可用语言、缺省回落与页眉小字都来自 `identity.py` 的
 `PDF_KICKER` / `PDF_DEFAULT_LANG` / `PDF_KICKER_FALLBACK`；脚本本身与语言无关，
-同一份字节相同的副本服务多个外语角技能包（改 `engine/` 后跑 sync_core 同步）。
-"""
+同一份字节相同的副本服务多个外语角技能包（改 `engine/` 后跑 sync_core 同步）。"""
 
 from __future__ import annotations
 
@@ -81,9 +80,9 @@ def esc(s: str) -> str:
 def typst_str(s: str) -> str:
     """放进 Typst **字符串字面量**（`"…"`）里的转义。
 
-    目前只用于 `#set document(title: "…")`。反斜杠必须先转义：`# Foo\\` 会把结尾
-    的引号一起吃掉，整份文件编译不过 —— 这是实测出来的，不是理论问题。
-    """
+    用在 `#set document(title: …)`、`lang: …` 与 `font: (…)`。反斜杠必须先转义：
+    `# Foo\\` 会把结尾的引号一起吃掉，整份文件编译不过 —— 这是实测出来的，不是
+    理论问题。落在标记位置（`[...]`）的内容用 `esc()`，两者不能互换。"""
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 
@@ -176,7 +175,10 @@ def parse(lines: list[str]):
             # 全是分隔行（或空表头）时 rows 为空，table_cols 的 max() 会炸：
             # 没有可渲染的行，就不产出这个 block。
             if rows:
-                blocks.append(("table", rows))
+                # 补齐到最宽那一行：手写表格很容易少一格，Typst 遇到「列数与单元格
+                # 数不符」是直接报错退出，用户拿到的是一屏看不懂的编译日志。
+                width = max(len(r) for r in rows)
+                blocks.append(("table", [r + [""] * (width - len(r)) for r in rows]))
             continue
 
         blocks.append(("p", s))
@@ -438,19 +440,17 @@ class PdfUnavailable(PdfError):
     """两条 typst 通道都不可用 —— 环境缺失，不是输入有问题。
 
     和 `PdfError` 分开，是为了让调用方能给出对的建议：环境缺失可以「改用浏览器
-    打印」，稿件编译不过则要回去改 md。混成一句「PDF 不可用」会把人引向错的方向。
-    """
+    打印」，稿件编译不过则要回去改 md。混成一句「PDF 不可用」会把人引向错的方向。"""
 
 
 def _compile(typ: Path, pdf: Path, workdir: Path) -> None:
     """编译中间文件：优先 PyPI `typst` 包，退回 PATH 上的 CLI。
 
-    云端沙箱不一定装了 CLI，但 `pip install typst` 自带二进制；反过来本机开发
-    常常只有 scoop 装的 CLI。两条都试，谁可用用谁，都不可用才报错。
+    云端沙箱不一定装了 CLI，但 `uv add typst` 装的 PyPI 包自带二进制；反过来本机
+    开发常常只有 scoop 装的 CLI。两条都试，谁可用用谁，都不可用才报错。
 
     失败要分成两类：编译器**报错**（输入的问题 → `PdfError`）与编译器**根本不存在**
-    （环境的问题 → `PdfUnavailable`）。
-    """
+    （环境的问题 → `PdfUnavailable`）。"""
     missing: list[str] = []
     failed: list[str] = []
     try:
@@ -486,7 +486,7 @@ def _compile(typ: Path, pdf: Path, workdir: Path) -> None:
     if failed:
         raise PdfError("；".join(failed))
     raise PdfUnavailable(
-        "；".join([*missing, "装一个即可：pip install typst，或用 scoop / brew 装 CLI"])
+        "；".join([*missing, "装一个即可：uv add typst，或用 scoop / brew 装 CLI"])
     )
 
 
@@ -506,8 +506,7 @@ def render_pdf_text(
 
     `cwd` 决定 md 里相对路径（图片等）的解析根；Web 端传临时目录。
     typst 两条通道都不可用时抛 `PdfUnavailable`（`PdfError` 的子类），让调用方
-    决定降级（浏览器打印）；稿件本身编译不过则抛 `PdfError`。
-    """
+    决定降级（浏览器打印）；稿件本身编译不过则抛 `PdfError`。"""
     pdf_path = Path(pdf)
     if not pdf_path.is_absolute():
         pdf_path = pdf_path.resolve()
@@ -517,7 +516,8 @@ def render_pdf_text(
 
     lang = lang or guess_lang(stem)
     kicker = kicker or current().pdf_kicker.get(lang, current().pdf_kicker_fallback)
-    fonts = ", ".join(f'"{f.strip()}"' for f in font.split(","))
+    # 字体名进的是 `font: (…)` 的字符串字面量列表：`typst_str` 只管转义，引号要自己加。
+    fonts = ", ".join(f'"{typst_str(f.strip())}"' for f in font.split(","))
 
     head, blocks = parse(md.splitlines())
     if not any(k == "title" for k, _ in head):
@@ -538,9 +538,11 @@ def render_pdf_text(
 
     pre = (
         PREAMBLE.replace("__DOCTITLE__", typst_str(short))
-        .replace("__LANG__", lang)
+        .replace("__LANG__", typst_str(lang))
         .replace("__FONT__", fonts)
-        .replace("__KICKER__", kicker)
+        # kicker 落在 `[...]` **标记**位置（不是字符串字面量），所以要按标记转义：
+        # `#` 会被读成一次调用，`[` `]` 会断开内容 —— 和标题那条是同一个坑的两种形态。
+        .replace("__KICKER__", esc(kicker))
     )
 
     title_size = 19 if len(short) <= 46 else (16 if len(short) <= 60 else 14)

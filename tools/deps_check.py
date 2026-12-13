@@ -18,8 +18,7 @@
 
 用法（在仓库根执行）：
 
-    python tools/deps_check.py      # 有未声明的 import 退出 1（verify_all 用这个）
-"""
+    python tools/deps_check.py      # 有未声明的 import 退出 1（verify_all 用这个）"""
 
 from __future__ import annotations
 
@@ -71,8 +70,7 @@ def _local_names() -> set[str]:
     必须套用 `SKIP_DIRS`：`.venv/Lib/site-packages` 里传递依赖的同名 `.py`
     （如 `fastapi/requests.py`、`httpcore/_backends/anyio.py`）会把 `requests`、
     `anyio` 这类**未声明**的模块名混进白名单，让「代码 import 了但没声明」的检查
-    被静默跳过 —— 恰好击穿这个工具要防的「本机绿、干净沙箱 ModuleNotFoundError」。
-    """
+    被静默跳过 —— 恰好击穿这个工具要防的「本机绿、干净沙箱 ModuleNotFoundError」。"""
     names: set[str] = set()
     for path in ROOT.rglob("*.py"):
         if SKIP_DIRS & set(path.parts):

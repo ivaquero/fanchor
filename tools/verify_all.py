@@ -17,8 +17,7 @@
 行尾与表格两步曾挂在 `.workbuddy/tools/`（工作区私有、被 gitignore），于是 CI 里
 它们根本不「存在」——`--strict` 只拦「跳过」，拦不到「没被加入」。两个脚本现在移进
 `tools/` 纳入版本库，28 步在本地与 CI 完全一致；`--strict` 仍用来拦「工具没装成」
-（例如 CI 里 ruff 没装上），否则闸门会悄悄变短却仍报绿。
-"""
+（例如 CI 里 ruff 没装上），否则闸门会悄悄变短却仍报绿。"""
 
 from __future__ import annotations
 

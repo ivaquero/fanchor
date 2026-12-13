@@ -21,8 +21,7 @@ Usage
     python tools/eolcheck.py <path> [...]    # check only these
 
 Exit status is 1 if any checked file is MIXED or has a bare CR, else 0.
-Pure LF and pure CRLF are both fine -- this repo deliberately mixes them.
-"""
+Pure LF and pure CRLF are both fine -- this repo deliberately mixes them."""
 
 from __future__ import annotations
 
@@ -94,8 +93,7 @@ def _blob_map(root: pathlib.Path, paths: list[pathlib.Path]) -> dict[str, bytes]
 
     这里刻意批量：以前每个文件起一次 `git cat-file blob`，149 个文件就是 149 个
     子进程。`--batch` 从 stdin 读 `<rev>:<path>`，按 `<sha> <type> <size>\\n<内容>\\n`
-    逐条回；`missing` 表示该路径不在 HEAD（未跟踪 / 已删除），跳过即可。
-    """
+    逐条回；`missing` 表示该路径不在 HEAD（未跟踪 / 已删除），跳过即可。"""
     git = shutil.which("git")
     if git is None or not paths:
         return {}

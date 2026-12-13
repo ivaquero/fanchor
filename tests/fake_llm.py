@@ -15,8 +15,7 @@
     - `redirect` 回 302，Location 指向云元数据 —— 用来验 BYOK 的重定向守卫。
 
     `seen` 记下收到的每个请求（含 headers 与 payload），用来断言 Key 真的被转发过、
-    以及请求体是不是 `stream: true`。
-"""
+    以及请求体是不是 `stream: true`。"""
 
 from __future__ import annotations
 

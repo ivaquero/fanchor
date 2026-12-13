@@ -9,11 +9,11 @@
 不存、不记、不落盘（`server/llm.py`）。部署者也可以用 `FANCHOR_LLM_*` 提供一条
 站方通道，两者并存，前端会标明当前用的是哪一种。
 
-发布约束（WorkBuddy Sites）：单端口、监听 `$PORT`、静态文件同进程托管。
-"""
+发布约束（WorkBuddy Sites）：单端口、监听 `$PORT`、静态文件同进程托管。"""
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import tempfile
@@ -49,6 +49,7 @@ from . import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
+logger = logging.getLogger("fanchor.server")
 # 前端源码直接托管：web/index.html 引用 /app.js 与 /style.css。
 # **不走构建**：发布工具上传时会排除构建产物（dist/ 之类），产物在沙箱里根本到不了，
 # 之前用 Vite 出 dist 就是因此线上打不开。改了前端保存即生效，不需要构建步骤。
@@ -78,32 +79,42 @@ def _profile(lang: str) -> Profile:
         ) from None
 
 
+class LangIn(BaseModel):
+    """所有端点共用的最小请求体：只要一个语言码。"""
+
+    lang: str
+
+
+class IntakeIn(LangIn):
+    """带「已收集答案」的请求体基类。
+
+    这些端点的字段几乎一样，以前各写一遍 `lang` + `answers`：加一条约束（比如答案
+    条数上限）要改六处，漏一处就是一个没加限制的入口。"""
+
+    answers: dict[str, list[str]] = Field(default_factory=dict)
+
+
+class StateIn(IntakeIn):
+    """intake 类请求：答案之外再带一份注入记忆（Web 端不落盘，见 `Profile`）。"""
+
+    memory: dict[str, Any] | None = None
+
+
 class SubmitIn(BaseModel):
     key: str
     choices: list[str] = Field(default_factory=list)
     replace: bool = False
 
 
-class AnswerIn(BaseModel):
+class AnswerIn(StateIn):
     """一次提交：同屏的多道题按顺序落 state，`submits` 为空时只取下一轮题。"""
 
-    lang: str
-    answers: dict[str, list[str]] = Field(default_factory=dict)
-    memory: dict[str, Any] | None = None
     submits: list[SubmitIn] = Field(default_factory=list)
 
 
-class BriefIn(BaseModel):
-    lang: str
-    answers: dict[str, list[str]] = Field(default_factory=dict)
-    memory: dict[str, Any] | None = None
-
-
-class PromptIn(BaseModel):
+class PromptIn(IntakeIn):
     """取一段生成提示词。`stage` 决定要哪一段，其余字段按 stage 取用。"""
 
-    lang: str
-    answers: dict[str, list[str]] = Field(default_factory=dict)
     stage: Literal["outline", "part", "vocab"] = "outline"
     outline: dict[str, Any] | None = None
     index: int = 1
@@ -111,17 +122,14 @@ class PromptIn(BaseModel):
     previous: list[str] = Field(default_factory=list)
 
 
-class DraftIn(BaseModel):
+class DraftIn(IntakeIn):
     """渲染：草稿进，题库与 Markdown 出。"""
 
-    lang: str
     draft: dict[str, Any]
-    answers: dict[str, list[str]] = Field(default_factory=dict)
 
 
-class MockIn(BaseModel):
-    lang: str
-    answers: dict[str, list[str]] = Field(default_factory=dict)
+class MockIn(IntakeIn):
+    pass
 
 
 class LlmIn(BaseModel):
@@ -132,20 +140,16 @@ class LlmIn(BaseModel):
     model: str
 
 
-class GenerateIn(BaseModel):
+class GenerateIn(IntakeIn):
     """真生成：服务端跑三段提示词，模型只出草稿，渲染仍在服务端。
 
-    `llm` 缺省时回落到部署环境里的站方通道；两者都没有就 503。
-    """
+    `llm` 缺省时回落到部署环境里的站方通道；两者都没有就 503。"""
 
-    lang: str
-    answers: dict[str, list[str]] = Field(default_factory=dict)
     temperature: float = Field(default=0.8, ge=0.0, le=1.5)
     llm: LlmIn | None = None
 
 
-class PdfIn(BaseModel):
-    lang: str
+class PdfIn(LangIn):
     md: str
     filename: str | None = None
 
@@ -159,7 +163,13 @@ class SessionOut(BaseModel):
 
 
 def _session(profile: Profile, answers: dict, memory: dict | None) -> SkillSession:
-    cfg = load_config()
+    """按语言档案构造会话。
+
+    这里自己 `use(profile)`，不依赖调用方已经在上下文里：`load_config()` 读的是
+    「当前档案」的那份配置，漏一层上下文就是拿 A 语言的答案去配 B 语言的选项 ——
+    参数写着 profile、实际却不看它，比没有参数更容易骗人。"""
+    with use(profile):
+        cfg = load_config()
     return SkillSession(
         config=cfg,
         answers={k: list(v) for k, v in answers.items()},
@@ -204,8 +214,7 @@ def config_error(request: Request, exc: ConfigError) -> JSONResponse:
     以前每个端点各写一遍 `except ConfigError: raise HTTPException(400, str(exc))`，
     五份完全相同的代码；漏一个就是 500。配置错误是**数据问题**（题库缺字段、话题池
     与场景对不上），不是「服务器坏了」，所以固定 400 并原样带出提示 —— 那句话是写给
-    维护者看的，比任何包装都好用。
-    """
+    维护者看的，比任何包装都好用。"""
     return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 
@@ -260,15 +269,59 @@ async def security_headers(request: Request, call_next):
 
 @app.exception_handler(Exception)
 def unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
-    """未捕获异常也带安全头。
+    """未捕获异常也带安全头，并且**留下栈**。
 
     Starlette 的 `ServerErrorMiddleware` 在安全头中间件**之外**生成 500，直接返回
     会丢掉 CSP / nosniff 等头。注册 `Exception` 处理器后，异常由内层
     `ExceptionMiddleware` 接住，响应会回穿安全头中间件，头才齐全。
-    """
+
+    回给用户的只有「服务器内部错误」——细节可能含路径与配置，不能外带；但服务端
+    必须留下完整栈，否则线上只有一屏 500、没有任何线索可查。"""
+    logger.exception("未处理异常 %s %s", request.method, request.url.path, exc_info=exc)
     response = JSONResponse(status_code=500, content={"detail": "服务器内部错误"})
     response.headers.update(SECURITY_HEADERS)
     return response
+
+
+# 请求体上限。Starlette 不设默认上限，`/api/pdf` 又是「整篇 Markdown 进内存 →
+# 交给 typst 编译」：一份几十 MB 的 md 能把单个请求的内存与 CPU 全吃掉，而这类
+# 端点没有并发闸（生成闸只挡 `/api/generate`）。真实稿件在 20–60 KB 量级，
+# 2 MB 足够宽松，又能把误操作与恶意请求一起挡在解析之前。
+MAX_BODY_BYTES = _env_int(
+    "MAX_BODY_BYTES", 2 * 1024 * 1024, low=1024, high=16 * 1024 * 1024
+)
+
+
+@app.middleware("http")
+async def body_limit(request: Request, call_next):
+    """超限请求体立刻 413，不进任何端点。
+
+    `Content-Length` 只是客户端自报的数，所以读流时还要再看实际字节数。"""
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > MAX_BODY_BYTES:
+        return JSONResponse(
+            status_code=413,
+            content={"detail": f"请求体超过 {MAX_BODY_BYTES // 1024} KB 上限"},
+            headers=dict(SECURITY_HEADERS),
+        )
+    if request.method in ("POST", "PUT", "PATCH"):
+        try:
+            body = await request.body()
+        except Exception:  # noqa: BLE001 —— 读流失败按客户端错误处理
+            return JSONResponse(
+                status_code=400,
+                content={"detail": "无法读取请求体"},
+                headers=dict(SECURITY_HEADERS),
+            )
+        if len(body) > MAX_BODY_BYTES:
+            return JSONResponse(
+                status_code=413,
+                content={"detail": f"请求体超过 {MAX_BODY_BYTES // 1024} KB 上限"},
+                headers=dict(SECURITY_HEADERS),
+            )
+        # 回填缓存，让端点里的 `await request.body()` 不必把流再读一遍。
+        request._body = body
+    return await call_next(request)
 
 
 @app.get("/healthz")
@@ -314,7 +367,7 @@ def answer(body: AnswerIn) -> SessionOut:
 
 
 @app.post("/api/brief")
-def brief(body: BriefIn) -> dict[str, Any]:
+def brief(body: StateIn) -> dict[str, Any]:
     profile = _profile(body.lang)
     with use(profile):
         session = _session(profile, body.answers, body.memory)
@@ -333,8 +386,7 @@ def draft_schema() -> dict[str, Any]:
 
     本站前端从不调用它 —— 生成走 `/api/generate`，草稿由服务端自己组装。留着是因为
     这个契约本身就是公开 API 的一部分：想用自己的模型、自己的界面拼一份草稿，需要的
-    就是这份 schema。改草稿形状时它会跟着 `engine/prompt.py` 一起变，不会单独漂移。
-    """
+    就是这份 schema。改草稿形状时它会跟着 `engine/prompt.py` 一起变，不会单独漂移。"""
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         **prompt_mod.draft_schema(),
@@ -346,8 +398,7 @@ def make_prompt(body: PromptIn) -> dict[str, Any]:
     """取一段生成提示词（**给外部客户端**，本站前端不调用）。
 
     三段提示词是生成管线的真源，`/api/generate` 内部用的就是它们。这个端点把同一份
-    内容暴露出去，外部客户端才能「用我的界面 + 我的模型」复用同一套契约。
-    """
+    内容暴露出去，外部客户端才能「用我的界面 + 我的模型」复用同一套契约。"""
     profile = _profile(body.lang)
     with use(profile):
         cfg = load_config()
@@ -514,8 +565,7 @@ def generate_script(body: GenerateIn) -> dict[str, Any]:
     """简报 → 模型草稿 → 题库 + Markdown。模型只出内容，排版全部由渲染器推导。
 
     模型调用用请求里带来的 Key；没带才用部署环境那份。Key 只在这次请求的内存里。
-    并发满了直接 429：排队比拒绝更糟 —— 用户看到的是「转圈」，线程池却已经被占住。
-    """
+    并发满了直接 429：排队比拒绝更糟 —— 用户看到的是「转圈」，线程池却已经被占住。"""
     profile = _profile(body.lang)
     if not _GEN_SLOTS.acquire(blocking=False):
         raise HTTPException(

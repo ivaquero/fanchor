@@ -2,8 +2,7 @@
 
 闸门顺序与线上一致：草稿契约 → 题库结构 → md 回查 → 排版。这里把仓库里现有
 题库当成「黄金样例」逐份反推再渲染 —— 只要任何一份渲染不出可过闸门的产物，
-说明渲染器比手写更容易出错，那就不能上线。
-"""
+说明渲染器比手写更容易出错，那就不能上线。"""
 
 from __future__ import annotations
 
@@ -224,8 +223,7 @@ class PdfTest(unittest.TestCase):
     def test_pdf_survives_backslash_in_title(self) -> None:
         """标题里的反斜杠曾把 `document(title: "…")` 的字符串撑破，整份编译失败。
 
-        md 的题目行尾本来就带反斜杠，模型或人手写标题时很容易带进去一个。
-        """
+        md 的题目行尾本来就带反斜杠，模型或人手写标题时很容易带进去一个。"""
         md = "# Foo\\\n\n- **Level:** B1\n\n## Part 1\n\n1. Q? (CEFR B1)\\\n"
         with (
             use(profile("fr")),

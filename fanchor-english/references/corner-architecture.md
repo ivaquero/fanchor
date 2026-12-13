@@ -103,8 +103,10 @@ identity.py ──> profile.py ──> corner_config.load_config()
 
 ## 两处「逐字节相同」的约定
 
-1. **引擎**：`corner_config` / `corner_skill` / `corner_bank` / `corner_pdf` / `corner_audit` /
+1. **引擎**：`corner_config` / `corner_skill` / `corner_bank` / `corner_brief` /
+   `corner_memory` / `corner_pdf` / `corner_audit` /
    `profile.py` 与主源逐字节相同，语言差异只能落在 `identity.py`。
+   `engine/` 里的 `draft.py` / `render.py` / `sample.py` 只服务 Web 端，不进语言包。
 2. **schema**：`corner-config.schema.v1.json` 与 `question-bank.schema.v1.json` 同样来自主源。
 
 两条都靠 `tools/sync_core.py --check` 与 `tools/parity_check.py` 把守：前者比字节，

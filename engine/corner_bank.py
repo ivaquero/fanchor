@@ -788,10 +788,6 @@ def question_lines(q: dict, meta: dict) -> list[str]:
     return out
 
 
-# 旧名保留：`dump_questions` 与本仓库以外的调用方都还按私有名引用。
-_question_lines = question_lines
-
-
 def dump_questions(bank: dict, part: int | None = None) -> str:
     """把题库（可只取一部分）渲染成可直接粘进主持脚本的 md 片段。"""
     meta = bank["meta"]
@@ -813,7 +809,7 @@ def dump_questions(bank: dict, part: int | None = None) -> str:
                 out.append("### " + label_of_part.get(q["part"], q["phase"]))
             else:
                 out.append("## " + q["phase"])
-        out.extend(_question_lines(q, meta))
+        out.extend(question_lines(q, meta))
     return "\n".join(out) + "\n"
 
 

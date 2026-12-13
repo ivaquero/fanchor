@@ -6,8 +6,7 @@
 
 渲染器自己也是闸门的一部分：出稿前先跑 `validate_bank_dict`（结构）与
 `verify_md_text`（md 与题库逐条对齐）。任何一条失败都抛 `RenderError`，不带病出稿 ——
-用户下载到的文件必须已经是能过 `corner_bank check` 的那种。
-"""
+用户下载到的文件必须已经是能过 `corner_bank check` 的那种。"""
 
 from __future__ import annotations
 
@@ -112,8 +111,7 @@ def _time_slots(cfg, kind: str) -> list[tuple[str, int]]:
 
     圆桌稿走顶层 `time_allocation`，实地稿走 `field_visit.time_allocation`；配置对象与
     JSON 里给的又可能是 `TimeSlot` 也可能是 dict。归一化只做这一次 —— 之前「哪些槽」
-    与「槽里多少分钟」在两处各判一遍，加第三种稿件类型时必然只改到其中一处。
-    """
+    与「槽里多少分钟」在两处各判一遍，加第三种稿件类型时必然只改到其中一处。"""
     if kind == "field_script":
         raw = (getattr(cfg, "field_visit", None) or {}).get("time_allocation")
     else:
@@ -136,13 +134,21 @@ def _minutes(cfg, kind: str) -> int:
     return sum(minutes for _, minutes in _time_slots(cfg, kind))
 
 
-def build_bank(
-    draft: dict,
-    cfg,
-    *,
-    structure: dict | None = None,
-    profile=None,
-) -> tuple[dict, list[str]]:
+def _icebreaker(draft: dict) -> dict | None:
+    """破冰题：主持人开场示范，放在 `host.brise_glace`（写成纯字符串也算）。
+
+    drill 稿没有破冰环节（时间表里也没有这一档），但模型偶尔仍会往
+    `host.brise_glace` 塞一句问候。那份必须忽略，否则正文里会多出一节
+    时间表上没有的「Brise-glace」。"""
+    if str(draft.get("meta", {}).get("kind") or "").lower() == "drill":
+        return None
+    ice = (draft.get("host") or {}).get("brise_glace")
+    if isinstance(ice, str):
+        ice = {"text": ice}
+    return ice if isinstance(ice, dict) else None
+
+
+def build_bank(draft: dict, cfg, *, profile=None) -> tuple[dict, list[str]]:
     """按草稿生成题库对象；返回 (bank, warnings)。结构问题交给 `validate_bank_dict`。"""
     warnings: list[str] = []
     profile = profile or current()
@@ -179,10 +185,7 @@ def build_bank(
     bank["parts"] = parts
 
     # ── 阶段 ────────────────────────────────────────────────
-    host = draft.get("host") or {}
-    ice = host.get("brise_glace") or {}
-    if isinstance(ice, str):
-        ice = {"text": ice}
+    ice = _icebreaker(draft) or {}
     ice_text = str(ice.get("text") or "").strip()
     phases: list[dict[str, Any]] = []
     if ice_text and kind == "corner_script":
@@ -203,47 +206,29 @@ def build_bank(
     # ── 题目 ────────────────────────────────────────────────
     questions: list[dict[str, Any]] = []
 
-    def add(
-        text: str, cefr: str | None, hints: list[str], phase: str, part: int | None
-    ) -> None:
+    def add(raw: dict, phase: str, part: int | None) -> None:
+        """一条草稿题 → 一条题库题：题文去空白，等级只认 CEFR，空提示词丢掉。"""
+        level = str(raw.get("cefr") or "").strip().upper()
         questions.append(
             {
                 "id": len(questions) + 1,
                 "src_no": None,
                 "phase": phase,
                 "part": part,
-                "text": text,
-                "cefr": cefr if cefr in RANK else "B1",
-                "hints": [h for h in hints if str(h).strip()],
+                "text": str(raw.get("text") or "").strip(),
+                "cefr": level if level in RANK else "B1",
+                "hints": [h for h in raw.get("hints") or [] if str(h).strip()],
             }
         )
 
     if ice_text:
-        add(
-            ice_text,
-            str(ice.get("cefr") or "").upper() or None,
-            list(ice.get("hints") or []),
-            "brise_glace" if kind == "corner_script" else primary_id,
-            None,
-        )
+        add(ice, "brise_glace" if kind == "corner_script" else primary_id, None)
     for i, spec in enumerate(parts_in, 1):
         for raw in spec.get("questions") or []:
-            add(
-                str(raw.get("text") or "").strip(),
-                str(raw.get("cefr") or "").upper() or None,
-                list(raw.get("hints") or []),
-                primary_id,
-                i,
-            )
+            add(raw, primary_id, i)
     if kind == "drill":
         for raw in draft.get("questions") or []:
-            add(
-                str(raw.get("text") or "").strip(),
-                str(raw.get("cefr") or "").upper() or None,
-                list(raw.get("hints") or []),
-                primary_id,
-                None,
-            )
+            add(raw, primary_id, None)
 
     # 提示词标签缺失时宁可不写提示词：题库校验要求「有提示词必须有标签」。
     hint_label = labels.get("hint") or ""
@@ -367,7 +352,8 @@ def build_markdown(
         if body.strip():
             out.extend([f"## {title}", "", body.strip(), ""])
 
-    if meta["kind"] == "field_script":
+    kind = meta["kind"]
+    if kind == "field_script":
         section(
             phase_labels.get("accueil", phase_labels.get("ouverture", "Accueil")),
             host.get("ouverture", ""),
@@ -375,29 +361,40 @@ def build_markdown(
     else:
         section(phase_labels.get("ouverture", "Ouverture"), host.get("ouverture", ""))
 
-    ice = next((q for q in bank["questions"] if q.get("part") is None), None)
-    if ice is not None:
-        out.append(f"## {phase_labels.get('brise_glace', 'Brise-glace')}")
-        out.append("")
-        out.extend(question_lines(ice, meta))
-        out.append("")
+    def lines_of(questions: list) -> list[str]:
+        return [line for q in questions for line in question_lines(q, meta)]
 
-    if meta["kind"] != "field_script":
+    if kind == "drill":
+        # drill 不分段：一份清单把全部题目列完。以前这里只挑第一道「不分段的题」
+        # 当破冰写出去、其余全丢，双向复核必然报「文稿与题库不一致」—— 也就是说
+        # drill 根本出不了稿。小节标题沿用第一个环节的标签，不另发明一套文案。
+        head = bank["phases"][0]["label"] if bank["phases"] else labels["part"]
+        section(head, "\n".join(lines_of(bank["questions"])))
+    else:
+        ice = next((q for q in bank["questions"] if q.get("part") is None), None)
+        if ice is not None:
+            section(
+                phase_labels.get("brise_glace", "Brise-glace"),
+                "\n".join(lines_of([ice])),
+            )
+
+    if kind != "field_script":
         section(phase_labels.get("theme", "Thème"), host.get("theme", ""))
 
     intro_by_part = {
         i: str(spec.get("intro") or "").strip()
         for i, spec in enumerate(draft.get("parts") or [], 1)
     }
+    by_part: dict[Any, list[dict]] = {}
+    for q in bank["questions"]:
+        by_part.setdefault(q.get("part"), []).append(q)
     for part in bank["parts"]:
         out.append(f"## {part['heading']}")
         out.append("")
         intro = intro_by_part.get(part["index"])
         if intro:
             out.extend([intro, ""])
-        for q in bank["questions"]:
-            if q.get("part") == part["index"]:
-                out.extend(question_lines(q, meta))
+        out.extend(lines_of(by_part.get(part["index"], [])))
         out.append("")
 
     section(phase_labels.get("cloture", "Clôture"), host.get("cloture", ""))
@@ -422,7 +419,7 @@ def render_draft(
         # 契约错误与渲染故障分开报：前者可直接回传给模型重试，后者要人看。
         raise draft_mod.DraftError(errors)
 
-    bank, warnings = build_bank(clean, cfg, structure=structure, profile=profile)
+    bank, warnings = build_bank(clean, cfg, profile=profile)
     fails = validate_bank_dict(bank, cfg)
     if fails:
         raise RenderError([f"题库自检未过：{f}" for f in fails], warnings)

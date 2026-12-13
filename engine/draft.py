@@ -5,8 +5,7 @@
 不对。这里把契约收窄成「一题一句话 + 等级 + 提示词」，其余全部由 `render.py` 推导。
 
 模块只依赖标准库，也不引用语言身份：同一份草稿在法语与西语下走同一套规则，语言
-差异全部来自配置（`cfg`）与语言档案（`Profile`）。
-"""
+差异全部来自配置（`cfg`）与语言档案（`Profile`）。"""
 
 from __future__ import annotations
 
@@ -23,8 +22,6 @@ __all__ = [
     "slugify",
     "validate",
 ]
-
-DRAFT_VERSION = 2
 
 # 只允许「小写字母 / 数字 / 连字符」，与题库文件名一致 —— 文件名就是 slug。
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -100,8 +97,7 @@ def normalize(raw: object) -> dict:
     """把模型给的松散对象收成契约形状：去空白、补默认值、去重。
 
     **只做无争议的收敛**：不替模型补题目、不改题文、不猜等级。补一个默认等级
-    看起来「更宽容」，实际是把「这段没写等级」这件事藏起来，等闸门在别处报错。
-    """
+    看起来「更宽容」，实际是把「这段没写等级」这件事藏起来，等闸门在别处报错。"""
     if not isinstance(raw, dict):
         raise DraftError(["草稿顶层应为对象"])
     meta_raw = raw.get("meta")
@@ -177,6 +173,15 @@ def normalize(raw: object) -> dict:
     }
 
 
+def _pair(value: object, default: tuple[int, int]) -> tuple[int, int]:
+    """配置里的 `[下限, 上限]`：形状不对就退回默认值。
+
+    直接 `tuple(...) or default` 会让 `per_part: [8]` 这类坏配置通过，然后在
+    校验里 `rng[1]` 抛 IndexError —— 那是渲染层的崩溃，不是能给模型的反馈。"""
+    got = value if isinstance(value, (list, tuple)) else ()
+    return (int(got[0]), int(got[1])) if len(got) == 2 else default
+
+
 def _limits(cfg, structure: dict | None) -> dict:
     """结构约束：优先取语言档案的 `structure`，缺省回落到通用值。"""
     st = dict(structure or {})
@@ -189,10 +194,10 @@ def _limits(cfg, structure: dict | None) -> dict:
         "corner_parts": int(st.get("corner_parts") or 3),
         "corner_total": int(st.get("corner_total") or 30),
         "corner_tolerance": int(st.get("corner_tolerance") or 2),
-        "per_part": tuple(st.get("per_part") or (8, 12)),
+        "per_part": _pair(st.get("per_part"), (8, 12)),
         "hint_range": hint_range,
         "stations": int(st.get("stations") or 0),
-        "per_station": tuple(st.get("per_station") or (0, 0)),
+        "per_station": _pair(st.get("per_station"), (0, 0)),
     }
 
 
@@ -236,18 +241,42 @@ def validate(draft: dict, cfg=None, structure: dict | None = None) -> list[str]:
         if not draft.get("questions"):
             errors.append("drill 的顶层 questions 为空")
 
-    # 破冰题的等级：缺省取第一部分第一题，全缺时报错。
-    fallback_cefr = "B1"
-    for part in parts:
-        for q in part.get("questions") or []:
-            if isinstance(q, dict) and _text(q.get("cefr")).upper() in RANK:
-                fallback_cefr = _text(q.get("cefr")).upper()
-                break
-        else:
-            continue
-        break
+    # 破冰题的等级：缺省取本稿第一道写了等级的题（drill 没有 parts，取顶层题目），
+    # 全都没写时用 B1。
+    pool = parts or [{"questions": draft.get("questions") or []}]
+    fallback_cefr = next(
+        (
+            _text(q.get("cefr")).upper()
+            for part in pool
+            for q in part.get("questions") or []
+            if isinstance(q, dict) and _text(q.get("cefr")).upper() in RANK
+        ),
+        "B1",
+    )
 
     texts: dict[str, str] = {}
+    lo_h, hi_h = lim["hint_range"]
+
+    def per_question(qs: list, tag: str) -> None:
+        """逐题三查：结构合法、题文不与本稿别处重复、提示词条数在区间内。
+
+        `tag` 只决定报错前缀，分段题与 drill 的顶层题走同一套判据 —— 以前
+        drill 只查结构，重复题与提示词条数一路放行到渲染才炸。"""
+        for qi, raw in enumerate(qs):
+            spot = f"{tag}[{qi}]"
+            q = _question(raw, spot, errors, fallback_cefr)
+            if not q["text"]:
+                continue
+            key = " ".join(q["text"].split()).casefold()
+            if key in texts:
+                errors.append(f"{spot} 与 {texts[key]} 题文重复")
+            else:
+                texts[key] = spot
+            if q["hints"] and not (lo_h <= len(q["hints"]) <= hi_h):
+                errors.append(
+                    f"{spot} 提示词 {len(q['hints'])} 条，应为 {lo_h}–{hi_h} 条"
+                )
+
     total = 1 if _text(ice.get("text")) else 0
     for pi, part in enumerate(parts):
         where = f"parts[{pi}]"
@@ -258,29 +287,12 @@ def validate(draft: dict, cfg=None, structure: dict | None = None) -> list[str]:
         qs = part.get("questions") or []
         if not qs:
             errors.append(f"{where}.questions 为空")
-        lo, hi = lim["per_part"]
-        if qs and kind == "corner_script" and not (lo <= len(qs) <= hi):
-            errors.append(f"{where} 有 {len(qs)} 题，应在 {lo}–{hi} 之间")
-        if qs and kind == "field_script":
-            slo, shi = lim["per_station"]
-            if slo and not (slo <= len(qs) <= shi):
-                errors.append(f"{where} 有 {len(qs)} 题，每站应在 {slo}–{shi} 之间")
+        # 每段题量区间：圆桌看 per_part，实地看 per_station（没配下限即不检查）
+        rng = lim["per_part"] if kind == "corner_script" else lim["per_station"]
+        if qs and rng[0] and not (rng[0] <= len(qs) <= rng[1]):
+            errors.append(f"{where} 有 {len(qs)} 题，应在 {rng[0]}–{rng[1]} 之间")
         total += len(qs)
-        for qi, raw in enumerate(qs):
-            q = _question(raw, f"{where}.questions[{qi}]", errors, fallback_cefr)
-            if not q["text"]:
-                continue
-            key = " ".join(q["text"].split()).casefold()
-            if key in texts:
-                errors.append(f"{where}.questions[{qi}] 与 {texts[key]} 题文重复")
-            else:
-                texts[key] = f"{where}.questions[{qi}]"
-            lo_h, hi_h = lim["hint_range"]
-            if q["hints"] and not (lo_h <= len(q["hints"]) <= hi_h):
-                errors.append(
-                    f"{where}.questions[{qi}] 提示词 {len(q['hints'])} 条，"
-                    f"应为 {lo_h}–{hi_h} 条"
-                )
+        per_question(qs, f"{where}.questions")
 
     total_target = lim["corner_total"]
     tolerance = lim["corner_tolerance"]
@@ -294,14 +306,11 @@ def validate(draft: dict, cfg=None, structure: dict | None = None) -> list[str]:
         )
 
     ice_q = _question(ice, "host.brise_glace", errors, fallback_cefr) if ice else None
-    if ice_q and ice_q["hints"]:
-        lo_h, hi_h = lim["hint_range"]
-        if not (lo_h <= len(ice_q["hints"]) <= hi_h):
-            errors.append(f"host.brise_glace 提示词应为 {lo_h}–{hi_h} 条")
+    if ice_q and ice_q["hints"] and not (lo_h <= len(ice_q["hints"]) <= hi_h):
+        errors.append(f"host.brise_glace 提示词应为 {lo_h}–{hi_h} 条")
 
     if kind == "drill":
-        for qi, raw in enumerate(draft.get("questions") or []):
-            _question(raw, f"questions[{qi}]", errors, fallback_cefr)
+        per_question(draft.get("questions") or [], "questions")
 
     style = getattr(cfg, "style", None) or {}
     pos_groups = list(style.get("pos_groups") or []) if isinstance(style, dict) else []
@@ -322,40 +331,41 @@ def from_bank(bank: dict, *, keep_meta: bool = True) -> dict:
     """把已有题库反向摊成草稿：用于题库复用、联调样例与「改一题再渲染」。
 
     只搬与草稿同构的字段；`id` / `src_no` / 计数一概不搬 —— 它们是渲染器的产物，
-    搬过去只会在下一次渲染时被覆盖，反而让人误以为改得动。
-    """
+    搬过去只会在下一次渲染时被覆盖，反而让人误以为改得动。"""
     meta = bank.get("meta") or {}
+    kind = meta.get("kind") or "corner_script"
     qs = [q for q in bank.get("questions") or [] if isinstance(q, dict)]
-    ice = next((q for q in qs if q.get("part") is None), None)
-    host: dict[str, Any] = {}
-    if ice:
-        host["brise_glace"] = {
-            "text": ice.get("text", ""),
-            "cefr": ice.get("cefr"),
-            "hints": list(ice.get("hints") or []),
+
+    def ref(q: dict) -> dict:
+        """题库题 → 草稿题：只留与草稿同构的三个字段。"""
+        return {
+            "text": q.get("text", ""),
+            "cefr": q.get("cefr"),
+            "hints": list(q.get("hints") or []),
         }
+
+    # 破冰题 = 唯一那道不分段的题。drill 整份都不分段：把首题挪进 host.brise_glace
+    # 等于让它出现两次（破冰一次、清单一次），而下方的重复题文检查原本也看不见它。
+    ice = (
+        None
+        if kind == "drill"
+        else next((q for q in qs if q.get("part") is None), None)
+    )
+    host: dict[str, Any] = {"brise_glace": ref(ice)} if ice else {}
     parts: list[dict] = []
     for part in bank.get("parts") or []:
         idx = part.get("index")
-        items = [q for q in qs if q.get("part") == idx]
         parts.append(
             {
                 "label": part.get("label") or "",
                 "intro": "",
-                "questions": [
-                    {
-                        "text": q.get("text", ""),
-                        "cefr": q.get("cefr"),
-                        "hints": list(q.get("hints") or []),
-                    }
-                    for q in items
-                ],
+                "questions": [ref(q) for q in qs if q.get("part") == idx],
             }
         )
     draft: dict[str, Any] = {
         "meta": {
             "slug": meta.get("slug") or "",
-            "kind": meta.get("kind") or "corner_script",
+            "kind": kind,
             "topic_label": meta.get("topic_label") or "",
             "title": meta.get("title") or "",
             "grammar": list(meta.get("grammar") or []),
@@ -364,16 +374,9 @@ def from_bank(bank: dict, *, keep_meta: bool = True) -> dict:
         "parts": parts,
         "vocab": [],
     }
-    if not parts:
+    if kind == "drill":
         # drill：题目全在顶层。
-        draft["questions"] = [
-            {
-                "text": q.get("text", ""),
-                "cefr": q.get("cefr"),
-                "hints": list(q.get("hints") or []),
-            }
-            for q in qs
-        ]
+        draft["questions"] = [ref(q) for q in qs]
     if not keep_meta:
         draft["meta"]["slug"] = ""
     return draft

@@ -1,8 +1,7 @@
 """引擎回归：全部语言、完整 intake、简报与题库闸门。
 
 用标准库 unittest，不引入 pytest：发布环境只需要 fastapi/uvicorn，测试在任何
-Python 3.11+ 上都能跑。
-"""
+Python 3.11+ 上都能跑。"""
 
 from __future__ import annotations
 
