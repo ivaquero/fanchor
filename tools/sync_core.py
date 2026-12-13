@@ -25,8 +25,9 @@
       而 schema 先由 `assets/*.schema.v1.json` 灌进 `data/<lang>/assets/`。
 
     语言差异只允许落在各包自己的 `scripts/identity.py`（包名 / 语言键 / 配置名 /
-    PDF 页眉表），引擎文件本身逐字节相同。`tools/parity_check.py` 另有一道同源比对，
-    但只覆盖 `SKILL.md` 与少数文件；这里是全量引擎 + schema + 语言数据的唯一同步入口。
+    PDF 页眉表），引擎文件本身逐字节相同。要重新物化并验证这套产物，用
+    `tools/build_packages.py`（默认只比对、不覆盖）；`tools/parity_check.py` 只管手写的
+    `SKILL.md` 骨架与主源配置形状，不再检查生成物。这里是唯一分发清单。
 
     为什么语言数据也算「同步产物」
         Web 端从 `data/<lang>/assets` 读配置与题库，技能包从 `<包>/assets` 读（

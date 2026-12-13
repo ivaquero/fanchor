@@ -75,10 +75,11 @@ def _table_files() -> tuple[str, ...]:
 def build_steps() -> list[Step]:
     out = [
         # 包内 scripts/ 与 assets/ 是构建产物（不进版本库），必须最先物化：
-        # 后面「双生包一致性」「各包审计/配置/题库/自检」「ruff / ty」全都读这些路径。
+        # 后面「各包审计/配置/题库/自检」「ruff / ty」全都读这些路径；
+        # 「语言包一致性」只比对手写 SKILL.md 与主源配置，不依赖产物，未构建也照跑。
         Step("构建包", (sys.executable, "tools/build_packages.py")),
         Step("引擎同步", (sys.executable, "tools/sync_core.py", "--check")),
-        Step("双生包一致性", (sys.executable, "tools/parity_check.py")),
+        Step("语言包一致性", (sys.executable, "tools/parity_check.py")),
         *_package_steps(),
         # 执行位单列一步，不把这件事交给 ruff 的 EXE001：那条规则只在 Linux 报，
         # Windows 上本地闸门永远绿（`git add -A` 抹位已经发生两次）。这里直接查
@@ -129,7 +130,7 @@ CRITICAL_STEPS = frozenset(
     {
         "构建包",
         "引擎同步",
-        "双生包一致性",
+        "语言包一致性",
         "执行位",
         "依赖声明",
         "行尾",

@@ -2,29 +2,38 @@
 """Fork-parity gate for the language-corner packages.
 
 WHY THIS EXISTS
-    fanchor-french/ and fanchor-spanish/ are distributed as copy-paste forks so each
-    skill stays self-contained on another machine. That is intentional. The cost
-    is drift: a fix that lands in one fork silently misses the other, and a flag
-    deleted together with its documentation is invisible to either package's own
-    audit (it only ever reads one package at a time). This script turns
-    "engineer remembered" into "gate refused".
+    fanchor-french/ and fanchor-spanish/ are distributed as self-contained forks so each
+    skill keeps working when copied onto another machine. The cost used to be drift: a
+    fix landing in one fork silently missing the other. That cost is no longer paid in
+    the repository -- `<fork>/scripts/` and `<fork>/assets/` are build products of
+    `tools/build_packages.py`, byte-identical to a single master by construction, and
+    `tools/sync_core.py --check` is the gate that proves it. What still genuinely drifts
+    is the part a human writes per language, so that is all this script compares.
 
 DESIGN
-    It never imports the skill code and never touches the network — it is pure
-    filesystem + hashing + regex, so it is deterministic and offline. Four tiers:
+    It never imports the skill code and never touches the network -- it is pure
+    filesystem + hashing + regex, so it is deterministic and offline. Two tiers:
 
-      1. byte-identical  : files declared identical must hash identical across
-                           every fork (the five corner_*.py and both schemas).
-      2. doc-parity      : the forks' SKILL.md skeletons. Section levels and the
+      1. doc-parity      : the forks' SKILL.md skeletons. Section levels and the
                            indexed `references/*.md` set must match, so a section
                            cannot be added to one copy and forgotten in the other.
                            Heading wording is not compared (each fork names its
                            language in a heading); deliberate absences are
                            recorded in DOC_DIVERGENCES and reported, never silent.
-      3. config-shape    : the forks' corner-config.json structure. Values are
-                           per-language and must differ; the *shape* (which keys
-                           and which per-question flags exist) must not. This is
-                           what catches "allow_random was dropped from one fork".
+      2. config-shape    : the shape of each language's corner-config.json, read from
+                           the MASTER (`data/<lang>/assets/`), not from the fork copy.
+                           Values are per-language and must differ; the *shape* (which
+                           keys and which per-question flags exist) must not. This is
+                           what catches "allow_random was dropped from one language".
+
+    WHY NOT A BYTE-IDENTICAL TIER ANY MORE
+        Comparing fork copies against each other used to be the point. Once those files
+        are generated, the tier is tautological -- and worse, silently vacuous: a missing
+        file read as b'' hashes the same as any other missing file, so on an unbuilt
+        clone (or after a file is deleted everywhere) every fork "agrees" and the gate
+        goes green. A check that passes when its inputs are absent is not a gate. The
+        master-to-fork direction is covered by sync_core --check, which compares against
+        a real file instead of against an empty string.
 
     Run from the repo root:  python tools/parity_check.py
     Exit 0 clean, 1 on any hard failure. Exit 0 with warnings still means the
@@ -34,14 +43,13 @@ Exit-code contract (mirrors the skills themselves): 0 = parity holds, 1 = drift.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import sys
 from pathlib import Path
 
 from packages import PACKAGES
-from sync_core import ASSETS, SCRIPTS, asset_files, engine_files
+from sync_core import SyncError, data_sources
 
 ROOT = Path(__file__).resolve().parent.parent
 # 包清单来自 data/*/profile.json（见 packages.py）；目录名 == SKILL.md 的 name
@@ -49,33 +57,15 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def _read(rel: str) -> str:
-    """Read a repo-relative file as text; return '' if missing (a missing file is
-    itself a parity failure the caller will surface via the empty hash / no-match)."""
-    path = ROOT / rel
+    """Read a repo-relative file as text; return '' if unreadable.
+
+    捕获 OSError 而不是 FileNotFoundError/IsADirectoryError：后者只覆盖 POSIX 的
+    行为，Windows 上读目录抛 PermissionError，会让本脚本在两种平台上给出不同结论
+    （一台崩、一台悄悄绿）。调用方自己负责把「读不到」判成失败。"""
     try:
-        return path.read_text(encoding="utf-8")
-    except FileNotFoundError:
+        return (ROOT / rel).read_text(encoding="utf-8")
+    except OSError:
         return ""
-    except IsADirectoryError:
-        return ""
-
-
-def _read_bytes(rel: str) -> bytes:
-    """Read a repo-relative file as raw bytes; return b'' if missing.
-
-    字节级比对必须读原始字节：文本模式会把 CRLF 归一化为 LF，行尾漂移对这一层
-    完全不可见，「byte-identical」的承诺就名存实亡。"""
-    path = ROOT / rel
-    try:
-        return path.read_bytes()
-    except FileNotFoundError:
-        return b""
-    except IsADirectoryError:
-        return b""
-
-
-def _sha(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 def _forks() -> list[str]:
@@ -83,66 +73,7 @@ def _forks() -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
-# Tier 1 — byte-identical groups
-# --------------------------------------------------------------------------- #
-# 字节级一致分组：从 sync_core 的分发清单构建，单一真源，不重复维护。
-BYTE_IDENTICAL_GROUPS = [
-    {
-        "name": "corner engine",
-        "files": [f"{SCRIPTS}/{p.name}" for p in engine_files()],
-        "note": (
-            "byte-identical by construction: tools/sync_core.py copies this engine "
-            "out of engine/ into every fork, so the only per-fork "
-            "file is scripts/identity.py (package name, language key, config "
-            "filename, PDF header table)."
-        ),
-    },
-    {
-        "name": "editor schemas",
-        "files": [f"{ASSETS}/{p.name}" for p in asset_files()],
-        "note": (
-            "byte-identical by construction: tools/sync_core.py copies them out of "
-            "assets/. The question-bank schema's own description promises "
-            "a repository-level guard for this; this tier is that guard."
-        ),
-    },
-]
-
-
-def check_byte_identical(forks: list[str]) -> list[str]:
-    """Return a list of human-readable failure strings (empty == pass)."""
-    failures: list[str] = []
-    for group in BYTE_IDENTICAL_GROUPS:
-        for rel in group["files"]:
-            hashes = {}
-            for fork in forks:
-                if not (ROOT / fork / rel).is_file():
-                    continue
-                hashes[fork] = _sha(_read_bytes(f"{fork}/{rel}"))
-            missing = [
-                f"{fork}/{rel}"
-                for fork in forks
-                if any((ROOT / fork / other).is_file() for other in group["files"])
-                and not (ROOT / fork / rel).is_file()
-            ]
-            if missing:
-                failures.append(
-                    f"[byte-identical] {group['name']}: {rel} missing in "
-                    f"{', '.join(missing)} — every fork in the group must carry it."
-                )
-            distinct = set(hashes.values())
-            if len(distinct) > 1:
-                odd = ", ".join(sorted(hashes))
-                failures.append(
-                    f"[byte-identical] {group['name']}: {rel} differs across "
-                    f"{odd} — this file is declared identical; reconcile it or "
-                    f"move the language-specific bits into corner_config.py."
-                )
-    return failures
-
-
-# --------------------------------------------------------------------------- #
-# Tier 2 — document parity: the forks' skeletons must not drift
+# Tier 1 — document parity: the forks' skeletons must not drift
 # --------------------------------------------------------------------------- #
 # family -> (declared members, expected count). Members are listed by name rather
 # than matched by prefix, because the forks no longer share one.
@@ -197,6 +128,18 @@ def check_doc_parity(forks: list[str]) -> tuple[list[str], list[str], list[str]]
             )
             continue
         recorded = DOC_DIVERGENCES.get(family, {})
+        # 存在性闸门：SKILL.md 全缺时骨架同为空，比较照样「通过」。一个在输入缺失时
+        # 仍通过的检查不是闸门，所以缺文件先报错，再把该成员剔出比较集。
+        absent = [m for m in members if not (ROOT / m / "SKILL.md").is_file()]
+        if absent:
+            failures.append(
+                f"[doc-parity] {family}: missing SKILL.md in {', '.join(absent)} "
+                f"-- an empty skeleton matching an empty skeleton proves nothing; "
+                f"the document has to be there before its shape can hold"
+            )
+        members = [m for m in members if m not in absent]
+        if len(members) < 2:
+            continue
         drop = set(recorded)
         info.extend(
             f"[doc-parity] {family}: '{heading}' may be absent ({reason})"
@@ -239,9 +182,11 @@ def check_doc_parity(forks: list[str]) -> tuple[list[str], list[str], list[str]]
 
 
 # --------------------------------------------------------------------------- #
-# Tier 3 — config-shape parity: same structure, per-language values
+# Tier 2 — config-shape parity: same structure, per-language values
 # --------------------------------------------------------------------------- #
-CONFIG_GLOB = "assets/*-corner-config.json"
+# 读主源 `data/<lang>/assets/`，不读包内副本：副本已是构建产物，读它等于隔一层
+# 且在未构建的 clone 里空过（见模块 docstring）。映射复用 sync_core.data_sources()。
+CONFIG_GLOB = "*-corner-config.json"
 
 # Paths whose *keys* are language-specific identifiers
 # (`grammar_points.indicatif` / `.indicativo`, phase labels, level bands): the key
@@ -254,10 +199,24 @@ ID_KEYED_PATHS = frozenset({"grammar_points", "style.phase_labels", "vocab_targe
 PURE_FLAG_RE = re.compile(r"^pure_[a-z]+$")
 
 
-def _config_path(fork: str) -> str | None:
-    """Repo-relative config path for a fork; None unless exactly one exists."""
-    hits = sorted((ROOT / fork).glob(CONFIG_GLOB))
-    return hits[0].relative_to(ROOT).as_posix() if len(hits) == 1 else None
+def _rel(path: Path) -> str:
+    try:
+        return path.relative_to(ROOT).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _master_config(lang_dir: Path) -> tuple[Path | None, str]:
+    """主源配置文件；找不到时给出点名原因（缺目录 / 缺文件 / 多份）。"""
+    if not lang_dir.is_dir():
+        return None, f"{_rel(lang_dir)}: 主源目录不存在"
+    hits = sorted(lang_dir.glob(CONFIG_GLOB))
+    if not hits:
+        return None, f"{_rel(lang_dir)}: 没有 {CONFIG_GLOB}，配置形状无从比对"
+    if len(hits) > 1:
+        names = ", ".join(h.name for h in hits)
+        return None, f"{_rel(lang_dir)}: 有 {len(hits)} 份配置（{names}），无法确定主源"
+    return hits[0], ""
 
 
 def _shape(node: object, prefix: str = "") -> set[str]:
@@ -279,62 +238,74 @@ def _shape(node: object, prefix: str = "") -> set[str]:
     return out
 
 
-def _load_config(rel: str) -> dict | None:
-    try:
-        doc = json.loads(_read(rel))
-    except json.JSONDecodeError:
-        return None
-    return doc if isinstance(doc, dict) else None
-
-
-def check_config_shape(forks: list[str]) -> list[str]:
-    """Compare the fanchor forks' config structure, ignoring per-language values.
+def check_config_shape(sources: dict[str, Path]) -> list[str]:
+    """Compare each language's config structure, ignoring per-language values.
 
     Two levels: the global key-path set, and per-question attribute sets keyed by
     the question id (Q1..Qn are stable across the forks). The per-question compare
     exists because a union over list items would hide a flag present on Q7 of one
-    fork and absent on Q7 of the other."""
+    fork and absent on Q7 of the other.
+
+    A config that cannot be located or parsed is a failure, not a skip: silently
+    narrowing the comparison set is exactly how a dropped key escapes the gate."""
     failures: list[str] = []
-    loaded = {fork: _load_config(_config_path(fork) or "") for fork in forks}
-    loaded = {fork: cfg for fork, cfg in loaded.items() if cfg is not None}
+    loaded: dict[str, tuple[str, dict]] = {}
+    for pkg in sorted(sources):
+        path, why = _master_config(sources[pkg])
+        if path is None:
+            failures.append(f"[config-shape] {why}")
+            continue
+        rel = _rel(path)
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            failures.append(f"[config-shape] {rel}: 读不出合法 JSON（{exc}）")
+            continue
+        if not isinstance(doc, dict):
+            failures.append(f"[config-shape] {rel}: 顶层不是对象，无法比较形状")
+            continue
+        loaded[pkg] = (rel, doc)
     if len(loaded) < 2:
+        if not failures:  # 只有一份可比：闸门变短不等于通过，必须报
+            failures.append(
+                f"[config-shape] 只有 {len(loaded)} 个语言有配置可比，至少需要 2 个"
+            )
         return failures
     base = min(loaded)
-    base_cfg = loaded[base]
+    base_rel, base_cfg = loaded[base]
     base_shape = _shape(base_cfg)
     base_plan = {
         str(q.get("id")): tuple(sorted(q)) for q in base_cfg.get("question_plan") or []
     }
-    for fork in sorted(loaded):
-        if fork == base:
+    for pkg in sorted(loaded):
+        if pkg == base:
             continue
-        rel = _config_path(fork) or f"assets/*-corner-config.json ({fork})"
-        shape = _shape(loaded[fork])
+        rel, cfg = loaded[pkg]
+        shape = _shape(cfg)
         extra = sorted(shape - base_shape)
         missing = sorted(base_shape - shape)
         if extra or missing:
             failures.append(
-                f"[config-shape] {rel} differs from {_config_path(base)} "
-                f"in key structure (only in {fork}: {extra or '-'}; "
-                f"only in {base}: {missing or '-'}) -- the two forks must carry the "
+                f"[config-shape] {rel} differs from {base_rel} "
+                f"in key structure (only in {pkg}: {extra or '-'}; "
+                f"only in {base}: {missing or '-'}) -- every language must carry the "
                 f"same keys; per-language values are not compared"
             )
         plan = {
-            str(q.get("id")): tuple(sorted(q))
-            for q in loaded[fork].get("question_plan") or []
+            str(q.get("id")): tuple(sorted(q)) for q in cfg.get("question_plan") or []
         }
         if set(plan) != set(base_plan):
             failures.append(
-                f"[config-shape] {fork}: question_plan ids {sorted(plan)} != "
-                f"{sorted(base_plan)} -- a question was added or dropped in one fork"
+                f"[config-shape] {pkg}: question_plan ids {sorted(plan)} != "
+                f"{sorted(base_plan)} -- a question was added or dropped in one language"
             )
             continue
         for qid in sorted(base_plan):
             here, there = set(plan[qid]), set(base_plan[qid])
             if here != there:
                 failures.append(
-                    f"[config-shape] {fork} question_plan[{qid}]: attributes differ "
-                    f"from {base} (only in {fork}: {sorted(here - there) or '-'}; "
+                    f"[config-shape] {pkg} question_plan[{qid}]: attributes differ "
+                    f"from {base} (only in {pkg}: {sorted(here - there) or '-'}; "
                     f"only in {base}: {sorted(there - here) or '-'})"
                 )
     return failures
@@ -352,12 +323,16 @@ def main() -> int:
     warnings: list[str] = []
     info: list[str] = []
 
-    failures += check_byte_identical(forks)
     f2, w2, i2 = check_doc_parity(forks)
     failures += f2
     warnings += w2
     info += i2
-    failures += check_config_shape(forks)
+    try:
+        sources = {k: v for k, v in data_sources().items() if k in forks}
+    except (SyncError, OSError) as exc:  # 主源布局不成立：必须红，而不是静默缩小比较集
+        print(f"FAIL [config-shape] 主源布局不可用：{exc}", file=sys.stderr)
+        return 1
+    failures += check_config_shape(sources)
 
     for line in warnings:
         print(f"WARN {line}")

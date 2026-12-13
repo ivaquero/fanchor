@@ -98,8 +98,9 @@ fanchor/
 ├── fanchor-spanish/        同上
 ├── assets/                 schema 主源（仅两份 JSON Schema，无引擎副本）
 └── tools/
+    ├── build_packages.py   主源 → 各包 scripts/ + assets/（默认不覆盖，检出差异即退出）
     ├── sync_core.py        主源 → 各包 scripts/（--check 拦漂移）
-    ├── parity_check.py     双生包一致性：字节 / 节骨架 / 配置形状
+    ├── parity_check.py     语言包一致性：SKILL.md 节骨架 / 主源配置形状
     ├── deps_check.py       代码 import ↔ pyproject 声明是否对得上
     └── verify_all.py       一键闸门：上面这些 + 测试 + ruff / ty / oxlint / oxfmt / rumdl / 行尾 / 表格
 ```
@@ -136,7 +137,7 @@ flowchart LR
 ```bash
 python tools/sync_core.py            # 主源 → 三个技能包
 python tools/sync_core.py --check    # 只比对，不写盘
-python tools/parity_check.py         # 三包一致性与配置形状
+python tools/parity_check.py         # 手写文档骨架与主源配置形状（不查生成物）
 python tools/verify_all.py           # 全部门禁，末尾给摘要（uv run python … 亦可）
 ```
 
