@@ -5,12 +5,14 @@
 
 from __future__ import annotations
 
+import http.client
 import os
 import unittest
 import urllib.request
 from unittest import mock
 
 from server import llm
+from tests._intake import complete_intake
 from tests.fake_llm import ERROR_MARKER, FakeLlm
 
 try:
@@ -92,6 +94,35 @@ class ChatTest(unittest.TestCase):
             llm.chat("说明", "问题", settings_override=_cfg(fake, timeout=0.4))
         self.assertEqual(ctx.exception.code, "llm_timeout")
 
+    def test_mid_stream_disconnect_is_mapped_not_a_500(self) -> None:
+        """流到一半断连（reset / 半帧）必须变成结构化 llm 错误，不能冒成 500。
+
+        真实网关在 SSE 中途断开时抛的是 ConnectionResetError / IncompleteRead，
+        两者都不属于 urllib 的异常族；漏接就会穿过 chat() 到全局 handler 变 500。
+        """
+        cfg = llm.LlmSettings(
+            base_url="https://api.example.com/v1", api_key=KEY, model="m"
+        )
+
+        class OkOpener:
+            def open(self, *_a, **_k):
+                return mock.MagicMock(
+                    __enter__=lambda s: None, __exit__=lambda s, *a: False
+                )
+
+        for exc in (http.client.IncompleteRead(b"half"), ConnectionResetError("reset")):
+            with (
+                self.subTest(exc=type(exc).__name__),
+                mock.patch(
+                    "server.llm.urllib.request.build_opener", return_value=OkOpener()
+                ),
+                mock.patch("server.llm._collect", side_effect=exc),
+                self.assertRaises(llm.LlmError) as ctx,
+            ):
+                llm._request(cfg, [], temperature=0.8, json_mode=True)
+            self.assertEqual(ctx.exception.code, "llm_unreachable")
+            self.assertEqual(ctx.exception.status, 502)
+
     def test_upstream_error_body_is_not_echoed(self) -> None:
         """上游错误体只进日志：它可能带内部主机名，而这个响应会送到浏览器。"""
         with (
@@ -169,46 +200,6 @@ class ChatTest(unittest.TestCase):
         self.assertTrue(req.call_args.kwargs["guard_redirects"])
 
 
-def _answers(client, lang: str = "fr") -> dict[str, list[str]]:
-    """走完 intake，拿到 `/api/generate` 需要的答题参数。"""
-    answers: dict[str, list[str]] = {}
-    memory: dict = {}
-    for _ in range(12):
-        res = client.post(
-            "/api/answer", json={"lang": lang, "answers": answers, "memory": memory}
-        )
-        data = res.json()
-        answers, memory = data["answers"], data["memory"]
-        if data["done"]:
-            return answers
-        seen: set[str] = set()
-        submits = []
-        for item in data["payload"]:
-            if item["parent_key"] in seen:
-                continue
-            seen.add(item["parent_key"])
-            picks = [o["value"] for o in item["options"] if o["recommended"]] or [
-                item["options"][0]["value"]
-            ]
-            submits.append(
-                {"key": item["id"], "choices": picks[: item["maxChoices"] or 1]}
-            )
-        res = client.post(
-            "/api/answer",
-            json={
-                "lang": lang,
-                "answers": answers,
-                "memory": memory,
-                "submits": submits,
-            },
-        )
-        data = res.json()
-        answers, memory = data["answers"], data["memory"]
-        if data["done"]:
-            return answers
-    raise AssertionError("12 轮内没有走完 intake")
-
-
 @unittest.skipIf(TestClient is None, "未安装 fastapi / httpx")
 class GenerateByokTest(unittest.TestCase):
     """`/api/generate` 这一层：请求体里的 `llm` 块真的被用上，错误码传到前端。"""
@@ -224,7 +215,7 @@ class GenerateByokTest(unittest.TestCase):
         # `BaseUrlGuardTest` 覆盖（那里把它关掉）。
         os.environ[llm.ENV_ALLOW_PRIVATE] = "1"
         cls.client = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
-        cls.answers = _answers(cls.client)
+        cls.answers = complete_intake(cls.client)
 
     def _body(self, fake: FakeLlm) -> dict:
         return {
@@ -304,7 +295,7 @@ class GenerateGateTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         os.environ[llm.ENV_ALLOW_PRIVATE] = "1"
         cls.client = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
-        cls.answers = _answers(cls.client)
+        cls.answers = complete_intake(cls.client)
 
     def _body(self, fake: FakeLlm) -> dict:
         return {
@@ -458,7 +449,7 @@ class GenerateGuardTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.client = TestClient(app)  # ty: ignore[not-callable, invalid-argument-type]
-        cls.answers = _answers(cls.client)
+        cls.answers = complete_intake(cls.client)
 
     def test_private_base_url_never_reaches_the_network(self) -> None:
         body = {

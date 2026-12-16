@@ -8,6 +8,8 @@ import os
 import unittest
 from unittest import mock
 
+from tests._intake import complete_intake
+
 try:
     from fastapi.testclient import TestClient  # ty: ignore[import-not-found]
 
@@ -84,7 +86,7 @@ class ApiTest(unittest.TestCase):
     def test_intake_to_brief(self) -> None:
         for lang in ("en", "fr", "es"):
             with self.subTest(lang=lang):
-                answers = self._intake(lang)
+                answers = complete_intake(self.client, lang)
                 res = self.client.post(
                     "/api/brief",
                     json={"lang": lang, "answers": answers, "memory": {}},
@@ -92,52 +94,13 @@ class ApiTest(unittest.TestCase):
                 self.assertEqual(res.status_code, 200, res.text)
                 self.assertIn("## 已收集参数", res.json()["brief"])
 
-    def _intake(self, lang: str) -> dict[str, list[str]]:
-        """走完 intake，返回最终 answers。"""
-        answers: dict[str, list[str]] = {}
-        memory: dict = {}
-        for _ in range(12):
-            res = self.client.post(
-                "/api/answer", json={"lang": lang, "answers": answers, "memory": memory}
-            )
-            data = res.json()
-            answers, memory = data["answers"], data["memory"]
-            if data["done"]:
-                return answers
-            seen: set[str] = set()
-            submits = []
-            for item in data["payload"]:
-                if item["parent_key"] in seen:
-                    continue
-                seen.add(item["parent_key"])
-                picks = [o["value"] for o in item["options"] if o["recommended"]] or [
-                    item["options"][0]["value"]
-                ]
-                submits.append(
-                    {"key": item["id"], "choices": picks[: item["maxChoices"] or 1]}
-                )
-            res = self.client.post(
-                "/api/answer",
-                json={
-                    "lang": lang,
-                    "answers": answers,
-                    "memory": memory,
-                    "submits": submits,
-                },
-            )
-            data = res.json()
-            answers, memory = data["answers"], data["memory"]
-            if data["done"]:
-                return answers
-        self.fail("12 轮内没有走完 intake")
-
     def test_draft_schema_is_served(self) -> None:
         res = self.client.get("/api/draft/schema")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()["required"], ["meta", "host", "parts"])
 
     def test_prompt_endpoint(self) -> None:
-        answers = self._intake("fr")
+        answers = complete_intake(self.client, "fr")
         res = self.client.post(
             "/api/prompt", json={"lang": "fr", "answers": answers, "stage": "outline"}
         )
@@ -148,7 +111,7 @@ class ApiTest(unittest.TestCase):
         self.assertFalse(res.text.count("${"), "提示词里还有没替换的占位符")
 
     def test_mock_render_and_pdf(self) -> None:
-        answers = self._intake("fr")
+        answers = complete_intake(self.client, "fr")
         mock = self.client.post("/api/mock", json={"lang": "fr", "answers": answers})
         self.assertEqual(mock.status_code, 200, mock.text)
         body = mock.json()
@@ -183,7 +146,7 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(res.json()["detail"]["code"], "pdf_invalid")
 
     def test_render_rejects_bad_draft(self) -> None:
-        answers = self._intake("fr")
+        answers = complete_intake(self.client, "fr")
         draft = self.client.post(
             "/api/mock", json={"lang": "fr", "answers": answers}
         ).json()["draft"]
@@ -219,7 +182,7 @@ class ApiTest(unittest.TestCase):
 
     def test_generate_rejects_incomplete_llm(self) -> None:
         """BYOK 三项缺一项时当场 400，不要拿着半套去请求模型服务。"""
-        answers = self._intake("fr")
+        answers = complete_intake(self.client, "fr")
         res = self.client.post(
             "/api/generate",
             json={
@@ -252,7 +215,7 @@ class ApiTest(unittest.TestCase):
 
     def test_generate_without_channel(self) -> None:
         """没配 FANCHOR_LLM_* 时必须明说不可用，而不是悄悄返回样例。"""
-        answers = self._intake("fr")
+        answers = complete_intake(self.client, "fr")
         env = {
             "FANCHOR_LLM_BASE_URL": "",
             "FANCHOR_LLM_API_KEY": "",

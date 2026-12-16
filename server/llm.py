@@ -378,6 +378,16 @@ def _request(
         ) from exc
     except TimeoutError as exc:
         raise LlmError("模型响应超时", code="llm_timeout", status=504) from exc
+    # `_collect` 在响应体中段读流：网关在流中途 reset、或 Content-Length 不满足时，
+    # 抛的是 ConnectionResetError / IncompleteRead，不是 URLError —— 两者都不属于
+    # urllib 的异常族。不接住就会穿过 chat()/generate 冒到全局 handler 变成 500，
+    # 前端拿不到 llm_* code，没法告诉用户「重试」还是「换 Key」。
+    # 这里与「连不上」给同一个 code：对用户都是通道问题，重试与否由 _ask 的
+    # RETRYABLE 决定（通道类错误不重试），不能当成模型写歪的内容错误。
+    except (http.client.HTTPException, ConnectionError) as exc:
+        raise LlmError(
+            f"模型服务在返回途中断开：{exc}", code="llm_unreachable", status=502
+        ) from exc
 
 
 def _error_body(exc: urllib.error.HTTPError) -> str:

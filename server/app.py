@@ -499,7 +499,9 @@ def _llm_settings(body: GenerateIn) -> llm.LlmSettings | None:
                 "message": "自带 Key 模式下 base_url / api_key / model 三项都要填",
             },
         )
-    if not base.startswith(("https://", "http://")):
+    # scheme 大小写不敏感：urlsplit 会把 HTTPS:// 规范化成 https，下游 check_base_url
+    # 也按规范化后的 scheme 算端口。这里若按原样匹配，合法的 `HTTPS://…` 会被误拒。
+    if not base.lower().startswith(("https://", "http://")):
         raise HTTPException(
             400,
             {
