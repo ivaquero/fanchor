@@ -214,8 +214,9 @@ def audit_schema(cfg: dict) -> list[str]:
         return [f"{tag} {err}"]
     try:
         sch = json.loads(text)
-    except json.JSONDecodeError as exc:
-        return [f"{tag} $schema 目标不是合法 JSON: {ref!r}（{exc.msg}）"]
+    except (json.JSONDecodeError, RecursionError) as exc:
+        detail = exc.msg if isinstance(exc, json.JSONDecodeError) else "嵌套层数过深"
+        return [f"{tag} $schema 目标不是合法 JSON: {ref!r}（{detail}）"]
     if not isinstance(sch, dict) or not sch.get("title"):
         return [f"{tag} $schema 目标缺少 title: {ref!r}"]
     missing = [k for k in sch.get("required", []) if k not in cfg]
@@ -751,8 +752,9 @@ def main() -> int:
         cfg = json.loads(read_text_or_error(cfg_path, "配置文件"))
     except ConfigError as exc:
         return _report([str(exc)], code=2)
-    except json.JSONDecodeError as exc:
-        return _report([f"配置不是合法 JSON（{exc.msg}）"], code=2)
+    except (json.JSONDecodeError, RecursionError) as exc:
+        detail = exc.msg if isinstance(exc, json.JSONDecodeError) else "嵌套层数过深"
+        return _report([f"配置不是合法 JSON（{detail}）"], code=2)
     if not isinstance(cfg, dict):
         return _report(
             [f"配置顶层必须是 JSON 对象，实际为 {type(cfg).__name__}"], code=2

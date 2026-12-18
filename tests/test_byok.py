@@ -289,6 +289,16 @@ class GenerateByokTest(unittest.TestCase):
             self.client.post("/api/generate", json=self._body(fake))
             self.assertEqual(len(fake.seen), 2)
 
+    def test_deeply_nested_output_is_retried_not_a_500(self) -> None:
+        """1500 层嵌套（3 KB）以前让 `json.loads` 抛 RecursionError → 500 且不重试。"""
+        deep = "[" * 1500 + "]" * 1500
+        with FakeLlm(deep) as fake:
+            res = self.client.post("/api/generate", json=self._body(fake))
+            seen = len(fake.seen)
+        self.assertEqual(res.status_code, 502, res.text)
+        self.assertEqual(res.json()["detail"]["code"], "llm_bad_json")
+        self.assertEqual(seen, 2)
+
     def test_string_parts_become_a_retryable_draft_error(self) -> None:
         """`"parts": ["Intro", …]` 以前是 `AttributeError` → 500，前端连重试的理由都拿不到。"""
         with FakeLlm('{"parts": ["Intro", "Body", "Close"]}') as fake:

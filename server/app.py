@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request  # ty: ignore[import-not-found]
+from fastapi.exceptions import RequestValidationError  # ty: ignore[import-not-found]
 from fastapi.responses import (  # ty: ignore[import-not-found]
     FileResponse,
     JSONResponse,
@@ -149,6 +150,14 @@ class GenerateIn(IntakeIn):
     llm: LlmIn | None = None
 
 
+# 真实稿件 20–60 KB；2 MB 的 md 会放大成约 50 MB 的 PDF、编译 12 秒（实测）。
+# 单独设上限，别让 PDF 端点变成「2 MB 换 50 MB 内存 + 12 秒 CPU」的放大器。
+# 长度在 `pdf()` 里显式检查（不是 Pydantic `Field(max_length=…)`）：那样回的是校验
+# 错误列表，前端 `savePdf` 只认 `detail.message` / `detail.hint`，只会显示
+# 「PDF 生成失败（422）」；显式检查才能给中文原因与 `code`。
+PDF_MD_MAX_CHARS = 600_000
+
+
 class PdfIn(LangIn):
     md: str
     filename: str | None = None
@@ -219,6 +228,32 @@ def config_error(request: Request, exc: ConfigError) -> JSONResponse:
     与场景对不上），不是「服务器坏了」，所以固定 400 并原样带出提示 —— 那句话是写给
     维护者看的，比任何包装都好用。"""
     return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
+@app.exception_handler(RequestValidationError)
+def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """请求体校验失败 → 422，但**不回显输入**。
+
+    FastAPI 默认把出错的那个值放进 `input`：`llm` 缺 `model` 时 `input` 是**整个
+    `llm` 对象**——使用者的 `api_key` 会原样回到响应体里（实测）；一条 1.5 MB 的
+    类型错误也会把 1.5 MB 原样回显。这里只留位置与原因，形状与其余错误统一成
+    `{"detail": {code, message, errors}}`，前端才能给出可读文案。"""
+    errors: list[str] = []
+    for err in exc.errors():
+        loc = ".".join(str(part) for part in err.get("loc", ()) if part != "body")
+        msg = str(err.get("msg") or "不合法")
+        errors.append(f"{loc}: {msg}" if loc else msg)
+    first = errors[0] if errors else "请求参数不合法"
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": {
+                "code": "bad_request",
+                "message": f"请求参数不合法（{first}）",
+                "errors": errors,
+            }
+        },
+    )
 
 
 # 生成是 5–6 次连续上游调用，最坏要跑几分钟；而同步端点跑在 anyio 的线程池里
@@ -298,9 +333,10 @@ def unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
 
 
 # 请求体上限。Starlette 不设默认上限，`/api/pdf` 又是「整篇 Markdown 进内存 →
-# 交给 typst 编译」：一份几十 MB 的 md 能把单个请求的内存与 CPU 全吃掉，而这类
-# 端点没有并发闸（生成闸只挡 `/api/generate`）。真实稿件在 20–60 KB 量级，
-# 2 MB 足够宽松，又能把误操作与恶意请求一起挡在解析之前。
+# 交给 typst 编译」：一份几十 MB 的 md 能把单个请求的内存与 CPU 全吃掉。
+# 真实稿件在 20–60 KB 量级，2 MB 足够宽松，又能把误操作与恶意请求一起挡在解析之前。
+# 端点另有更细的闸：`/api/generate` 走 `_GEN_SLOTS`，`/api/pdf` 走 `_PDF_SLOTS`
+# 与 `PdfIn.md` 的 `PDF_MD_MAX_CHARS`。
 MAX_BODY_BYTES = _env_int(
     "MAX_BODY_BYTES", 2 * 1024 * 1024, low=1024, high=16 * 1024 * 1024
 )
@@ -610,6 +646,18 @@ def generate_script(body: GenerateIn) -> dict[str, Any]:
 @app.post("/api/pdf")
 def pdf(body: PdfIn) -> Response:
     profile = _profile(body.lang)
+    if len(body.md) > PDF_MD_MAX_CHARS:
+        raise HTTPException(
+            413,
+            {
+                "code": "pdf_too_long",
+                "message": (
+                    f"稿件太长（{len(body.md)} 字符，上限 {PDF_MD_MAX_CHARS}）："
+                    "30 题的正常脚本在 2–6 万字符"
+                ),
+                "hint": "确认没有把整段对话或多余的 Markdown 一起贴进来",
+            },
+        )
     if not _PDF_SLOTS.acquire(blocking=False):
         raise HTTPException(
             429,

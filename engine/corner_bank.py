@@ -152,7 +152,9 @@ def load_bank(path: str | Path) -> dict:
         raise BankError(f"题库读不出来: {p}（{e}）") from e
     try:
         doc = json.loads(text)
-    except json.JSONDecodeError as e:
+    except (json.JSONDecodeError, RecursionError) as e:
+        # 深层嵌套的坏文件抛 RecursionError 而非 JSONDecodeError：同样按「不是合法
+        # JSON」收进 BankError，别让 CLI 打一屏栈。
         raise BankError(f"{p.name} 不是合法 JSON: {e}") from e
     if not isinstance(doc, dict):
         raise BankError(f"{p.name} 顶层应为对象")

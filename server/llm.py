@@ -482,14 +482,20 @@ def _collect(resp, deadline: float | None = None) -> str:
                 code="llm_timeout",
                 status=504,
             )
-        line = raw.decode("utf-8", "replace").strip()
-        total += len(line)
+        # 按**原始字节**计数：若按 `.strip()` 之后的长度计，纯空白行每行都是 0，
+        # 一条只吐 `\n` 的上游就能让 `plain` 无限增长却永远不触发上限
+        # （实测 2 M 行/秒，240 s 的时限到之前先吃光内存）。
+        total += len(raw)
         if total > MAX_REPLY_CHARS:
             raise LlmError(
                 f"模型返回内容过大（超过 {MAX_REPLY_CHARS // 1_000_000} MB 上限）",
                 code="llm_too_large",
                 status=502,
             )
+        line = raw.decode("utf-8", "replace").strip()
+        if not line:
+            # 空行对 `"\n".join(plain)` 的非流式兜底解析没有语义贡献，直接跳过。
+            continue
         if not line.startswith("data:"):
             plain.append(line)
             continue
@@ -498,7 +504,8 @@ def _collect(resp, deadline: float | None = None) -> str:
             break
         try:
             chunk = json.loads(data)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, RecursionError):
+            # 深层嵌套（`[[[…]]]`）让 C 解码器抛 RecursionError，不接住就是 500。
             continue
         parts.extend(_contents(chunk, "delta"))
     out = "".join(parts).strip()
@@ -528,7 +535,7 @@ def _non_stream(body: str) -> str:
     """非流式响应体（上游吞掉了 `stream`）：解析不出内容就当没有。"""
     try:
         data = json.loads(body)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, RecursionError):
         return ""
     return "".join(_contents(data, "message")).strip()
 
@@ -539,7 +546,7 @@ def _error_line(body: str) -> str:
     只喂给日志，**不**进响应：正文里可能有上游的内部主机名或堆栈。"""
     try:
         data = json.loads(body)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, RecursionError):
         return body.strip() or "（无错误信息）"
     err = data.get("error") if isinstance(data, dict) else None
     if isinstance(err, dict) and err.get("message"):
@@ -559,6 +566,10 @@ _PAIRS = {"{": "}", "[": "]"}
 _CLOSERS = frozenset(_PAIRS.values())
 # 候选起点最多试这么多个：满篇花括号的畸形输出不该把扫描拖成 O(n²)。
 _MAX_CANDIDATES = 16
+# 候选扫描的总字符预算。16 个候选各扫近全文时，4 MB 输出要烧 4 秒多纯 CPU
+# （`_close_at` 是纯 Python 循环，还持着 GIL）。正常输出第一个候选就解析成功，
+# 预算只在「满篇闭合但不合法的括号」时消耗；留出余量，单个 4 MB 的合法对象仍能过。
+_SCAN_BUDGET = 5_000_000
 
 
 def _close_at(text: str, start: int) -> int:
@@ -605,6 +616,7 @@ def extract_json(text: str) -> dict[str, Any]:
     cleaned = FENCE_RE.sub("", text.strip())
     index = 0
     parse_error = ""
+    budget = _SCAN_BUDGET
     for _ in range(_MAX_CANDIDATES):
         starts = [
             i for i in (cleaned.find("{", index), cleaned.find("[", index)) if i >= 0
@@ -615,10 +627,23 @@ def extract_json(text: str) -> dict[str, Any]:
         end = _close_at(cleaned, first)
         if end < 0:
             raise LlmError("模型输出被截断（JSON 没有闭合）", code="llm_truncated")
+        budget -= end + 1 - first
+        if budget < 0:
+            raise LlmError(
+                "模型输出里的候选 JSON 太多，找不到一个能解析的对象",
+                code="llm_bad_json",
+                status=502,
+            )
         try:
             parsed = json.loads(cleaned[first : end + 1])
-        except json.JSONDecodeError as exc:
-            parse_error = exc.msg
+        except (json.JSONDecodeError, RecursionError) as exc:
+            # 深层嵌套（1500 层 `[[[…]]]` 只要 3 KB）抛的是 RecursionError 而非
+            # JSONDecodeError：漏接就穿成 500，前端连「重试」的 code 都拿不到。
+            parse_error = (
+                exc.msg
+                if isinstance(exc, json.JSONDecodeError)
+                else "JSON 嵌套层数过深"
+            )
             index = first + 1
             continue
         if isinstance(parsed, dict):

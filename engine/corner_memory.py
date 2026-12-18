@@ -211,7 +211,7 @@ def _read_memory(path: Path) -> SkillMemory | None:
         return None
     try:
         data = json.loads(raw)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, RecursionError):
         return None
     return SkillMemory.from_dict(data)
 

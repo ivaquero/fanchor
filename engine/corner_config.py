@@ -1750,7 +1750,8 @@ def load_config(path: str | Path | None = None) -> SkillConfig:
 
     try:
         raw: dict = json.loads(read_text_or_error(path, "配置文件"))
-    except json.JSONDecodeError as e:
+    except (json.JSONDecodeError, RecursionError) as e:
+        # 深层嵌套的坏文件抛 RecursionError 而非 JSONDecodeError，同样包成 ConfigError。
         raise ConfigError(f"JSON 解析失败: {e}") from e
 
     try:

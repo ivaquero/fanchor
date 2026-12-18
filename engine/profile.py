@@ -75,7 +75,7 @@ def load_profile(path: str | Path) -> Profile:
         raise ValueError(f"语言档案不存在: {p}")
     try:
         raw = json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise ValueError(f"语言档案读取失败: {p}（{exc}）") from exc
     if not isinstance(raw, dict):
         # 与「文件不存在 / 读不了」归为同类：档案内容坏了，调用方（进程启动）只需接

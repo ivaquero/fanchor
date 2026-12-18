@@ -437,6 +437,41 @@ class LlmResponseShapeTest(unittest.TestCase):
         self.assertEqual(ctx.exception.code, "llm_too_large")
         self.assertEqual(ctx.exception.status, 502)
 
+    def test_blank_lines_cannot_bypass_the_reply_cap(self) -> None:
+        """纯 `\\n` 行曾计 0 字节：2 M 行/秒、`plain` 无限增长，240 s 时限前先 OOM。"""
+        with (
+            mock.patch.object(gen_llm, "MAX_REPLY_CHARS", 50),
+            self.assertRaises(gen_llm.LlmError) as ctx,
+        ):
+            gen_llm._collect(iter([b"\n"] * 5000))
+        self.assertEqual(ctx.exception.code, "llm_too_large")
+
+    def test_deeply_nested_json_is_a_retryable_error(self) -> None:
+        """1500 层嵌套（3 KB）让 `json.loads` 抛 RecursionError：必须落进 `LlmError`。
+
+        修之前 `extract_json` / `_collect` / `_non_stream` 只接 `JSONDecodeError`，
+        `/api/generate` 直接 500「服务器内部错误」，上游只调一次、不重试。"""
+        deep = "[" * 1500 + "]" * 1500
+        with self.assertRaises(gen_llm.LlmError) as ctx:
+            gen_llm.extract_json(deep)
+        self.assertEqual(ctx.exception.code, "llm_bad_json")
+        # 整包兜底：当没内容，不冒异常
+        self.assertEqual(gen_llm._non_stream(deep), "")
+        # 逐帧解析：坏帧跳过，最终按「没有内容」报
+        with self.assertRaises(gen_llm.LlmError) as ctx2:
+            gen_llm._collect(iter([("data: " + deep).encode()]))
+        self.assertEqual(ctx2.exception.code, "llm_empty")
+
+    def test_candidate_scan_budget_bounds_worst_case_cpu(self) -> None:
+        """满篇闭合但不合法的括号：16 个候选各扫近全文 → 4 MB 输出烧 4.3 s CPU。"""
+        with (
+            mock.patch.object(gen_llm, "_SCAN_BUDGET", 6),
+            self.assertRaises(gen_llm.LlmError) as ctx,
+        ):
+            gen_llm.extract_json("{x}" * 20)
+        self.assertEqual(ctx.exception.code, "llm_bad_json")
+        self.assertIn("候选", str(ctx.exception))
+
     def test_error_body_read_is_capped(self) -> None:
         """上游错误体同样不可信：最多读 400 字节，不能整包进内存再切片。"""
         import io
@@ -474,6 +509,76 @@ class BodyLimitTest(unittest.TestCase):
         with TestClient(app) as client:
             resp = client.get("/healthz")
             self.assertEqual(resp.status_code, 200)
+
+    def test_oversized_markdown_is_rejected_before_pdf(self) -> None:
+        """2 MB 的 md 会放大成约 50 MB 的 PDF：PDF 端点自己有更小的上限。"""
+        from fastapi.testclient import TestClient
+
+        from server.app import PDF_MD_MAX_CHARS, app
+
+        with TestClient(app) as client:
+            resp = client.post(
+                "/api/pdf",
+                json={"lang": "fr", "md": "x" * (PDF_MD_MAX_CHARS + 1)},
+            )
+        self.assertEqual(resp.status_code, 413, resp.text)
+        detail = resp.json()["detail"]
+        self.assertEqual(detail["code"], "pdf_too_long")
+        self.assertIn("太长", detail["message"])
+        self.assertTrue(detail["hint"])
+
+    def test_validation_error_does_not_echo_input_or_key(self) -> None:
+        """FastAPI 默认 422 会把出错输入放进 `input`：`llm` 缺 `model` 时回显整个
+        llm 对象（含 api_key）；类型错误则把整段请求体回显成响应体。"""
+        from fastapi.testclient import TestClient
+
+        from server.app import app
+
+        key = "sk-live-secret-key-0123456789abcdef"
+        with TestClient(app) as client:
+            leaked = client.post(
+                "/api/generate",
+                json={
+                    "lang": "fr",
+                    "answers": {},
+                    "llm": {
+                        "base_url": "https://api.example.com/v1",
+                        "api_key": key,
+                    },
+                },
+            )
+            huge = client.post(
+                "/api/brief",
+                json={"lang": "fr", "answers": {"topics": "x" * 100_000}},
+            )
+        self.assertEqual(leaked.status_code, 422, leaked.text)
+        self.assertNotIn(key, leaked.text)
+        body = leaked.json()["detail"]
+        self.assertEqual(body["code"], "bad_request")
+        self.assertIn("llm.model", " ".join(body["errors"]))
+        self.assertEqual(huge.status_code, 422)
+        self.assertLess(len(huge.content), 2000, "校验错误把整段输入回显了")
+
+
+class DeepJsonFileTest(unittest.TestCase):
+    """本地 JSON 读取器对深层嵌套（RecursionError）的处理要各自符合契约。"""
+
+    def test_deep_json_files_are_reported_not_crashed(self) -> None:
+        from engine.corner_bank import BankError
+        from engine.corner_config import load_config
+        from engine.corner_memory import _read_memory
+
+        deep = "[" * 1500 + "]" * 1500
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "deep.json"
+            path.write_text(deep, encoding="utf-8")
+            self.assertIsNone(_read_memory(path))
+            with self.assertRaises(BankError):
+                load_bank(path)
+            with self.assertRaises(ValueError):
+                load_profile(path)
+            with self.assertRaises(ConfigError):
+                load_config(path)
 
 
 class BodyLimitStreamTest(unittest.IsolatedAsyncioTestCase):
