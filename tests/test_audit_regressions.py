@@ -559,6 +559,73 @@ class BodyLimitTest(unittest.TestCase):
         self.assertEqual(huge.status_code, 422)
         self.assertLess(len(huge.content), 2000, "校验错误把整段输入回显了")
 
+    def test_invalid_json_body_reports_the_parse_error(self) -> None:
+        """请求体根本不是 JSON 时，`loc` 里的 `1` 是字符偏移不是字段：别印成「1: JSON decode error」。"""
+        from fastapi.testclient import TestClient
+
+        from server.app import app
+
+        with TestClient(app) as client:
+            resp = client.post(
+                "/api/brief",
+                content="{bad",
+                headers={"content-type": "application/json"},
+            )
+        self.assertEqual(resp.status_code, 422, resp.text)
+        detail = resp.json()["detail"]
+        self.assertEqual(detail["code"], "bad_request")
+        self.assertIn("请求体不是合法 JSON", detail["message"])
+        self.assertIn("Expecting property name", detail["message"])
+        self.assertNotIn("JSON decode error", detail["message"])
+
+
+class RandomSentinelTest(unittest.TestCase):
+    """随机哨兵 `__random__` 只能经 `/api/answer` 的 `submits` 展开。
+
+    其余端点把 `answers` 原样交给引擎：`check_choices` 视哨兵为合法值、
+    `resolve_answers` 查不到标签就原样回退，简报 / md / 提示词里会印出字面量
+    `__random__`。"""
+
+    def test_sentinel_in_answers_is_rejected_everywhere(self) -> None:
+        from fastapi.testclient import TestClient
+
+        from server.app import app
+
+        bad = {"topics": ["__random__"]}
+        with TestClient(app) as client:
+            for url, payload in (
+                ("/api/brief", {"lang": "fr", "answers": bad}),
+                ("/api/mock", {"lang": "fr", "answers": bad}),
+                ("/api/prompt", {"lang": "fr", "answers": bad}),
+                ("/api/render", {"lang": "fr", "answers": bad, "draft": {}}),
+                ("/api/generate", {"lang": "fr", "answers": bad}),
+            ):
+                with self.subTest(url=url):
+                    resp = client.post(url, json=payload)
+                    self.assertEqual(resp.status_code, 422, resp.text)
+                    detail = resp.json()["detail"]
+                    self.assertEqual(detail["code"], "bad_request")
+                    self.assertIn("随机哨兵", detail["message"])
+
+    def test_submit_still_expands_the_sentinel(self) -> None:
+        from fastapi.testclient import TestClient
+
+        from server.app import app
+
+        with TestClient(app) as client:
+            resp = client.post(
+                "/api/answer",
+                json={
+                    "lang": "fr",
+                    "answers": {},
+                    "submits": [{"key": "topics", "choices": ["__random__"]}],
+                },
+            )
+        self.assertEqual(resp.status_code, 200, resp.text)
+        topics = resp.json()["answers"]["topics"]
+        self.assertTrue(topics, "随机话题没有被展开")
+        self.assertNotIn("__random__", topics)
+
 
 class DeepJsonFileTest(unittest.TestCase):
     """本地 JSON 读取器对深层嵌套（RecursionError）的处理要各自符合契约。"""

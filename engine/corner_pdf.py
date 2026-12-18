@@ -458,6 +458,9 @@ def _compile(typ: Path, pdf: Path, workdir: Path) -> None:
     missing: list[str] = []
     failed: list[str] = []
     try:
+        # skill-inspect 的 script-stdlib-only 会把这行标成第三方导入（已确认接受为
+        # 例外）：`typst` 只是可选的编译加速，缺了就退回 PATH 上的 CLI，两条都没有
+        # 才报 PdfUnavailable —— 没有它时本包照常可用，不是硬依赖。
         import typst  # ty: ignore[import-not-found]
     except ImportError:
         typst = None  # type: ignore[assignment]

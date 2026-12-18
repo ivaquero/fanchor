@@ -539,6 +539,23 @@ from corner_skill import init_skill
 session = init_skill()  # 等价：加载 + 构造 SkillSession
 ```
 
+## 预置题库
+
+`assets/questions/` 随包附带 8 份起始题库，开箱即可复用。`bank_paths()` 按目录扫描，
+**文件名即 slug**，代码里不登记清单；下表是给读者的清单（运行期新生成的题库由
+`corner_bank.py new` 写入同一目录，不在此表）。
+
+| 文件                                                  | 类型 | 话题 / 场地                               | 题量 |
+| ----------------------------------------------------- | ---- | ----------------------------------------- | ---- |
+| `assets/questions/apprendre-anglais.json`             | 圆桌 | Apprentissage de l'anglais（话题池）      | 30   |
+| `assets/questions/apprendre-espagnol.json`            | 圆桌 | Apprentissage de l'espagnol（自定义话题） | 30   |
+| `assets/questions/museum-paris-louvre.json`           | 实地 | Musée du Louvre（历史博物馆 · paris）     | 12   |
+| `assets/questions/museum-zhengzhou-henan-museum.json` | 实地 | Musée du Henan（历史博物馆 · zhengzhou）  | 14   |
+| `assets/questions/projets-5ans.json`                  | 圆桌 | Projets dans 5 ans（自定义话题）          | 30   |
+| `assets/questions/supermarket.json`                   | 实地 | 超市购物（默认话题 Gastronomie）          | 15   |
+| `assets/questions/vie-urbaine.json`                   | 圆桌 | Vie urbaine · Technologie（自定义话题）   | 31   |
+| `assets/questions/voyage.json`                        | 圆桌 | Voyage（话题池）                          | 31   |
+
 ## 按语法点的题型骨架（由 SKILL.md 附录 A 下沉）
 
 由 `SKILL.md` 附录 A 下沉而来：一次生成只用到其中几行，正文里不必常驻。

@@ -87,6 +87,20 @@ identity.py ──> profile.py ──> corner_config.load_config()
 - 三城九馆：London / Beijing / Shanghai × 历史 / 艺术 / 科技。
 - 输出：`docs/en-{topic}.md`（相对文档仓库根，**不是**包根）。
 
+## 预置题库
+
+`assets/questions/` 随包附带 5 份起始题库，开箱即可复用。`bank_paths()` 按目录扫描，
+**文件名即 slug**，代码里不登记清单；下表是给读者的清单（运行期新生成的题库由
+`corner_bank.py new` 写入同一目录，不在此表）。
+
+| 文件                                | 类型 | 话题 / 场地                  | 题量 |
+| ----------------------------------- | ---- | ---------------------------- | ---- |
+| `assets/questions/cinema.json`      | 圆桌 | Cinema                       | 31   |
+| `assets/questions/food.json`        | 圆桌 | Food                         | 31   |
+| `assets/questions/music.json`       | 圆桌 | Music                        | 31   |
+| `assets/questions/supermarket.json` | 实地 | Supermarket（默认话题 Food） | 15   |
+| `assets/questions/travel.json`      | 圆桌 | Travel                       | 31   |
+
 ## 按语法点的题型骨架
 
 每条一级语法点给三档骨架，把 `{S}` 换成话题、再按档位打标签即可。一次生成只查其中几条。

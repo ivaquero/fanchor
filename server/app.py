@@ -30,7 +30,7 @@ from fastapi.responses import (  # ty: ignore[import-not-found]
     Response,
 )
 from fastapi.staticfiles import StaticFiles  # ty: ignore[import-not-found]
-from pydantic import BaseModel, Field  # ty: ignore[import-not-found]
+from pydantic import BaseModel, Field, field_validator  # ty: ignore[import-not-found]
 
 from engine import (
     __version__,
@@ -38,7 +38,12 @@ from engine import (
     render as render_mod,
     sample as sample_mod,
 )
-from engine.corner_config import ConfigError, SkillMemory, load_config
+from engine.corner_config import (
+    RANDOM_SENTINEL,
+    ConfigError,
+    SkillMemory,
+    load_config,
+)
 from engine.corner_pdf import PdfError, PdfUnavailable, render_pdf_text
 from engine.corner_skill import SkillSession
 from engine.draft import DraftError
@@ -93,6 +98,26 @@ class IntakeIn(LangIn):
     条数上限）要改六处，漏一处就是一个没加限制的入口。"""
 
     answers: dict[str, list[str]] = Field(default_factory=dict)
+
+    @field_validator("answers")
+    @classmethod
+    def reject_random_sentinel(
+        cls, value: dict[str, list[str]]
+    ) -> dict[str, list[str]]:
+        """`answers` 里不许带未展开的随机哨兵 `__random__`。
+
+        哨兵的含义是「交给我从题库抽一个」，只有带题库上下文的
+        `SkillSession.submit()`（`/api/answer` 的 `submits`）能兑现它。其余端点
+        把 `answers` 原样交给引擎：`check_choices` 视哨兵为合法值，
+        `resolve_answers` 查不到标签就原样回退 —— 简报 / md / 提示词里会直接印出
+        字面量 `__random__`（实测）。"""
+        for key, picks in value.items():
+            if RANDOM_SENTINEL in picks:
+                raise ValueError(
+                    f"{key} 含未展开的随机哨兵 {RANDOM_SENTINEL!r}；"
+                    "随机话题要先经 /api/answer 的 submits 提交展开"
+                )
+        return value
 
 
 class StateIn(IntakeIn):
@@ -240,8 +265,29 @@ def validation_error(request: Request, exc: RequestValidationError) -> JSONRespo
     `{"detail": {code, message, errors}}`，前端才能给出可读文案。"""
     errors: list[str] = []
     for err in exc.errors():
+        # 请求体根本不是 JSON：`loc` 是 `("body", 字符偏移)`，不是字段路径。照字段
+        # 错误拼出来是「1: JSON decode error」—— 那个 1 是第 1 个字符，不是题号也
+        # 不是字段。这里直接给出解析器的话，offset 不往文案里带。
+        if err.get("type") == "json_invalid":
+            reason = str((err.get("ctx") or {}).get("error") or err.get("msg") or "")
+            message = (
+                f"请求体不是合法 JSON（{reason}）" if reason else "请求体不是合法 JSON"
+            )
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "detail": {
+                        "code": "bad_request",
+                        "message": message,
+                        "errors": [message],
+                    }
+                },
+            )
         loc = ".".join(str(part) for part in err.get("loc", ()) if part != "body")
         msg = str(err.get("msg") or "不合法")
+        # Pydantic 给 `ValueError` 抛出的自定义校验器统一加这个前缀；位置已经在
+        # `loc` 里，留着重读成「Value error」没有信息量。
+        msg = msg.removeprefix("Value error, ")
         errors.append(f"{loc}: {msg}" if loc else msg)
     first = errors[0] if errors else "请求参数不合法"
     return JSONResponse(

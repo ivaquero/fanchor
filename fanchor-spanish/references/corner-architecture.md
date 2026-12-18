@@ -549,6 +549,21 @@ from corner_skill import init_skill
 session = init_skill()  # 等价：加载 + 构造 SkillSession
 ```
 
+## 预置题库
+
+`assets/questions/` 随包附带 6 份起始题库，开箱即可复用。`bank_paths()` 按目录扫描，
+**文件名即 slug**，代码里不登记清单；下表是给读者的清单（运行期新生成的题库由
+`corner_bank.py new` 写入同一目录，不在此表）。
+
+| 文件                                    | 类型 | 话题 / 场地                         | 题量 |
+| --------------------------------------- | ---- | ----------------------------------- | ---- |
+| `assets/questions/aprender-ingles.json` | 圆桌 | El aprendizaje del inglés（话题池） | 30   |
+| `assets/questions/cine.json`            | 圆桌 | El cine（话题池）                   | 31   |
+| `assets/questions/gastronomia.json`     | 圆桌 | La gastronomía（话题池）            | 31   |
+| `assets/questions/musica.json`          | 圆桌 | La música（话题池）                 | 31   |
+| `assets/questions/supermarket.json`     | 实地 | 超市购物（默认话题 La gastronomía） | 15   |
+| `assets/questions/viaje.json`           | 圆桌 | Los viajes（话题池）                | 30   |
+
 ## 按语法点的题型骨架（由 SKILL.md 附录 A 下沉）
 
 由 `SKILL.md` 附录 A 下沉而来：一次生成只用到其中几行，正文里不必常驻。
