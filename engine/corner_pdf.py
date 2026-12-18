@@ -67,6 +67,10 @@ TABLE_SEP = re.compile(r":?-{3,}:?")
 INLINE_RE = re.compile(r"\*\*(.+?)\*\*|\*([^*]+)\*")
 META_BOLD = re.compile(r"^\*\*(.+?)\*\*\s*:?\s*(.*)$")
 
+# CLI 编译的硬超时（秒）：`/api/pdf` 是公开端点，病态 md 可能让排版器跑很久。
+# 超时由 `subprocess.run` 杀掉子进程；PyPI `typst` 包是进程内调用，管不到。
+CLI_TIMEOUT_SECONDS = 60
+
 
 def langs() -> set[str]:
     return set(current().pdf_kicker)
@@ -474,9 +478,12 @@ def _compile(typ: Path, pdf: Path, workdir: Path) -> None:
             text=True,
             cwd=str(workdir),  # 让 md 里的相对路径（图片等）能解析
             check=False,
+            timeout=CLI_TIMEOUT_SECONDS,
         )
     except FileNotFoundError:
         missing.append("PATH 上没有 typst CLI")
+    except subprocess.TimeoutExpired:
+        failed.append(f"typst CLI 超过 {CLI_TIMEOUT_SECONDS} 秒没编译完")
     else:
         if r.returncode == 0:
             return

@@ -11,6 +11,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from engine import corner_config as cfg_mod
@@ -451,6 +452,54 @@ class BodyLimitTest(unittest.TestCase):
         with TestClient(app) as client:
             resp = client.get("/healthz")
             self.assertEqual(resp.status_code, 200)
+
+
+class BodyLimitStreamTest(unittest.IsolatedAsyncioTestCase):
+    """chunked（无 Content-Length）请求体必须边读边拒，不能先整包缓冲进内存。
+
+    修复前中间件用 `await request.body()`：Starlette 会把所有 chunk 攒成列表再
+    join，上限只在读完之后才比 —— 一个不带 Content-Length 的大请求就能把进程
+    内存吃满。这里直接驱动 ASGI，数 `receive()` 被拉了几次。"""
+
+    async def test_chunked_body_is_rejected_before_the_whole_stream_is_read(
+        self,
+    ) -> None:
+        from server.app import MAX_BODY_BYTES, app
+
+        chunk = b"x" * 65536
+        total = MAX_BODY_BYTES // len(chunk) + 8
+        pulled = 0
+
+        async def receive() -> dict:
+            nonlocal pulled
+            if pulled >= total:
+                return {"type": "http.request", "body": b"", "more_body": False}
+            pulled += 1
+            return {"type": "http.request", "body": chunk, "more_body": True}
+
+        sent: list[dict] = []
+
+        async def send(message: Any) -> None:
+            sent.append(message)
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/api/brief",
+            "raw_path": b"/api/brief",
+            "root_path": "",
+            "query_string": b"",
+            "headers": [(b"host", b"test"), (b"content-type", b"application/json")],
+            "client": ("127.0.0.1", 12345),
+            "server": ("test", 80),
+        }
+        await app(scope, receive, send)
+
+        self.assertEqual(sent[0]["status"], 413)
+        self.assertLess(pulled, total, "超限后还在继续读流：整包缓冲回内存了")
 
 
 class GenerateDrillTest(unittest.TestCase):

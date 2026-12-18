@@ -12,6 +12,7 @@
       不会被回显给浏览器（那里可能藏着内网主机名）。
     - `no_json_mode` 只认「没有 `response_format`」的请求：带上就回 400 并点名该字段，
       模拟老网关 —— 用来验「结构化输出」失败后退回普通模式的兜底。
+    - `rate_limit` 回 429，验上游限流被映射成 `llm_rate_limited` 且不重试。
     - `redirect` 回 302，Location 指向云元数据 —— 用来验 BYOK 的重定向守卫。
 
     `seen` 记下收到的每个请求（含 headers 与 payload），用来断言 Key 真的被转发过、
@@ -83,6 +84,9 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if fake.mode == "server_error":
             self._json(500, {"error": {"message": ERROR_MARKER}})
+            return
+        if fake.mode == "rate_limit":
+            self._json(429, {"error": {"message": "rate limit exceeded"}})
             return
         if fake.mode == "no_json_mode" and "response_format" in payload:
             # 真实网关的措辞就是这种「点名字段」，`_format_unsupported` 靠它判定。

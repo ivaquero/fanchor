@@ -29,12 +29,12 @@
 ```text
 fanchor-spanish/
 ├── SKILL.md                           工作流正文
-├── scripts/                           确定性代码（仅 stdlib，不调用 LLM）
+├── scripts/                           确定性代码（stdlib；corner_pdf 可选 PyPI typst，不调用 LLM）
 │   ├── corner_config.py               本包解析层：JSON → SkillConfig + 查询 API
 │   ├── identity.py                    本包身份：包名 / 语言键 / 配置名 / PDF 页眉表
 │   ├── corner_skill.py                skill 主体：intake 状态机 + 简报导出
 │   ├── corner_bank.py                 题库守卫：new / check / dump / verify
-│   ├── corner_pdf.py                  排版层：md → 朗读版 PDF（调用外部 typst）
+│   ├── corner_pdf.py                  排版层：md → 朗读版 PDF（PyPI typst 包或 PATH CLI）
 │   └── corner_audit.py                一致性守卫：schema / 身份 / 文档 ↔ 配置 / 纯度
 ├── references/
 │   ├── corner-architecture.md         字段 schema 与接口契约（本文件）

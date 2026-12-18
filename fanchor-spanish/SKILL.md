@@ -45,7 +45,7 @@ python scripts/corner_pdf.py docs/es-x.md # 可选：md → 朗读版 PDF（需 
 python scripts/corner_audit.py           # schema / 身份 / 文档 ↔ 配置 / 纯度审计
 ```
 
-改完从**仓库根**跑一次 `python tools/verify_all.py`：它按固定顺序跑完上面这些（两包一起），
+改完从**仓库根**跑一次 `python tools/verify_all.py`：它按固定顺序跑完上面这些（各包一起），
 再加 `ruff` / `ty` / `rumdl` / 行尾 / 表格，末尾给一张「哪一步红了」的摘要。
 
 `corner_audit.py` 是唯一的机械闸门，五段依次跑：schema 引用 → 包身份 → 文档 ↔ 配置取值（含内容纯度）
@@ -245,7 +245,7 @@ python scripts/corner_pdf.py docs/es-viaje.md --keep-typ
 ```
 
 - **只排版不改字**：题目、等级、提示词一律取自 md，故 PDF 与题库始终一致；要改内容先改题库。
-- 需要 `typst` 在 PATH 上（较新版本即可：本包只调用 `typst compile`，不锁定版本）。缺 typst 时脚本直接报错退出，md 产出不受影响，交付说明里提一句「未生成 PDF」。
+- 需要 `typst` 可用（较新版本即可，不锁定版本）：已装 PyPI `typst` 包时直接调用，否则调用 PATH 上的 `typst compile`；两者都缺时脚本报错退出，md 产出不受影响，交付说明里提一句「未生成 PDF」。
 - 版式为现场朗读优化：题号悬挂缩进 + 等级标签右置 + 斜体提示词行；生词表按词性分组、词头加粗、例句斜体；
   问题总览单独起页双栏，供主持人打勾。
 - 中间 `.typ` 默认与 PDF 同名、编译后删除（`--keep-typ` 保留，便于微调版式）。
@@ -515,7 +515,7 @@ slug 化标签命名（`museum-vienne-kunsthistorisches-museum.json`），命名
 
 ## 篇幅说明
 
-本文档 516 行 / 估算 ~11.3k token，超「5000 token / 500 行」的软门槛。**不拆的理由：附录 A 是审计的比对基准。**
+本文档 527 行 / 估算 ~11.3k token，超「5000 token / 500 行」的软门槛。**不拆的理由：附录 A 是审计的比对基准。**
 `corner_audit.py` 把正文里的取值与 `assets/es-corner-config.json` 逐条对照，附录 A 的表格正是被对照的那一份；
 搬进 `references/` 之后审计扫不到，等于拆掉「配置改了、正文没跟上」的唯一拦截点。可下沉的已经下沉：
 「按语法点的题型骨架」在 `references/corner-architecture.md`，风格约定只保留可判定的条目。

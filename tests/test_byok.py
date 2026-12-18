@@ -246,6 +246,16 @@ class GenerateByokTest(unittest.TestCase):
         self.assertEqual(res.json()["detail"]["code"], "llm_auth")
         self.assertNotIn(KEY, res.text)
 
+    def test_rate_limit_is_reported_as_such_and_not_retried(self) -> None:
+        """上游 429 是限流：单独给 code 与「稍等」文案，且不重试（同因同果）。"""
+        with FakeLlm(mode="rate_limit") as fake:
+            res = self.client.post("/api/generate", json=self._body(fake))
+            seen = len(fake.seen)
+        self.assertEqual(res.status_code, 502, res.text)
+        self.assertEqual(res.json()["detail"]["code"], "llm_rate_limited")
+        self.assertIn("稍等", res.json()["detail"]["message"])
+        self.assertEqual(seen, 1)
+
     def test_channel_errors_are_not_retried(self) -> None:
         """401 重试是同因同果：只多烧一次额度、多等一轮（超时翻倍就是 6 分钟）。"""
         with FakeLlm(mode="auth") as fake:
@@ -266,6 +276,19 @@ class GenerateByokTest(unittest.TestCase):
         self.assertEqual(res.status_code, 502, res.text)
         self.assertEqual(res.json()["detail"]["code"], "llm_bad_outline")
         # 骨架不合格属于内容类错误：回传重试一次，不消耗后面几段的调用。
+        self.assertEqual(seen, 2)
+
+    def test_string_host_becomes_a_retryable_draft_error(self) -> None:
+        """`"host": "Bienvenue…"` 以前在取破冰题时 `.get` 炸成 500，同样要进重试。"""
+        bad = (
+            '{"host": "Bienvenue", '
+            '"parts": [{"label": "A"}, {"label": "B"}, {"label": "C"}]}'
+        )
+        with FakeLlm(bad) as fake:
+            res = self.client.post("/api/generate", json=self._body(fake))
+            seen = len(fake.seen)
+        self.assertEqual(res.status_code, 502, res.text)
+        self.assertEqual(res.json()["detail"]["code"], "llm_bad_outline")
         self.assertEqual(seen, 2)
 
     def test_incomplete_llm_block_is_rejected(self) -> None:

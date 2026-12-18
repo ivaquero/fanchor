@@ -235,6 +235,10 @@ _GEN_SLOTS = threading.BoundedSemaphore(GEN_CONCURRENCY)
 # 生成通常要几分钟；20 秒是「这轮差不多该跑完」的经验值。写成常量免得文案与响应头
 # 各改各的（测试也按这个值断言）。
 GEN_RETRY_AFTER_SECONDS = 20
+# PDF 排版同理：typst 编译是 CPU 密集的同步调用，同样跑在 anyio 线程池里。不设闸
+# 时几十个并发 `/api/pdf` 就能占满 40 个线程槽，把答题 / 简报一起拖住。
+PDF_CONCURRENCY = _env_int("FANCHOR_PDF_CONCURRENCY", 2, low=1, high=8)
+_PDF_SLOTS = threading.BoundedSemaphore(PDF_CONCURRENCY)
 
 
 # 用户自带 Key 存在浏览器的 localStorage 里，站点里任何一处注入都等于 Key 被读走。
@@ -299,35 +303,41 @@ MAX_BODY_BYTES = _env_int(
 )
 
 
+def _too_large() -> JSONResponse:
+    return JSONResponse(
+        status_code=413,
+        content={"detail": f"请求体超过 {MAX_BODY_BYTES // 1024} KB 上限"},
+        headers=dict(SECURITY_HEADERS),
+    )
+
+
 @app.middleware("http")
 async def body_limit(request: Request, call_next):
     """超限请求体立刻 413，不进任何端点。
 
-    `Content-Length` 只是客户端自报的数，所以读流时还要再看实际字节数。"""
+    `Content-Length` 只是客户端自报的数（chunked 请求甚至没有这个头），所以边读流
+    边计数：一超上限立刻返回，绝不先把整包攒进内存再比长度 —— 否则一个不带
+    Content-Length 的大请求体就能把进程内存吃满。"""
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > MAX_BODY_BYTES:
-        return JSONResponse(
-            status_code=413,
-            content={"detail": f"请求体超过 {MAX_BODY_BYTES // 1024} KB 上限"},
-            headers=dict(SECURITY_HEADERS),
-        )
+        return _too_large()
     if request.method in ("POST", "PUT", "PATCH"):
+        chunks: list[bytes] = []
+        total = 0
         try:
-            body = await request.body()
+            async for chunk in request.stream():
+                total += len(chunk)
+                if total > MAX_BODY_BYTES:
+                    return _too_large()
+                chunks.append(chunk)
         except Exception:  # noqa: BLE001 —— 读流失败按客户端错误处理
             return JSONResponse(
                 status_code=400,
                 content={"detail": "无法读取请求体"},
                 headers=dict(SECURITY_HEADERS),
             )
-        if len(body) > MAX_BODY_BYTES:
-            return JSONResponse(
-                status_code=413,
-                content={"detail": f"请求体超过 {MAX_BODY_BYTES // 1024} KB 上限"},
-                headers=dict(SECURITY_HEADERS),
-            )
         # 回填缓存，让端点里的 `await request.body()` 不必把流再读一遍。
-        request._body = body
+        request._body = b"".join(chunks)
     return await call_next(request)
 
 
@@ -597,40 +607,55 @@ def generate_script(body: GenerateIn) -> dict[str, Any]:
 @app.post("/api/pdf")
 def pdf(body: PdfIn) -> Response:
     profile = _profile(body.lang)
-    name = re.sub(r"[^A-Za-z0-9._-]+", "-", body.filename or "script")
-    if not name.lower().endswith(".pdf"):
-        name += ".pdf"
-    with use(profile), tempfile.TemporaryDirectory(prefix="fanchor-pdf-") as tmp:
-        try:
-            out = render_pdf_text(
-                body.md,
-                Path(tmp) / name,
-                lang=profile.lang,
-                cwd=tmp,
-                stem=Path(name).stem,
-            )
-        except PdfUnavailable as exc:
-            raise HTTPException(
-                503,
-                {
-                    "code": "pdf_unavailable",
-                    "message": str(exc),
-                    "fallback": "print",
-                    "hint": "可以先用浏览器打印为 PDF；Markdown 不受影响",
-                },
-            ) from None
-        except PdfError as exc:
-            # 编译不过说明这份 md 有问题，不是「PDF 能力缺失」。报 503 会把人指去
-            # 查环境（装 typst），而真正要改的是稿子。
-            raise HTTPException(
-                422,
-                {
-                    "code": "pdf_invalid",
-                    "message": str(exc)[:240],
-                    "hint": "检查这份 Markdown 的一级标题与表格结构",
-                },
-            ) from None
-        payload = out.read_bytes()
+    if not _PDF_SLOTS.acquire(blocking=False):
+        raise HTTPException(
+            429,
+            {
+                "code": "pdf_busy",
+                "message": (
+                    f"同时进行的 PDF 排版已达上限（{PDF_CONCURRENCY} 个），"
+                    "等手上这几份排完再试"
+                ),
+            },
+            headers={"Retry-After": str(GEN_RETRY_AFTER_SECONDS)},
+        )
+    try:
+        name = re.sub(r"[^A-Za-z0-9._-]+", "-", body.filename or "script")
+        if not name.lower().endswith(".pdf"):
+            name += ".pdf"
+        with use(profile), tempfile.TemporaryDirectory(prefix="fanchor-pdf-") as tmp:
+            try:
+                out = render_pdf_text(
+                    body.md,
+                    Path(tmp) / name,
+                    lang=profile.lang,
+                    cwd=tmp,
+                    stem=Path(name).stem,
+                )
+            except PdfUnavailable as exc:
+                raise HTTPException(
+                    503,
+                    {
+                        "code": "pdf_unavailable",
+                        "message": str(exc),
+                        "fallback": "print",
+                        "hint": "可以先用浏览器打印为 PDF；Markdown 不受影响",
+                    },
+                ) from None
+            except PdfError as exc:
+                # 编译不过说明这份 md 有问题，不是「PDF 能力缺失」。报 503 会把人指去
+                # 查环境（装 typst），而真正要改的是稿子。
+                raise HTTPException(
+                    422,
+                    {
+                        "code": "pdf_invalid",
+                        "message": str(exc)[:240],
+                        "hint": "检查这份 Markdown 的一级标题与表格结构",
+                    },
+                ) from None
+            payload = out.read_bytes()
+    finally:
+        _PDF_SLOTS.release()
     return Response(
         content=payload,
         media_type="application/pdf",

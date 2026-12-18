@@ -117,6 +117,42 @@ class ApiTest(unittest.TestCase):
         self.assertIn("JSON", data["user"])
         self.assertFalse(res.text.count("${"), "提示词里还有没替换的占位符")
 
+    def test_prompt_with_malformed_outline_is_not_a_500(self) -> None:
+        """外部客户端传的 outline 形状不对（parts 是字符串数组）不能冒成 500。"""
+        answers = complete_intake(self.client, "fr")
+        for stage in ("part", "vocab"):
+            with self.subTest(stage=stage):
+                res = self.client.post(
+                    "/api/prompt",
+                    json={
+                        "lang": "fr",
+                        "answers": answers,
+                        "stage": stage,
+                        "outline": {"parts": ["Intro", "Body", "Close"]},
+                    },
+                )
+                self.assertEqual(res.status_code, 200, res.text)
+                self.assertFalse(res.text.count("${"))
+
+    def test_pdf_busy_is_429(self) -> None:
+        """PDF 排版占满并发槽时直接 429，不排在线程池里拖住别的端点。"""
+        from server import app as app_mod
+
+        acquired = 0
+        while app_mod._PDF_SLOTS.acquire(blocking=False):
+            acquired += 1
+        try:
+            res = self.client.post(
+                "/api/pdf", json={"lang": "fr", "md": "# T\n", "filename": "x.md"}
+            )
+        finally:
+            for _ in range(acquired):
+                app_mod._PDF_SLOTS.release()
+        self.assertEqual(acquired, app_mod.PDF_CONCURRENCY)
+        self.assertEqual(res.status_code, 429, res.text)
+        self.assertEqual(res.json()["detail"]["code"], "pdf_busy")
+        self.assertEqual(res.headers.get("retry-after"), "20")
+
     def test_mock_render_and_pdf(self) -> None:
         answers = complete_intake(self.client, "fr")
         mock = self.client.post("/api/mock", json={"lang": "fr", "answers": answers})

@@ -11,6 +11,7 @@ from server.generate import (
     _clamp_timeout,
     _meta,
     _outline_parts,
+    _outline_shape,
     draft_shape,
     part_sizes,
     station_sizes,
@@ -88,6 +89,26 @@ class OutlinePartsTest(unittest.TestCase):
     def test_good_outline_passes(self) -> None:
         data = {"parts": [{"label": "A"}, {"label": "B"}, {"label": "C"}]}
         self.assertEqual([p["label"] for p in _outline_parts(data, 3)], ["A", "B", "C"])
+
+
+class OutlineShapeTest(unittest.TestCase):
+    """`host` / `meta` 不是对象时要在骨架阶段拦下：后面的 `.get` / `dict()` 会炸 500。"""
+
+    def test_non_object_host_and_meta_are_rejected(self) -> None:
+        for key, bad in (("host", "Bienvenue"), ("meta", ["x"])):
+            with self.subTest(key=key), self.assertRaises(LlmError) as ctx:
+                _outline_shape({"parts": [], key: bad})
+            self.assertEqual(ctx.exception.code, "llm_bad_outline")
+            self.assertEqual(ctx.exception.status, 502)
+
+    def test_missing_or_null_is_fine(self) -> None:
+        _outline_shape({"parts": []})
+        _outline_shape({"parts": [], "host": None, "meta": None})
+
+    def test_non_object_meta_falls_back_to_answers(self) -> None:
+        meta = _meta(None, {"meta": "oops"}, {"topics": ["voyage"]})
+        self.assertEqual(meta["topic_label"], "voyage")
+        self.assertEqual(meta["kind"], "corner_script")
 
 
 class DeadlineTest(unittest.TestCase):
@@ -194,6 +215,13 @@ class ExtractJsonTest(unittest.TestCase):
         with self.assertRaises(LlmError) as ctx:
             extract_json("抱歉，我无法完成。")
         self.assertEqual(ctx.exception.code, "llm_bad_json")
+
+    def test_prose_brackets_before_object_are_skipped(self) -> None:
+        """模型先写一句 `注意 [见下]` 再给对象：不该把 `[见下]` 当成顶层数组。"""
+        self.assertEqual(extract_json('注意 [见下]：\n{"a": 1}'), {"a": 1})
+
+    def test_invalid_braced_prose_before_object_is_skipped(self) -> None:
+        self.assertEqual(extract_json('说明 {注意} 结果：{"a": 1}'), {"a": 1})
 
 
 if __name__ == "__main__":

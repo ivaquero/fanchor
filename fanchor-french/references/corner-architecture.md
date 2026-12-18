@@ -29,12 +29,12 @@
 ```text
 fanchor-french/
 ├── SKILL.md                           工作流正文
-├── scripts/                           确定性代码（仅 stdlib，不调用 LLM）
+├── scripts/                           确定性代码（stdlib；corner_pdf 可选 PyPI typst，不调用 LLM）
 │   ├── corner_config.py               本包解析层：JSON → SkillConfig + 查询 API
 │   ├── identity.py                    本包身份：包名 / 语言键 / 配置名 / PDF 页眉表
 │   ├── corner_skill.py                skill 主体：intake 状态机 + 简报导出
 │   ├── corner_bank.py                 题库守卫：new / check / dump / verify
-│   ├── corner_pdf.py                  排版层：md → 朗读版 PDF（调用外部 typst）
+│   ├── corner_pdf.py                  排版层：md → 朗读版 PDF（PyPI typst 包或 PATH CLI）
 │   └── corner_audit.py                一致性守卫：schema / 身份 / 文档 ↔ 配置 / 纯度
 ├── references/
 │   ├── corner-architecture.md         字段 schema 与接口契约（本文件）
@@ -64,7 +64,7 @@ python scripts/corner_pdf.py docs/fr-x.md   # 可选：md → 朗读版 PDF（�
 python scripts/corner_audit.py       # 文档 ↔ 配置 + 包身份 / 纯度审计
 ```
 
-以上全部（两包一起）加 `ruff` / `ty` / `rumdl` / 行尾 / 表格，由仓库根的
+以上全部（各包一起）加 `ruff` / `ty` / `rumdl` / 行尾 / 表格，由仓库根的
 `python tools/verify_all.py` 一次跑完；漏跑一组不会报错，这正是它存在的理由。
 
 ## 设计动机

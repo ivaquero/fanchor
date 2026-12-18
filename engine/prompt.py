@@ -285,7 +285,7 @@ def part(
     previous: list[str] | None = None,
 ) -> Prompt:
     """第二段：单部分（或单站）题目。`previous` 是已经写好的题文，用来去重。"""
-    parts = outline_data.get("parts") or []
+    parts = [p for p in (outline_data.get("parts") or []) if isinstance(p, dict)]
     spec = parts[index - 1] if 0 < index <= len(parts) else {}
     lo, hi = _target_cefr(cfg, answers)
     field = scene_kind(cfg, answers) == "field_script"
@@ -338,7 +338,11 @@ def vocab(cfg, answers: dict, outline_data: dict) -> Prompt:
     lo, hi = _vocab_target(cfg, answers)
     style = getattr(cfg, "style", None) or {}
     groups = list(style.get("pos_groups") or []) if isinstance(style, dict) else []
-    labels = [str(p.get("label") or "") for p in (outline_data.get("parts") or [])]
+    labels = [
+        str(p.get("label") or "")
+        for p in (outline_data.get("parts") or [])
+        if isinstance(p, dict)
+    ]
     user = _fill(
         VOCAB_USER,
         {
@@ -361,13 +365,18 @@ def vocab(cfg, answers: dict, outline_data: dict) -> Prompt:
 
 
 def assemble(outline_data: dict, parts: list[dict], vocab_items: list[dict]) -> dict:
-    """把三段输出拼成一份草稿（`meta.slug` 由调用方补或从话题名推）。"""
-    host = dict(outline_data.get("host") or {})
+    """把三段输出拼成一份草稿（`meta.slug` 由调用方补或从话题名推）。
+
+    `host` / `meta` 不是对象时当空对象处理：外部客户端按 `/api/prompt` 拼草稿时
+    可能传任意 JSON，这里不该让 `dict("…")` 冒成 500。"""
+    raw_host = outline_data.get("host")
+    host = dict(raw_host) if isinstance(raw_host, dict) else {}
     ice = outline_data.get("brise_glace") or host.get("brise_glace")
     if ice and "brise_glace" not in host:
         host["brise_glace"] = ice
+    raw_meta = outline_data.get("meta")
     return {
-        "meta": dict(outline_data.get("meta") or {}),
+        "meta": dict(raw_meta) if isinstance(raw_meta, dict) else {},
         "host": host,
         "parts": [
             {

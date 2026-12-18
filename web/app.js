@@ -332,6 +332,8 @@ function renderSettings(notice = "") {
     base.placeholder = meta.base || "https://…/v1";
     model.placeholder = meta.model || "模型名";
     hint.textContent = meta.hint || "";
+    // 换服务商就清空 Key：输入框里留着上一家的 Key，一保存就会把它发给新端点。
+    key.value = "";
   });
 
   const error = el("p", { class: "error", role: "alert", "aria-live": "assertive" }, "");
@@ -931,15 +933,7 @@ async function generate(button, { sample = false } = {}) {
   state.busy = true;
   // 快照本次生成的语言与答题：结果回来时若用户已切语言，用快照渲染/存档，
   // 并按 genToken 丢弃过期结果。这样「生成中切语言」不会串语言、不会写错历史。
-  // 答题要逐键复制：`{ ...state.answers }` 复制的是数组引用，之后在同一屏里勾选
-  // 会把快照一起改掉，存档就跟着实时状态走了。契约上答案是 {键: [选项id]}，但标量
-  // 一旦进来（自填项存成字符串），`[...v]` 会把它拆成字符数组 —— 所以按类型分派。
-  const snap = {
-    lang: state.lang,
-    answers: Object.fromEntries(
-      Object.entries(state.answers || {}).map(([k, v]) => [k, Array.isArray(v) ? [...v] : v]),
-    ),
-  };
+  const snap = { lang: state.lang, answers: cloneAnswers(state.answers) };
   const token = state.genToken;
   // 一次生成最长要几分钟，而且没有服务端推送可等。没有取消按钮时，上游挂住就只能
   // 刷新页面 —— 连接不断、按钮不回来、看上去像死了。

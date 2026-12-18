@@ -203,6 +203,22 @@ def _outline_parts(
     return raw
 
 
+def _outline_shape(data: dict[str, Any]) -> None:
+    """骨架里后续会被当对象取字段的键（host / meta）必须是对象。
+
+    模型把它们写成字符串或数组时，`generate_draft` 的 `.get` 与 `dict()` 会冒成
+    500 —— 和 parts 走样一样，必须变成 `llm_bad_outline` 进重试。`null` 与缺省等价
+    （下游按空对象处理），不算错。"""
+    for key in ("host", "meta"):
+        value = data.get(key)
+        if value is not None and not isinstance(value, dict):
+            raise llm.LlmError(
+                f"骨架里的 {key} 应为对象，收到了 {type(value).__name__}",
+                code="llm_bad_outline",
+                status=502,
+            )
+
+
 def _meta(cfg, outline_data: dict, answers: dict) -> dict[str, Any]:
     """补齐模型没写的元信息：slug / kind / 话题名 / 语法术语。
 
@@ -213,7 +229,8 @@ def _meta(cfg, outline_data: dict, answers: dict) -> dict[str, Any]:
     `grammar` 只收模型自己写的目标语言术语。配置里的语法点标签是中文，写进题库会
     被「题库应为纯目标语言」那条闸门拦下 —— 那条闸门是对的，中文标签属于简报层，
     不属于题库层。"""
-    meta = dict(outline_data.get("meta") or {})
+    raw_meta = outline_data.get("meta")
+    meta = dict(raw_meta) if isinstance(raw_meta, dict) else {}
     topics = [str(t) for t in (answers.get("topics") or []) if str(t).strip()]
     topic = str(meta.get("topic_label") or "").strip()
     if not topic:
@@ -298,6 +315,7 @@ def generate_draft(
     def check_outline(data: dict[str, Any]) -> None:
         """骨架不合格要走 `_ask` 的重试，所以校验必须作为回调传进去。"""
         _outline_parts(data, parts_n, unit=unit)
+        _outline_shape(data)
 
     outline_data = _ask(
         _outline_prompt(cfg, answers, structure, profile),

@@ -403,16 +403,18 @@ def _http_failure(cfg: LlmSettings, code: int, body: str) -> LlmError:
     # 而这个响应会原样送到浏览器。日志里也要先抹掉 Key。
     _LOG.warning("模型服务返回 %s：%s", code, _redact(_error_line(body), cfg.api_key))
     # 401/403 在使用者自带 Key 的场景里是高频错误（贴错、没余额、没权限），
-    # 单独给一个 code，前端才能说「检查你的 Key」而不是「模型服务坏了」。
-    auth = code in (401, 403)
+    # 单独给一个 code，前端才能说「检查你的 Key」而不是「模型服务坏了」；
+    # 429 是上游限流，与「Key 错 / 服务坏」都不同 —— 文案要说「稍后再试」。
+    if code in (401, 403):
+        err_code, hint = "llm_auth", "Key 无效、没余额或没有该模型权限"
+    elif code == 429:
+        err_code, hint = "llm_rate_limited", "请求太频繁或额度已用尽，稍等一会儿再试"
+    else:
+        err_code = "llm_http_error"
+        hint = "上游拒绝了这次请求（检查 endpoint、模型名与账户额度）"
     return LlmError(
-        f"模型服务返回 {code}："
-        + (
-            "Key 无效、没余额或没有该模型权限"
-            if auth
-            else "上游拒绝了这次请求（检查 endpoint、模型名与账户额度）"
-        ),
-        code="llm_auth" if auth else "llm_http_error",
+        f"模型服务返回 {code}：{hint}",
+        code=err_code,
         status=502,
         detail={"upstream_status": code},
     )
@@ -516,6 +518,8 @@ def _redact(text: str, secret: str) -> str:
 
 _PAIRS = {"{": "}", "[": "]"}
 _CLOSERS = frozenset(_PAIRS.values())
+# 候选起点最多试这么多个：满篇花括号的畸形输出不该把扫描拖成 O(n²)。
+_MAX_CANDIDATES = 16
 
 
 def _close_at(text: str, start: int) -> int:
@@ -554,27 +558,37 @@ def extract_json(text: str) -> dict[str, Any]:
     用括号配对而不是 `find('{')` + `rfind('}')`：后者在截断时会把半截 JSON 交给
     `json.loads`，报出来的位置和真正的问题对不上。
 
-    起点取**最先出现**的括号，而不是最先出现的 `{`：模型给 `[{...}, {...}]` 时，
-    旧写法会把数组里的第一个对象剥出来当整份结果 —— 30 道题只留 1 道，还回回「成功」。
-    顶层不是对象就报错，让 `_ask` 把原因回传给模型重试。"""
+    候选起点按出现顺序逐个试，取第一个能闭合且解析成功的：最先出现的括号不一定
+    是 JSON —— 模型可能先写一句 `注意 [见下]` 再给对象。规则分三档：候选没闭合
+    直接报截断（`{"a": {"b": 1}` 里的内层对象不会被当成结果）；闭合但解析不了就
+    试下一个候选；解析出来不是对象就按「顶层不是对象」拒绝，**不**去剥数组里的
+    第一个对象（`[{...}, {...}]` 只留 1 道的旧病）。"""
     cleaned = FENCE_RE.sub("", text.strip())
-    starts = [i for i in (cleaned.find("{"), cleaned.find("[")) if i >= 0]
-    if not starts:
-        raise LlmError("模型输出里没有 JSON 对象", code="llm_bad_json")
-    first = min(starts)
-    end = _close_at(cleaned, first)
-    if end < 0:
-        raise LlmError("模型输出被截断（JSON 没有闭合）", code="llm_truncated")
-    try:
-        parsed = json.loads(cleaned[first : end + 1])
-    except json.JSONDecodeError as exc:
-        raise LlmError(
-            f"模型输出不是合法 JSON：{exc.msg}", code="llm_bad_json"
-        ) from exc
-    if not isinstance(parsed, dict):
+    index = 0
+    parse_error = ""
+    for _ in range(_MAX_CANDIDATES):
+        starts = [
+            i for i in (cleaned.find("{", index), cleaned.find("[", index)) if i >= 0
+        ]
+        if not starts:
+            break
+        first = min(starts)
+        end = _close_at(cleaned, first)
+        if end < 0:
+            raise LlmError("模型输出被截断（JSON 没有闭合）", code="llm_truncated")
+        try:
+            parsed = json.loads(cleaned[first : end + 1])
+        except json.JSONDecodeError as exc:
+            parse_error = exc.msg
+            index = first + 1
+            continue
+        if isinstance(parsed, dict):
+            return parsed
         shape = "数组" if isinstance(parsed, list) else type(parsed).__name__
         raise LlmError(
             f"模型输出的顶层是{shape}，不是对象：请只输出一个 JSON 对象",
             code="llm_bad_json",
         )
-    return parsed
+    if parse_error:
+        raise LlmError(f"模型输出不是合法 JSON：{parse_error}", code="llm_bad_json")
+    raise LlmError("模型输出里没有 JSON 对象", code="llm_bad_json")

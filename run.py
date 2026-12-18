@@ -16,12 +16,15 @@ __all__ = ["main"]
 
 def main() -> None:
     port = int(os.environ.get("PORT") or "8000")
+    # 代理头默认只信本机：`forwarded_allow_ips="*"` 会让任何直连客户端都能伪造
+    # X-Forwarded-For 污染访问日志。平台反代不在本机时由部署者显式给出代理地址
+    # （`FANCHOR_FORWARDED_ALLOW_IPS=10.0.0.0/8` 或 `*`）。
     uvicorn.run(
         "server.app:app",
         host="0.0.0.0",  # noqa: S104 —— 反向代理后面只能这样监听
         port=port,
         proxy_headers=True,
-        forwarded_allow_ips="*",
+        forwarded_allow_ips=os.environ.get("FANCHOR_FORWARDED_ALLOW_IPS", "127.0.0.1"),
     )
 
 
