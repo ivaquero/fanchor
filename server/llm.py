@@ -330,7 +330,7 @@ def _request(
     还启用固定 IP 处理器：解析、校验与连接用**同一次**解析结果，消除「校验时是公网、
     连接时被 DNS 重绑定到内网」的窗口。
     `json_mode` 打开 `response_format: {"type": "json_object"}`：DeepSeek / OpenAI /
-    Moonshot 都认，能显著减少「模型先说几句再给 JSON」这类坏输出 —— 一次
+    Moonshot / Qwen / GLM 等主流端点都认，能显著减少「模型先说几句再给 JSON」这类坏输出 —— 一次
     `llm_bad_json` 重试等于一整份稿子的 token。`HTTPError` 故意不在这里映射：
     要不要「去掉这个字段再试一次」只有调用方知道。
     `deadline` 作为流式读取的硬截止传给 `_collect`。"""

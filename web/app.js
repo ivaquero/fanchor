@@ -59,23 +59,59 @@ const DEVICE = "本机";
 /* ---------------- 自带 Key（BYOK） ---------------- */
 
 // 只存本机浏览器；生成时随请求发给服务端转发，不落盘。
+//
+// 预设只负责带出「接口地址 + 默认模型」，两项都能改。服务端只认 OpenAI 兼容的
+// `/chat/completions`（流式 SSE，`response_format: json_object`，不认时自动退回普通模式），
+// 下面这些厂商都提供该协议；`hint` 是选中时显示在表单里的一句说明。
 const PRESETS = {
   deepseek: {
     label: "DeepSeek",
     base: "https://api.deepseek.com/v1",
-    model: "deepseek-chat",
+    model: "deepseek-v4-flash",
+    hint: "在 DeepSeek 开放平台创建 API Key；模型可改为 deepseek-v4-pro。",
+  },
+  qwen: {
+    label: "通义千问 · 阿里云百炼",
+    base: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    model: "qwen-plus",
+    hint: "在阿里云百炼控制台创建 API Key；国际站把地址换成 https://dashscope-intl.aliyuncs.com/compatible-mode/v1。",
+  },
+  zhipu: {
+    label: "智谱 GLM",
+    base: "https://open.bigmodel.cn/api/paas/v4",
+    model: "glm-4.5-flash",
+    hint: "在智谱开放平台创建 API Key；glm-4.5-flash 免费，也可换成 glm-5.3 等。",
   },
   moonshot: {
     label: "Moonshot / Kimi",
     base: "https://api.moonshot.cn/v1",
-    model: "moonshot-v1-8k",
+    model: "kimi-k3",
+    hint: "在 Kimi 开放平台创建 API Key；模型可换成 kimi-k2.6。",
+  },
+  siliconflow: {
+    label: "硅基流动 SiliconFlow",
+    base: "https://api.siliconflow.cn/v1",
+    model: "deepseek-ai/DeepSeek-V3",
+    hint: "模型名要带组织前缀（如 Qwen/Qwen3-…、deepseek-ai/DeepSeek-V3），以模型广场为准。",
+  },
+  volcengine: {
+    label: "火山方舟 · 豆包",
+    base: "https://ark.cn-beijing.volces.com/api/v3",
+    model: "doubao-2.0-pro-256k",
+    hint: "模型填方舟控制台的模型 ID 或推理接入点 ID（ep-…）。",
   },
   openrouter: {
     label: "OpenRouter",
     base: "https://openrouter.ai/api/v1",
     model: "",
+    hint: "模型名形如 厂商/模型，以 OpenRouter 模型列表为准；一把 Key 可调多家模型。",
   },
-  custom: { label: "自定义 / 自建", base: "", model: "" },
+  custom: {
+    label: "自定义 / 自建",
+    base: "",
+    model: "",
+    hint: "任何 OpenAI 兼容的 /chat/completions 端点都行；本机服务（Ollama 等）需部署者设置 FANCHOR_LLM_ALLOW_PRIVATE=1。",
+  },
 };
 
 function llmCfg() {
@@ -100,6 +136,7 @@ const state = {
   memory: {},
   payload: [],
   progress: {},
+  trail: [], // 已翻过的向导屏快照：上一步从栈顶原地恢复，不向服务端重放
   brief: "",
   error: "",
   draft: null,
@@ -258,6 +295,7 @@ function renderWho() {
 function renderSettings(notice = "") {
   leaveFlow();
   const saved = llmCfg();
+  const savedMeta = PRESETS[saved.preset] || PRESETS.custom;
   const preset = el(
     "select",
     {},
@@ -265,17 +303,18 @@ function renderSettings(notice = "") {
       el("option", { value, selected: value === saved.preset ? "selected" : null }, meta.label),
     ),
   );
+  const hint = el("p", { class: "hint" }, savedMeta.hint || "");
   const base = el("input", {
     type: "url",
-    value: saved.base || PRESETS[saved.preset]?.base || "",
-    placeholder: "https://api.deepseek.com/v1",
+    value: saved.base || savedMeta.base || "",
+    placeholder: savedMeta.base || "https://…/v1",
     autocomplete: "off",
     spellcheck: "false",
   });
   const model = el("input", {
     type: "text",
-    value: saved.model || PRESETS[saved.preset]?.model || "",
-    placeholder: "deepseek-chat",
+    value: saved.model || savedMeta.model || "",
+    placeholder: savedMeta.model || "模型名",
     autocomplete: "off",
     spellcheck: "false",
   });
@@ -287,9 +326,12 @@ function renderSettings(notice = "") {
     spellcheck: "false",
   });
   preset.addEventListener("change", () => {
-    const meta = PRESETS[preset.value];
+    const meta = PRESETS[preset.value] || PRESETS.custom;
     base.value = meta.base;
     model.value = meta.model;
+    base.placeholder = meta.base || "https://…/v1";
+    model.placeholder = meta.model || "模型名";
+    hint.textContent = meta.hint || "";
   });
 
   const error = el("p", { class: "error", role: "alert", "aria-live": "assertive" }, "");
@@ -329,6 +371,7 @@ function renderSettings(notice = "") {
       "调用从这台浏览器发起的额度算在你自己的账号上：谁用谁掏。Key 只存在本机浏览器，生成时随请求转发给服务商，服务端不落盘、不记录。",
     ),
     el("label", { class: "field" }, el("span", {}, "服务商"), preset),
+    hint,
     el("label", { class: "field" }, el("span", {}, "接口地址"), base),
     el("label", { class: "field" }, el("span", {}, "模型"), model),
     el("label", { class: "field" }, el("span", {}, "API Key"), key),
@@ -405,6 +448,8 @@ async function chooseLang(lang, force = false) {
   state.lang = lang;
   state.answers = {};
   state.memory = readJson(`fanchor.memory.${lang}`, {});
+  state.trail = [];
+  state.brief = "";
   state.error = "";
   safeSet("fanchor.lang", lang);
   renderLangs();
@@ -413,15 +458,25 @@ async function chooseLang(lang, force = false) {
 
 /* ---------------- 向导 ---------------- */
 
-async function loadStep(submits, { initial = false } = {}) {
+// 答题是 `{语义键: [选项id]}`，数组要逐键复制：浅拷贝共享数组引用，回滚后面的状态
+// 会把快照一起改掉。memory 是 JSON 形状的嵌套对象，整份克隆即可。
+const cloneAnswers = (answers) =>
+  Object.fromEntries(
+    Object.entries(answers || {}).map(([k, v]) => [k, Array.isArray(v) ? [...v] : v]),
+  );
+const cloneJson = (value) => JSON.parse(JSON.stringify(value ?? {}));
+
+async function loadStep(submits, { initial = false, screen = null } = {}) {
+  const nextButton = document.querySelector('.actions .btn[data-step="next"]');
+  const prevButton = document.querySelector('.actions .btn[data-step="prev"]');
   if (initial) {
     $("#app").replaceChildren(el("section", { class: "loading" }, "正在准备下一题…"));
   } else {
-    const button = document.querySelector(".actions .btn");
-    if (button) {
-      button.disabled = true;
-      button.textContent = "正在准备…";
+    if (nextButton) {
+      nextButton.disabled = true;
+      nextButton.textContent = "正在准备…";
     }
+    if (prevButton) prevButton.disabled = true;
   }
   try {
     const data = await api("/api/answer", {
@@ -434,6 +489,7 @@ async function loadStep(submits, { initial = false } = {}) {
     state.memory = data.memory;
     state.progress = data.progress;
     state.payload = data.payload;
+    if (screen) state.trail.push(screen);
     safeSet(`fanchor.memory.${state.lang}`, JSON.stringify(state.memory));
     if (data.done) {
       await showBrief();
@@ -442,11 +498,11 @@ async function loadStep(submits, { initial = false } = {}) {
     }
   } catch (err) {
     state.error = err.message;
-    const button = document.querySelector(".actions .btn");
-    if (button) {
-      button.disabled = false;
-      button.textContent = "下一步";
+    if (nextButton) {
+      nextButton.disabled = false;
+      nextButton.textContent = "下一步";
     }
+    if (prevButton) prevButton.disabled = !state.trail.length;
     renderWizardError(err.message);
   }
 }
@@ -469,12 +525,13 @@ function progressChips() {
   return box;
 }
 
-function optionNode(item, opt) {
+function optionNode(item, opt, picked = []) {
   const input = el("input", {
     type: item.multiSelect ? "checkbox" : "radio",
     name: item.id,
     value: opt.value,
   });
+  input.checked = picked.includes(opt.value);
   const label = el(
     "label",
     { class: `opt${item.multiSelect ? " multi" : ""}` },
@@ -524,10 +581,11 @@ function groupCount(key) {
   return count;
 }
 
-function customNode(item) {
+function customNode(item, value = "") {
   const input = el("input", {
     type: "text",
     "data-custom": "1",
+    value,
     placeholder: item.multiSelect ? "也可以补充自定义项" : "也可以直接输入自定义项",
     "aria-label": "自定义",
   });
@@ -551,7 +609,7 @@ function customNode(item) {
   return el("div", { class: "custom" }, input);
 }
 
-function renderWizard() {
+function renderWizard(prefill = null) {
   // 每一屏都要有一个 h1：向导原先直接从题组开始，整页没有标题（读屏器与目录都缺锚点）。
   const head = el(
     "div",
@@ -561,11 +619,12 @@ function renderWizard() {
     el(
       "p",
       { class: "lede" },
-      "每一屏只问一组：选完点「下一步」，直到简报成形。标着「推荐」的是这套等级的常用值。",
+      "每一屏只问一组：选完点「下一步」，要改前面的选择就点「上一步」。标着「推荐」的是这套等级的常用值。",
     ),
   );
   const nodes = [head, progressChips()];
   for (const item of state.payload) {
+    const picked = Array.isArray(prefill?.[item.id]) ? prefill[item.id] : [];
     const card = el("section", {
       class: "q",
       dataset: {
@@ -588,9 +647,14 @@ function renderWizard() {
       el("p", { class: "q-hint" }, meta.join(" · ")),
     );
     const opts = el("div", { class: "opts" });
-    for (const opt of item.options) opts.append(optionNode(item, opt));
+    for (const opt of item.options) opts.append(optionNode(item, opt, picked));
     card.append(opts);
-    if (item.allowCustom) card.append(customNode(item));
+    if (item.allowCustom) {
+      // 自填文本不是任何选项的 value：恢复时落回输入框，别被当成无效选项丢掉。
+      const known = new Set(item.options.map((o) => o.value));
+      const customText = picked.find((v) => !known.has(v)) || "";
+      card.append(customNode(item, customText));
+    }
     nodes.push(card);
   }
 
@@ -603,12 +667,28 @@ function renderWizard() {
     },
     state.error || "",
   );
-  const button = el(
+  const back = el(
     "button",
-    { class: "btn", type: "button", onclick: () => submitStep() },
+    {
+      class: "btn ghost",
+      type: "button",
+      dataset: { step: "prev" },
+      disabled: state.trail.length ? null : "disabled",
+      onclick: () => goBack(),
+    },
+    "上一步",
+  );
+  const next = el(
+    "button",
+    {
+      class: "btn",
+      type: "button",
+      dataset: { step: "next" },
+      onclick: () => submitStep(),
+    },
     "下一步",
   );
-  nodes.push(el("div", { class: "actions" }, button, error));
+  nodes.push(el("div", { class: "actions nav" }, back, next, error));
   $("#app").replaceChildren(...nodes);
   window.scrollTo({ top: 0, behavior: "smooth" });
   // 换屏后 DOM 被整体替换，键盘焦点会掉到 body —— 读屏用户不知道内容已更新。
@@ -618,6 +698,22 @@ function renderWizard() {
     title.tabIndex = -1;
     title.focus({ preventScroll: true });
   }
+}
+
+// 上一步：把上一屏的题目、进度与提交前的答案快照原样放回，再带着当时的勾选渲染。
+// 后续各屏的答案随回滚一起丢掉，重新往下走时由服务端按新答案重新出题 ——
+// 这样改了上游答案（如场地）不会留下与之矛盾的后续答案。
+function goBack() {
+  const screen = state.trail.pop();
+  if (!screen) return;
+  state.payload = screen.payload;
+  state.progress = screen.progress;
+  state.answers = cloneAnswers(screen.answers);
+  state.memory = cloneJson(screen.memory);
+  state.brief = "";
+  state.error = "";
+  safeSet(`fanchor.memory.${state.lang}`, JSON.stringify(state.memory));
+  renderWizard(screen.selections);
 }
 
 function collect() {
@@ -666,7 +762,18 @@ async function submitStep() {
   const submits = cards
     .filter((c) => c.values.length)
     .map((c) => ({ key: c.id, choices: c.values }));
-  await loadStep(submits);
+  // 先拍下当前这屏：服务端一旦接受提交，答案与题目就推进到下一屏；
+  // 「上一步」靠这份快照原地回滚，不请服务端重放旧题。
+  const screen = {
+    payload: state.payload,
+    progress: state.progress,
+    answers: cloneAnswers(state.answers),
+    memory: cloneJson(state.memory),
+    selections: Object.fromEntries(
+      cards.filter((c) => c.values.length).map((c) => [c.id, c.values]),
+    ),
+  };
+  await loadStep(submits, { screen });
 }
 
 function renderWizardError(message) {
@@ -719,6 +826,16 @@ async function showBrief() {
 }
 
 function renderBrief(notice = "") {
+  const back = el(
+    "button",
+    {
+      class: "btn ghost",
+      type: "button",
+      disabled: state.trail.length ? null : "disabled",
+      onclick: () => goBack(),
+    },
+    "上一步",
+  );
   const copy = el(
     "button",
     {
@@ -762,7 +879,7 @@ function renderBrief(notice = "") {
         ? "这份简报就是生成主持脚本的输入：模型只出题目与提示词，编号、等级前缀、时间表与校验都在服务端完成。调用用的是你自己的 Key，额度算你的。"
         : state.llmReady
           ? "服务端配了一条站方通道，生成会走它（额度算部署者的）。想用你自己的额度，就在「模型」里填自己的 Key。"
-          : "还没有可用的模型通道：填一个自己的 Key（DeepSeek / Kimi / OpenRouter 都行），或者先用题库里的样例走通渲染与 PDF。",
+          : "还没有可用的模型通道：填一个自己的 Key（DeepSeek / 通义千问 / Kimi / GLM 等），或者先用题库里的样例走通渲染与 PDF。",
     ),
   );
   // 注意：`replaceChildren` 会把 null 当成字符串插进去，页面上真会出现一行「null」。
@@ -770,7 +887,7 @@ function renderBrief(notice = "") {
   if (notice) nodes.push(el("ul", { class: "warns" }, el("li", {}, notice)));
   nodes.push(
     el("pre", { class: "brief" }, state.brief),
-    el("div", { class: "actions" }, build, setup, copy, restart),
+    el("div", { class: "actions" }, back, build, setup, copy, restart),
   );
   $("#app").replaceChildren(...nodes);
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1041,6 +1158,13 @@ function renderResult() {
   nodes.push(
     el("pre", { class: "brief script" }, state.md),
     scriptActions([
+      state.brief
+        ? el(
+            "button",
+            { class: "btn ghost", type: "button", onclick: () => renderBrief() },
+            "上一步",
+          )
+        : null,
       el(
         "button",
         { class: "btn ghost", type: "button", onclick: () => chooseLang(state.lang, true) },
