@@ -1,84 +1,148 @@
-# fanchor —— 外语活动主持人
+# fanchor
 
-为「≤10 人、90 分钟」的语言角生成可直接朗读的主持脚本。先问场地、语法点、水平和话题，
-再产出一页主持词（圆桌 30 题 / 实地 5 站）+ 生词表，可导出朗读版 PDF。
-同一套引擎服务三门语言，加语言只加数据、不改代码。
+fanchor 是一个**外语活动主持词生成器**：为多人参与的语言角，生成可直接朗读的主持脚本。
 
-**直接用**：<https://language-corner.app.workbuddy.host/?sharecode=NPQONZA6XA>，已带分享码，打开即用。
-无需安装、无需登录；模型 Key 自己填（BYOK），额度算自己的，历史只存在这台浏览器。
-想本地跑或改代码，见[本地开发](#本地开发)。
+先回答几个问题（场地、水平、语法点、话题等），即可得到一页主持词（圆桌 30 题 / 实地 5 站）
+和一份生词表，支持导出朗读版 PDF。同一套引擎服务三门语言；新增语言只需加数据，不改代码：
 
-| 技能包            | 语言     | 考试体系              | 形态         |
-| ----------------- | -------- | --------------------- | ------------ |
-| `fanchor-english` | 英语     | CEFR（B1–C2）         | 技能包 + Web |
-| `fanchor-french`  | 法语     | DELF / DALF（B1–C2）  | 技能包 + Web |
-| `fanchor-spanish` | 西班牙语 | DELE / SIELE（B1–C2） | 技能包 + Web |
+| 语言包            | 语言     | 考试体系              |
+| ----------------- | -------- | --------------------- |
+| `fanchor-english` | 英语     | CEFR（B1–C2）         |
+| `fanchor-french`  | 法语     | DELF / DALF（B1–C2）  |
+| `fanchor-spanish` | 西班牙语 | DELE / SIELE（B1–C2） |
 
-两项交付形态同源：
+## 两种用法
 
-- **Web 应用**：`server/` + `engine/` + `data/`，团队共用的在线版。
-- **技能包**：三个 `fanchor-<lang>/` 目录，整包复制进 `~/.workbuddy/skills/` 即可在对话里用。
-  包内 `scripts/` 与 `assets/` 是**构建产物**（不入库，只有 `scripts/identity.py` 手写）：
-  由 `uv run python tools/build_packages.py` 从根 `engine/`、`assets/`、`data/<lang>/`
-  按字节物化。改完主源重跑它（`tools/verify_all.py` 第一步会自动跑），再复制一次，
-  然后**重启客户端**（技能清单常驻进程）。
+### 1. 在线直接用
 
-## 该读哪份文档
+打开 <https://language-corner.app.workbuddy.host/?sharecode=NPQONZA6XA> 即可使用（链接已带分享码）。
+无需安装，无需注册登录。
 
-README 只管上手与现状。深入某个问题时按这张表找，不必通读：
+### 2. 在 WorkBuddy 对话中使用
 
-| 问题                                                       | 去哪里                             |
-| ---------------------------------------------------------- | ---------------------------------- |
-| 这个东西怎么设计、数据怎么流、模型通道边界在哪、门禁拦什么 | [`docs/design.md`](docs/design.md) |
-| 某个语言包怎么驱动、配置字段谁在读、题库怎么入库           | 该包 `SKILL.md` 与 `references/`   |
+把需要的语言包目录（`fanchor-english/`、`fanchor-french/`、`fanchor-spanish/`）整包复制到
+`~/.workbuddy/skills/`，**重启客户端**后即可在对话中调用。
 
-技能包目录里的 `SKILL.md` 各约 520 行，是**宿主读取的运行时指令**，正文取值被
-`corner_audit.py` 逐条比对配置，不是给人通读的说明；使用者按需查 `references/` 即可。
+## 使用前须知
 
-## 本地开发
+1. **分享码是唯一的钥匙**：链接里的 `?sharecode=…` 用于换取访问凭据，不带它整站返回 403。
+   应用本身没有账号、邀请码或身份体系，拿到完整链接就能用。
+2. **模型 Key 自己提供**：在页面「模型」处填入任意 OpenAI 兼容服务的 Key（DeepSeek / Kimi /
+   OpenRouter 等）。Key 仅随本次请求转发，服务端不保存、不写日志、不写回响应。未填 Key 且站方也
+   未配置通道时，页面会明确提示只能使用样例，不会悄悄替换。
+3. **记录只留在当前浏览器**：生成记录保存在浏览器本地（IndexedDB，库名 `fanchor.history`），
+   服务端不存任何数据。换浏览器或清除站点数据后记录不可见，目前也不支持跨设备同步。
 
-```bash
-uv sync                    # 建 .venv 并装运行 + dev 依赖（Python 版本见 .python-version）
-uv run python run.py       # 启动；浏览器打开 http://127.0.0.1:8000
-uv run python tools/verify_all.py   # 改完跑闸门：29 步，末尾给摘要（第一步自动构建包）
+## 设计
+
+### 四层结构
+
+依赖单向朝下，没有环：
+
+- **`web/`** —— 前端，原生 JS / CSS。持有两样只该留在浏览器里的东西：模型 Key（`localStorage`）
+  与历史（IndexedDB）。
+- **`server/`** —— FastAPI，纯计算、零存储。负责 HTTP 接口、三段式编排与 Key 转发。
+- **`engine/`** —— 确定性引擎：草稿校验、题目编号、时间表、Markdown 与 PDF 全部在这里推导。
+- **`data/<lang>/`** —— 语言数据：`profile.json` 加配置与题库，是唯一的内容来源。
+
+```mermaid
+flowchart TB
+    subgraph Browser["浏览器 · 原生 JS，无构建"]
+        UI["index.html + app.js"]
+        IDB[("IndexedDB<br/>本机历史")]
+        LS["localStorage<br/>使用者自己的 Key"]
+        UI --- IDB
+        UI --- LS
+    end
+
+    subgraph Server["server/ · 纯计算，零存储"]
+        API["app.py<br/>HTTP 端点 + 安全头"]
+        GEN["generate.py<br/>三段式编排"]
+        LLM["llm.py<br/>通道与出站守卫"]
+        API --> GEN
+        GEN --> LLM
+    end
+
+    subgraph Engine["engine/ · 确定性引擎"]
+        SKILL["corner_skill.py<br/>intake 状态机 + 简报"]
+        DRAFT["draft.py<br/>草稿契约"]
+        RENDER["render.py<br/>题库 + Markdown"]
+        CPDF["corner_pdf.py<br/>朗读版 PDF"]
+        DRAFT --> RENDER
+        RENDER --> CPDF
+    end
+
+    DATA[("data/ 各语言<br/>配置 + 题库")]
+    UP["OpenAI 兼容端点"]
+
+    UI -->|"JSON over HTTP"| API
+    API -->|"答题 / 简报"| SKILL
+    API -->|"草稿"| DRAFT
+    API -->|"md"| CPDF
+    GEN -->|"草稿 JSON"| DRAFT
+    DATA --> RENDER
+    LLM -->|"提示词"| UP
+    UP -->|"草稿 JSON"| LLM
 ```
 
-前端是原生 JS/CSS，源码直出、**没有构建、没有 npm**：改 `web/` 后刷新页面即可，
-保存前用系统里的 `oxfmt web` 统一风格、`oxlint web` 查静态问题。发布环境只给一个端口，
-线上入口是 `PORT=8000 python run.py`。依赖只有 `pyproject.toml`（`uv.lock` 钉版本），
-没有 `requirements.txt`——细节见设计文档。
+一条边界值得单独记住：**稿子的文字只能由 `engine/` 推导**。服务端不拼字符串，前端不换算编号，
+模型只交结构化字段。所以「格式不对」是引擎里的 bug，「内容不好」才是模型的问题。
 
-## 仓库一览
+### 生成管线
 
-```text
-fanchor/
-├── engine/  server/  web/  data/      Web 应用：引擎 · 服务 · 前端 · 语言数据
-├── fanchor-english/ fanchor-french/ fanchor-spanish/
-│                                      技能包（引擎由 tools/sync_core.py 同步）
-├── assets/  tools/                    schema 主源与门禁工具
-└── docs/                              设计说明、方案、审查与审视记录
+一次生成分三段问模型（骨架 → 逐部分题目 → 生词表），**每段最多问两次**：首次输出不合格，
+就把坏输出连同错误一起回传，第二次仍失败才放弃。模型端点走 OpenAI 兼容的 `/chat/completions`。
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as 浏览器
+    participant S as server/
+    participant L as 模型端点
+    B->>S: POST /api/brief（intake 答案）
+    S-->>B: 简报 Markdown
+    B->>S: POST /api/generate（简报 + llm 块）
+    S->>L: 提示词：骨架
+    L-->>S: outline JSON
+    loop 每个部分
+        S->>L: 提示词：单部分
+        L-->>S: 题目 JSON
+        Note over S: 不合格时回传坏输出，重试一次
+    end
+    S->>L: 提示词：生词表
+    L-->>S: 词表 JSON
+    S->>S: validate_bank_dict + verify_md_text
+    S-->>B: 题库 + Markdown + 统计
+    B->>S: POST /api/pdf（md）
+    S-->>B: PDF 字节，或 503 / 422
 ```
 
-## 现在能用什么
+**模型只产出结构化草稿**（`data/draft.schema.v2.json`：题文、CEFR、提示词），题号、计数、
+等级前缀、时间表与 Markdown 全部由引擎推导。模型写歪只会表现为字段级错误，`/api/render`
+返回 422 并带 `errors[]`，前端可以原样丢回模型重试 —— 不会产出一份打不开的稿子。
+契约错误（`DraftError`，422 `draft_invalid`）与渲染故障（`RenderError`）分开：前者是模型的问题，
+后者是我们的 bug —— 混在一起就分不清该重试还是该改代码。
 
-| 能力                            | 状态                                       |
-| ------------------------------- | ------------------------------------------ |
-| 引擎多语言化（单进程 en/fr/es） | 完成                                       |
-| intake 向导 + 简报              | 完成                                       |
-| 草稿契约 + 提示词 + 渲染 + PDF  | 完成                                       |
-| 生成通道（OpenAI 兼容）         | 完成：三段式 + 坏输出回传重试              |
-| BYOK（谁用谁掏额度）            | 完成：Key 随请求转发，不落盘不记录         |
-| 历史记录                        | 完成：浏览器 IndexedDB，服务端零存储       |
-| 访问控制                        | 无登录、无身份：平台分享码是唯一的门       |
-| 质量门                          | 完成：29 步 + GitHub Actions（`--strict`） |
-| 发布                            | 已上线                                     |
+骨架是整条链路的岔路口，必须在第一次输出后立刻校验：
 
-### 三条使用边界
+- `parts` 必须是**对象数组**；模型偶尔回字符串数组，直接取值会炸成 500，连重试的理由都没有。
+- 段数必须等于档案声明的那一份：圆桌 `corner_parts`（三段）、实地 `stations`（五站）。
+  少给不等同于「短一点」—— 让全部题目生成完再在 `/api/render` 拦下，是四五次白烧的调用。
+- 稿件类型由**配置**决定（`field_visit.applies_to`），模型只有声明 `drill` 时才作数；
+  否则一份「超市购物」会被悄悄写成 30 题围坐稿。
 
-1. **分享码是唯一的门**：平台层的 `?sharecode=…` 换 `__wb_rsc` cookie，不带它整站 403，
-   由 WorkBuddy 管。应用侧没有邀请码，拿到带分享码的链接就能用。
-2. **Key 是自己的**：在页面「模型」里填任意 OpenAI 兼容端点的 Key，随生成请求转发，
-   服务端不落盘、不写日志、不进响应。没有 Key 且站方未配通道时，明确提示只能用样例，
-   不会静默替换。
-3. **历史只在这台浏览器**：生成记录存 IndexedDB（库 `fanchor.history`），服务端不存。
-   换浏览器 / 清站点数据 = 换个人；要多设备共享得另加同步层，现在没有。
+以上都归入 `llm_bad_outline`，进入可重试集合。
+
+整条链路还有一个**总预算**（`FANCHOR_LLM_DEADLINE`，默认 240 秒）：一次生成是 5–7 次连续调用，
+只设单次超时（180 秒）管不住总时长。每次调用前看剩余预算，并把单次超时钳到剩余量，
+用完抛 `llm_timeout`。前端生成时另有「取消」按钮（`AbortController`），人不必一直盯着转圈。
+
+### 朗读版 PDF
+
+`corner_pdf.py` 的朗读版 PDF 走两条通道：PyPI `typst` 包优先，PATH 上的 `typst` CLI 兜底。
+失败分两种：
+
+- **两条通道都缺** → 503 `pdf_unavailable`：能力缺失，前端提示改用浏览器打印。
+- **稿件自己编不出来** → 422 `pdf_invalid`：要改的是 md，不是环境。
+
+分开的理由很实际：合成一个错误码，提示必然指错方向。两种都不影响 Markdown，稿件永远可以先拿走。
