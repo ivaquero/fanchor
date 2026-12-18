@@ -51,7 +51,11 @@ def slugify(text: str) -> str:
 
 
 def _text(value: object) -> str:
-    return str(value or "").strip()
+    """折叠空白：题文 / 提示词 / 标题里的换行与连续空白一律收成单个空格。
+
+    模型在 JSON 字符串里写 `\\n` 很常见；不折叠的话 md 的题面行会被拆断，
+    `verify_md_text` 回查必然报「文稿与题库不一致」，整次生成在最后一步 422。"""
+    return " ".join(str(value or "").split())
 
 
 def _as_hints(value: object, errors: list[str], where: str) -> list[str]:
@@ -62,7 +66,9 @@ def _as_hints(value: object, errors: list[str], where: str) -> list[str]:
         return []
     out: list[str] = []
     for i, hint in enumerate(value):
-        word = _text(hint)
+        # `·` 是 md 里提示词的分隔符（`question_lines` 用 " · " 拼接、回查按它拆），
+        # 提示词本身带着它会让一条变两条，回查必红 —— 换成连字符。
+        word = _text(hint).replace("·", "-")
         if not word:
             errors.append(f"{where}.hints[{i}] 为空")
             continue
@@ -72,6 +78,22 @@ def _as_hints(value: object, errors: list[str], where: str) -> list[str]:
         out.append(word)
     # 重复词条只会让提示行变长，不去重就等着同一行出现两次同一个词。
     return list(dict.fromkeys(out))
+
+
+def _clean_question(raw: object) -> object:
+    """题目文本层的收敛：折叠题文 / 提示词空白、替换 `·`。
+
+    只处理对象项；非对象原样返回，留给 `validate` 报「应为对象」。`normalize` 之后
+    的草稿就是 `build_bank` / `question_lines` 的输入，所以收敛必须发生在这一层，
+    否则 md 里仍是带换行的原样文本。"""
+    if not isinstance(raw, dict):
+        return raw
+    out = dict(raw)
+    out["text"] = _text(raw.get("text"))
+    hints = raw.get("hints")
+    if isinstance(hints, list):
+        out["hints"] = [_text(h).replace("·", "-") for h in hints]
+    return out
 
 
 def _question(raw: object, where: str, errors: list[str], default_cefr: str) -> dict:
@@ -124,13 +146,15 @@ def normalize(raw: object) -> dict:
     for i, part in enumerate(parts_in):
         if not isinstance(part, dict):
             continue
+        qs_raw = part.get("questions")
         parts.append(
             {
                 "label": _text(part.get("label")),
                 "intro": _text(part.get("intro")),
-                "questions": part.get("questions")
-                if isinstance(part.get("questions"), list)
-                else [],
+                "questions": [
+                    _clean_question(q)
+                    for q in (qs_raw if isinstance(qs_raw, list) else [])
+                ],
             }
         )
 
@@ -156,6 +180,7 @@ def normalize(raw: object) -> dict:
         if isinstance(grammar_raw, list)
         else []
     )
+    top_raw = raw.get("questions")
     return {
         "meta": {
             "slug": slug,
@@ -166,9 +191,9 @@ def normalize(raw: object) -> dict:
         },
         "host": host,
         "parts": parts,
-        "questions": raw.get("questions")
-        if isinstance(raw.get("questions"), list)
-        else [],
+        "questions": [
+            _clean_question(q) for q in (top_raw if isinstance(top_raw, list) else [])
+        ],
         "vocab": vocab,
     }
 

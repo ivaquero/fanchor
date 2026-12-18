@@ -34,6 +34,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -56,6 +57,9 @@ ENV_TIMEOUT = "FANCHOR_LLM_TIMEOUT"
 # 放开「BYOK 只能打公网」这条限制，给本机开发的 Ollama / vLLM 用。默认关。
 ENV_ALLOW_PRIVATE = "FANCHOR_LLM_ALLOW_PRIVATE"
 DEFAULT_TIMEOUT = 180.0
+# 上游响应体的硬上限（字符）。BYOK 的地址由访客提供，指向自建服务时可以一直吐
+# SSE；总时限只管时间不管字节，没有这一条就是一个按请求放大的内存洞。
+MAX_REPLY_CHARS = 4_000_000
 
 FENCE_RE = re.compile(r"^\s*```[A-Za-z0-9_-]*\s*|\s*```\s*$")
 
@@ -355,10 +359,16 @@ def _request(
     # BYOK 用固定 IP 处理器（解析+校验+连接一次完成）；站方通道是部署者配置，不守。
     handlers: tuple = ()
     if guard_redirects:
+        # 显式清空环境代理：BYOK 必须直连「校验并固定的那个 IP」。系统里配了
+        # HTTP(S)_PROXY 时，默认 ProxyHandler 会先把 req.host 换成代理地址，而
+        # 固定 IP 处理器仍按 req.host 里的端口建连 —— 实际连到「目标 IP + 代理
+        # 端口」，所有 BYOK 请求都会超时（实测）。站方通道是部署者配置，继续走
+        # 系统代理。
         handlers = (
             _PinnedHTTPHandler(),
             _PinnedHTTPSHandler(),
             _PublicOnlyRedirect(),
+            urllib.request.ProxyHandler({}),
         )
     # build_opener 遇到 HTTPHandler / HTTPSHandler / HTTPRedirectHandler 的子类会跳过
     # 默认那几个，所以 BYOK 模式下只有上面校验过的处理器会被跟随。
@@ -391,9 +401,11 @@ def _request(
 
 
 def _error_body(exc: urllib.error.HTTPError) -> str:
-    """读一次错误体就关掉；不关会留一个未关闭的响应对象（ResourceWarning）。"""
+    """读一次错误体就关掉；不关会留一个未关闭的响应对象（ResourceWarning）。
+
+    最多读 400 字节：错误体同样来自上游，整包读进来再切片等于把内存交给对方。"""
     try:
-        return exc.read().decode("utf-8", "replace")[:400]
+        return exc.read(400).decode("utf-8", "replace")
     finally:
         exc.close()
 
@@ -432,18 +444,38 @@ def _format_unsupported(code: int, body: str) -> bool:
     return "response_format" in text or "json_object" in text
 
 
+def _iter_lines(resp: Any, limit: int) -> Iterator[bytes]:
+    """按行读响应体，单行最多 `limit` 字节。
+
+    `for raw in resp` 在 `HTTPResponse` 上等价于无上限的 `readline()`：上游不给
+    换行就能让一行把内存吃满，所以真实响应走 `readline(limit)`；测试里的普通
+    迭代器没有 `readline`，退回直接迭代。"""
+    readline = getattr(resp, "readline", None)
+    if callable(readline):
+        while True:
+            raw = readline(limit)
+            if not raw:
+                return
+            yield raw
+    else:
+        yield from resp
+
+
 def _collect(resp, deadline: float | None = None) -> str:
     """逐帧累计 `delta.content`；`reasoning_content` 不进正文。
 
     `deadline` 是整次生成总预算的绝对时刻：每读一帧前检查，过了就抛 `llm_timeout`。
     否则上游以小于超时的间隔持续吐小块时，单次调用可以无限拉长，总预算形同虚设。
+    单次调用的累计字节另有 `MAX_REPLY_CHARS` 上限（`llm_too_large`）：时限管时间，
+    不管字节，一个持续吐数据的自建上游照样能把内存吃满。
 
     有些网关会吞掉 `stream`，回一份普通 JSON（没有 `data:` 行）。那份也要认：
     按非流式取 `choices[].message.content`。不认的话症状是「模型没有返回内容」，
     而模型其实返得好好的 —— 排查的人会先去查 Key，方向全错。"""
     parts: list[str] = []
     plain: list[str] = []
-    for raw in resp:
+    total = 0
+    for raw in _iter_lines(resp, MAX_REPLY_CHARS + 1):
         if deadline is not None and time.monotonic() > deadline:
             raise LlmError(
                 "这次生成超出总时限：模型流式输出持续过久",
@@ -451,6 +483,13 @@ def _collect(resp, deadline: float | None = None) -> str:
                 status=504,
             )
         line = raw.decode("utf-8", "replace").strip()
+        total += len(line)
+        if total > MAX_REPLY_CHARS:
+            raise LlmError(
+                f"模型返回内容过大（超过 {MAX_REPLY_CHARS // 1_000_000} MB 上限）",
+                code="llm_too_large",
+                status=502,
+            )
         if not line.startswith("data:"):
             plain.append(line)
             continue

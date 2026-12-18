@@ -275,6 +275,13 @@ def outline(cfg, answers: dict, *, structure: dict | None = None) -> Prompt:
     )
 
 
+def _parts_of(outline_data: dict) -> list[dict[str, Any]]:
+    """骨架里的 `parts`：只取对象项。非列表（外部客户端可传任意 JSON）按空处理 ——
+    否则 `for p in 5` 会抛 TypeError，在 `/api/prompt` 冒成 500。"""
+    raw = outline_data.get("parts")
+    return [p for p in raw if isinstance(p, dict)] if isinstance(raw, list) else []
+
+
 def part(
     cfg,
     answers: dict,
@@ -285,7 +292,7 @@ def part(
     previous: list[str] | None = None,
 ) -> Prompt:
     """第二段：单部分（或单站）题目。`previous` 是已经写好的题文，用来去重。"""
-    parts = [p for p in (outline_data.get("parts") or []) if isinstance(p, dict)]
+    parts = _parts_of(outline_data)
     spec = parts[index - 1] if 0 < index <= len(parts) else {}
     lo, hi = _target_cefr(cfg, answers)
     field = scene_kind(cfg, answers) == "field_script"
@@ -338,11 +345,7 @@ def vocab(cfg, answers: dict, outline_data: dict) -> Prompt:
     lo, hi = _vocab_target(cfg, answers)
     style = getattr(cfg, "style", None) or {}
     groups = list(style.get("pos_groups") or []) if isinstance(style, dict) else []
-    labels = [
-        str(p.get("label") or "")
-        for p in (outline_data.get("parts") or [])
-        if isinstance(p, dict)
-    ]
+    labels = [str(p.get("label") or "") for p in _parts_of(outline_data)]
     user = _fill(
         VOCAB_USER,
         {

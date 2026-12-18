@@ -59,6 +59,20 @@ describe("本机历史", () => {
     assert.equal((await db.listRuns(2)).length, 2);
   });
 
+  it("倒序游标只取最新 limit 条，不扫整库", async () => {
+    const visited = [];
+    globalThis.indexedDB = makeFakeIndexedDb({ visited });
+    for (const day of ["01", "02", "03", "04", "05"]) {
+      await db.saveRun(row({ created_at: `2026-11-${day}T10:00:00.000Z`, title: `r${day}` }));
+    }
+    const items = await db.listRuns(2);
+    assert.deepEqual(
+      items.map((run) => run.title),
+      ["r05", "r04"],
+    );
+    assert.ok(visited.length < 5, `倒序游标应取满就停，实际读了 ${visited.length} 条`);
+  });
+
   it("删掉之后取不到，列表也少一条", async () => {
     const kept = await db.saveRun(row({ title: "留着" }));
     const gone = await db.saveRun(row({ title: "删掉" }));

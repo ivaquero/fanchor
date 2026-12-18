@@ -38,8 +38,14 @@ export function makeFakeIndexedDb(hooks = {}) {
       queueMicrotask(() => req.onsuccess?.());
       return req;
     }
-    openCursor() {
-      const values = [...this.rows.values()].map((row) => structuredClone(row));
+    openCursor(range, direction = "next") {
+      // 真实 IndexedDB 的游标按 key 排序（不是插入顺序）；`prev` 倒序。history.js
+      // 的倒序游标依赖这一点，假库必须照做，否则测不出「新 → 旧」。
+      const rows = [...this.rows.entries()].sort((a, b) =>
+        String(a[0]) < String(b[0]) ? -1 : String(a[0]) > String(b[0]) ? 1 : 0,
+      );
+      const values = rows.map(([, row]) => structuredClone(row));
+      if (direction === "prev") values.reverse();
       const req = new Request(undefined);
       let i = 0;
       const step = () => {
@@ -56,6 +62,7 @@ export function makeFakeIndexedDb(hooks = {}) {
         }
         const value = values[i];
         i += 1;
+        if (hooks.visited) hooks.visited.push(value?.id ?? null);
         req.result = { value, continue: () => queueMicrotask(step) };
         queueMicrotask(() => req.onsuccess?.());
       };

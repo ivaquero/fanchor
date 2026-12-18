@@ -22,7 +22,7 @@ from engine import (
     prompt as prompt_mod,
     render as render_mod,
 )
-from engine.draft import slugify
+from engine.draft import normalize, slugify
 
 from . import llm
 
@@ -219,6 +219,36 @@ def _outline_shape(data: dict[str, Any]) -> None:
             )
 
 
+def _check_questions(data: dict[str, Any], index: int) -> None:
+    """某一部分的 `questions` 必须是对象数组，且至少有一道题。
+
+    模型把 `questions` 写成数字 / 布尔（不是数组）时，列表推导里的
+    `for q in 1` 会抛 TypeError → 500；写成空数组或全是字符串时则要等全部
+    生成完才报。两种都要在这里变成可重试的 `llm_*` 错误。"""
+    raw = data.get("questions")
+    if not isinstance(raw, list):
+        raise llm.LlmError(
+            f"第 {index} 部分的 questions 应为数组，收到了 {type(raw).__name__}",
+            code="llm_bad_json",
+            status=502,
+        )
+    if not any(isinstance(q, dict) for q in raw):
+        raise llm.LlmError(
+            f"第 {index} 部分没有返回任何题目", code="llm_empty", status=502
+        )
+
+
+def _check_vocab(data: dict[str, Any]) -> None:
+    """`vocab` 可以缺省（`None`），但给了就必须是数组；否则 `list(1)` 炸成 500。"""
+    raw = data.get("vocab")
+    if raw is not None and not isinstance(raw, list):
+        raise llm.LlmError(
+            f"vocab 应为数组，收到了 {type(raw).__name__}",
+            code="llm_bad_json",
+            status=502,
+        )
+
+
 def _meta(cfg, outline_data: dict, answers: dict) -> dict[str, Any]:
     """补齐模型没写的元信息：slug / kind / 话题名 / 语法术语。
 
@@ -235,7 +265,15 @@ def _meta(cfg, outline_data: dict, answers: dict) -> dict[str, Any]:
     topic = str(meta.get("topic_label") or "").strip()
     if not topic:
         topic = topics[0] if topics else "corner"
-    grammar = [str(g).strip() for g in (meta.get("grammar") or []) if str(g).strip()]
+    raw_grammar = meta.get("grammar")
+    if isinstance(raw_grammar, str):
+        # 模型偶尔把数组写成单个字符串：包成单元素，别让 list("subjonctif") 拆成字母。
+        raw_grammar = [raw_grammar]
+    grammar = (
+        [str(g).strip() for g in raw_grammar if str(g).strip()]
+        if isinstance(raw_grammar, list)
+        else []
+    )
     # 模型只有声明 drill（题目不分段）时才作数；场地形状由配置决定。
     model_kind = str(meta.get("kind") or "").strip()
     kind = "drill" if model_kind == "drill" else prompt_mod.scene_kind(cfg, answers)
@@ -343,11 +381,9 @@ def generate_draft(
         )
 
         def check_questions(data: dict[str, Any], *, index: int = index) -> None:
-            """某一部分一道题都没有：现在就重试，别等五段全生成完再整份作废。"""
-            if not [q for q in (data.get("questions") or []) if isinstance(q, dict)]:
-                raise llm.LlmError(
-                    f"第 {index} 部分没有返回任何题目", code="llm_empty", status=502
-                )
+            """某一部分一道题都没有（或 questions 不是数组）：现在就重试，
+            别等五段全生成完再整份作废。"""
+            _check_questions(data, index)
 
         data = _ask(
             part_prompt,
@@ -374,6 +410,7 @@ def generate_draft(
         settings=active,
         byok=settings is not None,
         deadline=deadline,
+        check=_check_vocab,
     )
     draft = prompt_mod.assemble(
         outline_data, parts, list(vocab_data.get("vocab") or [])
@@ -384,6 +421,9 @@ def generate_draft(
         # 不合并的话 `validate` 会判「drill 的顶层 questions 为空」，整次生成白跑。
         draft["questions"] = [q for part in draft["parts"] for q in part["questions"]]
         draft["parts"] = []
+    # 交出去的草稿与 md / bank 用同一份收敛后的文本（空白折叠、`·` 替换）：
+    # 否则 `/api/generate` 返回的 draft 仍带换行，与同一响应里的 md 对不上。
+    draft = normalize(draft)
     return draft, {
         "model": active.model,
         "parts": [len(p["questions"]) for p in parts],

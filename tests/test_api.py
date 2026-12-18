@@ -118,21 +118,54 @@ class ApiTest(unittest.TestCase):
         self.assertFalse(res.text.count("${"), "提示词里还有没替换的占位符")
 
     def test_prompt_with_malformed_outline_is_not_a_500(self) -> None:
-        """外部客户端传的 outline 形状不对（parts 是字符串数组）不能冒成 500。"""
+        """外部客户端传的 outline 形状不对（parts 是字符串数组 / 非数组）不能冒成 500。"""
         answers = complete_intake(self.client, "fr")
-        for stage in ("part", "vocab"):
-            with self.subTest(stage=stage):
-                res = self.client.post(
-                    "/api/prompt",
-                    json={
-                        "lang": "fr",
-                        "answers": answers,
-                        "stage": stage,
-                        "outline": {"parts": ["Intro", "Body", "Close"]},
-                    },
-                )
-                self.assertEqual(res.status_code, 200, res.text)
-                self.assertFalse(res.text.count("${"))
+        for outline in ({"parts": ["Intro", "Body", "Close"]}, {"parts": 5}):
+            for stage in ("part", "vocab"):
+                with self.subTest(stage=stage, outline=outline):
+                    res = self.client.post(
+                        "/api/prompt",
+                        json={
+                            "lang": "fr",
+                            "answers": answers,
+                            "stage": stage,
+                            "outline": outline,
+                        },
+                    )
+                    self.assertEqual(res.status_code, 200, res.text)
+                    self.assertFalse(res.text.count("${"))
+
+    def test_docs_are_disabled_but_openapi_stays(self) -> None:
+        """Swagger UI 走 CDN，会被自家 CSP 拦成空白页；契约改由 openapi.json 提供。"""
+        self.assertEqual(self.client.get("/api/docs").status_code, 404)
+        res = self.client.get("/openapi.json")
+        self.assertEqual(res.status_code, 200, res.text[:200])
+        self.assertIn("/api/generate", res.json()["paths"])
+
+    def test_pdf_long_filename_is_not_a_500(self) -> None:
+        """超长文件名以前让写中间文件抛 OSError → 500；现在截到 80 字符内。"""
+        res = self.client.post(
+            "/api/pdf",
+            json={
+                "lang": "fr",
+                "md": "# Titre\n",
+                "filename": "a" * 300,
+            },
+        )
+        self.assertIn(res.status_code, (200, 503), res.text[:200])
+        if res.status_code == 200:
+            self.assertLess(len(res.headers.get("content-disposition", "")), 160)
+
+    def test_pdf_write_failure_is_a_client_error(self) -> None:
+        """写中间文件失败（如 Windows 保留名）回 422，不冒成 500。"""
+        with mock.patch(
+            "server.app.render_pdf_text", side_effect=OSError(22, "Invalid argument")
+        ):
+            res = self.client.post(
+                "/api/pdf", json={"lang": "fr", "md": "# T\n", "filename": "CON"}
+            )
+        self.assertEqual(res.status_code, 422, res.text)
+        self.assertEqual(res.json()["detail"]["code"], "pdf_invalid")
 
     def test_pdf_busy_is_429(self) -> None:
         """PDF 排版占满并发槽时直接 429，不排在线程池里拖住别的端点。"""

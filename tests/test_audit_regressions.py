@@ -426,6 +426,28 @@ class LlmResponseShapeTest(unittest.TestCase):
             gen_llm._collect(iter([b"not json at all"]))
         self.assertEqual(ctx.exception.code, "llm_empty")
 
+    def test_oversized_reply_is_rejected(self) -> None:
+        """上游一直吐数据时总时限只管时间不管字节：累计超过上限立刻拒。"""
+        frame = b'data: {"choices":[{"delta":{"content":"' + b"x" * 40 + b'"}}]}'
+        with (
+            mock.patch.object(gen_llm, "MAX_REPLY_CHARS", 50),
+            self.assertRaises(gen_llm.LlmError) as ctx,
+        ):
+            gen_llm._collect(iter([frame] * 3))
+        self.assertEqual(ctx.exception.code, "llm_too_large")
+        self.assertEqual(ctx.exception.status, 502)
+
+    def test_error_body_read_is_capped(self) -> None:
+        """上游错误体同样不可信：最多读 400 字节，不能整包进内存再切片。"""
+        import io
+        import urllib.error
+        from email.message import Message
+
+        exc = urllib.error.HTTPError(
+            "http://example.com", 500, "err", Message(), io.BytesIO(b"x" * 5000)
+        )
+        self.assertEqual(len(gen_llm._error_body(exc)), 400)
+
 
 class BodyLimitTest(unittest.TestCase):
     """请求体要有上限：`/api/pdf` 会把整篇 md 交给排版器。"""

@@ -107,7 +107,7 @@ function toListItem(row) {
   };
 }
 
-/** 列表不带正文：用游标逐条投影，不把 80 份 Markdown 一次性反序列化进内存。 */
+/** 列表不带正文：倒序游标只取最新的 limit 条，不把整库记录（每条都含 md）都反序列化。 */
 export async function listRuns(limit = 80) {
   const db = await openDb();
   try {
@@ -126,11 +126,13 @@ export async function listRuns(limit = 80) {
       }
       return new Promise((resolve, reject) => {
         const out = [];
-        const req = store.openCursor();
+        // id 以 UTC 时间戳开头（`YYYYMMDD-HHMMSS-…`），倒序游标即「新 → 旧」，
+        // 取满 limit 就停 —— 正向游标会把整库扫一遍，记录多了越来越慢。
+        const req = store.openCursor(null, "prev");
         req.onerror = () => reject(req.error || new Error("读取历史失败"));
         req.onsuccess = () => {
           const cursor = req.result;
-          if (!cursor) return resolve(out);
+          if (!cursor || out.length >= limit) return resolve(out);
           const item = toListItem(cursor.value);
           if (item) out.push(item);
           cursor.continue();

@@ -60,6 +60,27 @@ class ChatTest(unittest.TestCase):
         )
         self.assertEqual(seen.payload["messages"][1]["content"], "问题")
 
+    def test_byok_ignores_system_proxy(self) -> None:
+        """系统配了 HTTP(S)_PROXY 时，BYOK 仍要直连校验过的 IP。
+
+        修复前默认 ProxyHandler 会把 req.host 换成代理地址，而固定 IP 处理器按
+        代理端口建连 —— 实际连到「目标 IP + 代理端口」，请求超时。这里把代理指向
+        一个必然连不上的地址：若还被代理劫持，chat 会报 llm_unreachable。"""
+        env = {
+            "HTTP_PROXY": "http://127.0.0.1:9",
+            "http_proxy": "http://127.0.0.1:9",
+            "NO_PROXY": "",
+            "no_proxy": "",
+        }
+        with (
+            mock.patch.dict(os.environ, env),
+            FakeLlm('{"a": 1}') as fake,
+        ):
+            text = llm.chat("说明", "问题", settings_override=_cfg(fake))
+            seen = len(fake.seen)
+        self.assertEqual(text, '{"a": 1}')
+        self.assertEqual(seen, 1)
+
     def test_json_mode_is_requested(self) -> None:
         """带 `response_format` 能少一次 `llm_bad_json` 重试，也就少烧一份稿子的 token。"""
         with FakeLlm('{"a": 1}') as fake:

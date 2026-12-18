@@ -112,6 +112,26 @@ class DraftRuleTest(unittest.TestCase):
         with use(profile(self.lang)):
             self.assertEqual(validate(self.draft, self.cfg), [])
 
+    def test_newlines_and_separator_in_model_text_do_not_break_render(self) -> None:
+        """题文含换行、提示词含 `·` 时，normalize 折叠 / 替换后仍能渲染并过回查。
+
+        修复前这两种都会让整次生成在最后一步 422 `render_failed`（md 的题面行被
+        换行拆断、提示词被 `·` 拆成多条），错误还指向「文稿与题库不一致」。"""
+        draft = normalize(self.draft)
+        q = draft["parts"][0]["questions"][0]
+        q["text"] = "Que pensez-vous du cinéma ?\nExpliquez pourquoi."
+        q["hints"] = ["a·b", "c", "d"]
+        with use(profile(self.lang)):
+            out = render_draft(draft, self.cfg, profile=profile(self.lang))
+            self.assertEqual(verify_md_text(out.bank, out.markdown), [])
+        hit = next(
+            q
+            for q in out.bank["questions"]
+            if q["text"].startswith("Que pensez-vous du cinéma")
+        )
+        self.assertEqual(hit["text"], "Que pensez-vous du cinéma ? Expliquez pourquoi.")
+        self.assertEqual(hit["hints"], ["a-b", "c", "d"])
+
     def test_cjk_is_rejected(self) -> None:
         draft = normalize(self.draft)
         draft["parts"][0]["questions"][0]["text"] = "你喜欢学英语吗？"

@@ -204,7 +204,10 @@ def _payload(session: SkillSession) -> list[dict[str, Any]]:
     return session.ask_next()
 
 
-app = FastAPI(title="fanchor", version=__version__, docs_url="/api/docs")
+# 不挂 Swagger UI（`/api/docs`）：它默认从 cdn.jsdelivr.net 加载脚本与样式，而本站
+# 的 CSP 是 `script-src 'self'` / `style-src 'self'`，页面只会是一片空白；为它放宽
+# CSP 又等于让外链脚本能读到同源 localStorage 里的 Key。契约文档走 `/openapi.json`。
+app = FastAPI(title="fanchor", version=__version__, docs_url=None)
 
 
 @app.exception_handler(ConfigError)
@@ -620,7 +623,11 @@ def pdf(body: PdfIn) -> Response:
             headers={"Retry-After": str(GEN_RETRY_AFTER_SECONDS)},
         )
     try:
+        # 文件名只用来拼临时文件与 Content-Disposition：白名单字符之外压成连字符，
+        # 再限长 80 并去掉首尾的点与横线 —— 超长名（>255 字节）在 Linux / Windows 都
+        # 会让写文件抛 OSError，Windows 的 CON 等保留名同理。
         name = re.sub(r"[^A-Za-z0-9._-]+", "-", body.filename or "script")
+        name = name[:80].strip(".-") or "script"
         if not name.lower().endswith(".pdf"):
             name += ".pdf"
         with use(profile), tempfile.TemporaryDirectory(prefix="fanchor-pdf-") as tmp:
@@ -651,6 +658,17 @@ def pdf(body: PdfIn) -> Response:
                         "code": "pdf_invalid",
                         "message": str(exc)[:240],
                         "hint": "检查这份 Markdown 的一级标题与表格结构",
+                    },
+                ) from None
+            except OSError as exc:
+                # 写中间文件失败（保留名 / 临时目录不可写）也按输入问题回 422，
+                # 不让 OSError 冒成 500。
+                raise HTTPException(
+                    422,
+                    {
+                        "code": "pdf_invalid",
+                        "message": f"PDF 排版失败：{exc.strerror or exc}"[:240],
+                        "hint": "换一个简短的文件名再试",
                     },
                 ) from None
             payload = out.read_bytes()

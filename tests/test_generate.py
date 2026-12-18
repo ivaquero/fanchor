@@ -8,6 +8,8 @@ import time
 import unittest
 
 from server.generate import (
+    _check_questions,
+    _check_vocab,
     _clamp_timeout,
     _meta,
     _outline_parts,
@@ -222,6 +224,48 @@ class ExtractJsonTest(unittest.TestCase):
 
     def test_invalid_braced_prose_before_object_is_skipped(self) -> None:
         self.assertEqual(extract_json('说明 {注意} 结果：{"a": 1}'), {"a": 1})
+
+
+class MalformedFieldsTest(unittest.TestCase):
+    """模型把字段容器写错时必须是可重试的 `llm_*`，不是 500，也不能静默变味。"""
+
+    def test_questions_not_a_list_is_retryable(self) -> None:
+        for bad in (1, True, "question", {"a": 1}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(LlmError) as ctx:
+                    _check_questions({"questions": bad}, 2)
+                self.assertEqual(ctx.exception.code, "llm_bad_json")
+
+    def test_questions_without_objects_is_empty(self) -> None:
+        for bad in ([], ["text"], [None, 3]):
+            with self.subTest(bad=bad):
+                with self.assertRaises(LlmError) as ctx:
+                    _check_questions({"questions": bad}, 2)
+                self.assertEqual(ctx.exception.code, "llm_empty")
+
+    def test_valid_questions_pass(self) -> None:
+        _check_questions({"questions": [{"text": "a"}, "junk"]}, 1)
+
+    def test_vocab_not_a_list_is_retryable(self) -> None:
+        for bad in (1, True, {"word": "x"}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(LlmError) as ctx:
+                    _check_vocab({"vocab": bad})
+                self.assertEqual(ctx.exception.code, "llm_bad_json")
+
+    def test_missing_or_list_vocab_passes(self) -> None:
+        _check_vocab({})
+        _check_vocab({"vocab": None})
+        _check_vocab({"vocab": []})
+
+    def test_grammar_scalar_is_wrapped_not_split(self) -> None:
+        """`"grammar": "subjonctif"` 不能变成逐字母的列表。"""
+        meta = _meta(None, {"meta": {"grammar": "subjonctif"}}, {})
+        self.assertEqual(meta["grammar"], ["subjonctif"])
+
+    def test_grammar_non_list_is_dropped(self) -> None:
+        meta = _meta(None, {"meta": {"grammar": 1}}, {})
+        self.assertEqual(meta["grammar"], [])
 
 
 if __name__ == "__main__":
