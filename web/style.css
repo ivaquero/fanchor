@@ -3,7 +3,7 @@
 
    方向：编辑部印刷品（editorial print）。整站像一张为外语角排好的节目单：
    暖纸底、墨黑宋体大标题、发丝规则线、栏目标号，唯一强调色只给关键动作。
-   记忆点：背景上一张巨大的圆桌轮廓，加上首屏那枚「十席环」印记。
+   记忆点：首屏那枚「十席环」印记，以及暖纸底上的两层色彩晕染。
 
    约束（决定了取舍，不是偷懒）：
    - CSP 是 `default-src 'self'`，外链字体与 CDN 一律加载不了 —— 字体只用本机
@@ -128,20 +128,6 @@ body {
   letter-spacing: 0.01em;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-}
-
-/* 圆桌：一张比屏幕还大的发丝圆环，切在右下角。它不说话，但整页都在围着它转 */
-body::before {
-  content: "";
-  position: fixed;
-  z-index: 0;
-  width: 92vw;
-  height: 92vw;
-  right: -30vw;
-  bottom: -46vw;
-  border: 1px solid rgba(25, 23, 19, 0.07);
-  border-radius: 50%;
-  pointer-events: none;
 }
 
 /* 纸的颗粒：SVG 噪声压到 4.5%，只在明色纸上做正片叠底 */
@@ -1571,7 +1557,6 @@ h1 {
     font-size: 11pt;
   }
 
-  body::before,
   body::after,
   .topbar,
   .foot,

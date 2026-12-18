@@ -261,9 +261,16 @@ SECURITY_HEADERS = {
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    """每个响应都带安全头（后加的外层，先于路由执行，最后写头）。"""
+    """每个响应都带安全头（后加的外层，先于路由执行，最后写头）。
+
+    非 `/api` 的资源另加 `Cache-Control: no-cache`：`StaticFiles` 默认不发缓存指令，
+    浏览器会按启发式把旧 `style.css` / `app.js` 留在已打开的标签页里，重新发布后
+    普通刷新看到的仍是上一版。`no-cache` 不是不缓存，而是每次都带 ETag 回源校验：
+    没变就 304，变了立刻换新的。API 响应由前端显式调用，不需要这条。"""
     response = await call_next(request)
     response.headers.update(SECURITY_HEADERS)
+    if not request.url.path.startswith("/api"):
+        response.headers.setdefault("Cache-Control", "no-cache")
     return response
 
 

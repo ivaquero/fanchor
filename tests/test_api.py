@@ -70,6 +70,13 @@ class ApiTest(unittest.TestCase):
                 self.assertEqual(res.status_code, 200)
                 self.assertIn(kind, res.headers.get("content-type", ""))
 
+    def test_static_assets_revalidate(self) -> None:
+        """重新发布后普通刷新即见新版样式：静态资源必须回源校验，不能被浏览器扣成旧版。"""
+        for path in ("/", "/app.js", "/style.css"):
+            with self.subTest(path=path):
+                res = self.client.get(path)
+                self.assertEqual(res.headers.get("cache-control"), "no-cache")
+
     def test_healthz(self) -> None:
         res = self.client.get("/healthz")
         self.assertEqual(res.status_code, 200)
