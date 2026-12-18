@@ -116,11 +116,10 @@ body {
   display: flex;
   flex-direction: column;
   background-color: var(--paper);
-  /* 三层氛围：左侧朱红晕、右侧群青晕、极淡的版心基线（像印在纸上的行线） */
+  /* 两层氛围：左侧朱红晕、右侧群青晕 */
   background-image:
     radial-gradient(76rem 38rem at 2% -8%, var(--accent-wash), transparent 62%),
-    radial-gradient(64rem 34rem at 102% -4%, rgba(38, 69, 110, 0.06), transparent 58%),
-    repeating-linear-gradient(to bottom, rgba(25, 23, 19, 0.032) 0 1px, transparent 1px 30px);
+    radial-gradient(64rem 34rem at 102% -4%, rgba(38, 69, 110, 0.06), transparent 58%);
   background-attachment: fixed;
   color: var(--ink);
   font-family: var(--sans);
